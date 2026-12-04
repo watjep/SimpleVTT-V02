@@ -6,7 +6,7 @@
 // Used by the server (to check every save) and the browser (to make new parts).
 
 export const MODULE_FORMAT = 1;
-export const LIMITS = { maps: 100, story: 500, hotspots: 200, tokens: 300, text: 50000, name: 120 };
+export const LIMITS = { maps: 100, story: 500, hotspots: 200, tokens: 300, walls: 2000, lights: 200, text: 50000, name: 120 };
 
 const BAD = (m) => { throw new ModuleError(m); };
 export class ModuleError extends Error {}
@@ -52,7 +52,7 @@ export function newModule({ name, ruleSet, author = '' }) {
 export const newMap = (name = 'New map') => ({
   id: newId(), name, player: null, gm: null,
   grid: { size: 50, offsetX: 0, offsetY: 0, feet: 5 },
-  hotspots: [], tokens: [],
+  hotspots: [], tokens: [], dark: false, walls: [], lights: [],
 });
 
 export const newPage = (title = 'New page') => ({ id: newId(), title, text: '' });
@@ -102,6 +102,21 @@ export function cleanMap(x, what = 'A map') {
       story: h.story == null || h.story === '' ? null : id(h.story, 'A hot spot\'s story page'),
       players: !!h.players,
     })), 'hot spots'),
+    // Lighting: a dark map shows only what lights and darkvision reach. Walls (map pixels) block sight; doors
+    // are walls that can open. Lights have bright and dim radii in feet.
+    dark: !!x.dark,
+    walls: unique(list(x.walls, LIMITS.walls, 'Walls').map((w, i) => ({
+      id: id(w?.id, `Wall ${i + 1}`),
+      x1: num(w.x1, -10000, 100000, 'A wall end'), y1: num(w.y1, -10000, 100000, 'A wall end'),
+      x2: num(w.x2, -10000, 100000, 'A wall end'), y2: num(w.y2, -10000, 100000, 'A wall end'),
+      door: !!w.door,
+    })), 'walls'),
+    lights: unique(list(x.lights, LIMITS.lights, 'Lights').map((l, i) => ({
+      id: id(l?.id, `Light ${i + 1}`),
+      x: num(l.x, -10000, 100000, 'A light position'), y: num(l.y, -10000, 100000, 'A light position'),
+      bright: num(l.bright ?? 20, 0, 1000, 'A light\'s bright radius'),
+      dim: num(l.dim ?? 20, 0, 1000, 'A light\'s dim radius'),
+    })), 'lights'),
     tokens: unique(list(x.tokens, LIMITS.tokens, 'Tokens').map((t, i) => ({
       id: id(t?.id, `Token ${i + 1}`),
       name: str(t.name, 80, 'A token name'),

@@ -72,8 +72,8 @@ function useTable(gameId) {
         listeners.current.forEach((f) => f(m));
         setState((st) => {
           switch (m.t) {
-            case 'hello': return { ...st, status: 'open', role: m.role, accountId: m.accountId, map: m.map, tokens: m.tokens, fight: m.fight, clock: m.clock, roundSeconds: m.roundSeconds, request: m.request, handouts: m.handouts ?? [], fog: m.fog, rolls: m.rolls, error: null };
-            case 'state': return { ...st, map: m.map, tokens: m.tokens, fight: m.fight, clock: m.clock, roundSeconds: m.roundSeconds, request: m.request, handouts: m.handouts ?? [], fog: m.fog, error: null };
+            case 'hello': return { ...st, status: 'open', role: m.role, accountId: m.accountId, map: m.map, tokens: m.tokens, fight: m.fight, clock: m.clock, roundSeconds: m.roundSeconds, request: m.request, handouts: m.handouts ?? [], fog: m.fog, vision: m.vision, rolls: m.rolls, error: null };
+            case 'state': return { ...st, map: m.map, tokens: m.tokens, fight: m.fight, clock: m.clock, roundSeconds: m.roundSeconds, request: m.request, handouts: m.handouts ?? [], fog: m.fog, vision: m.vision, error: null };
             case 'roll': return { ...st, rolls: [...st.rolls, m.roll].slice(-100) };
             case 'presence': return { ...st, who: m.who };
             case 'error': return { ...st, error: m.message };
@@ -112,6 +112,9 @@ function Table({ game, rs, session }) {
     return { ...t, movable: gm || t.mine, bar: bar && typeof t.max?.[bar] === 'number' ? { value: t.state[bar], max: t.max[bar] } : null };
   }), [st.tokens, gm, rs]);
   const fog = useMemo(() => st.fog && { ...st.fog, gm }, [st.fog, gm]);
+  const lighting = useMemo(() => st.map && st.vision && {
+    on: st.vision.on, gm, dark: !!st.map.dark, walls: st.map.walls ?? [], lights: st.map.lights ?? [], doors: st.vision.doors, viewers: st.vision.viewers,
+  }, [st.map, st.vision, gm]);
   const sel = st.tokens.find((t) => t.id === selected);
   const map = st.map;
   const which = gmImage && map?.gm ? 'gm' : 'player';
@@ -120,7 +123,8 @@ function Table({ game, rs, session }) {
   return (
     <div className="map-split play">
       <div className="map-host">
-        <MapCanvas ref={canvas} src={src} grid={map?.grid} tokens={tokens} hotspots={map?.hotspots ?? []} fog={fog} selected={selected}
+        <MapCanvas ref={canvas} src={src} grid={map?.grid} tokens={tokens} hotspots={map?.hotspots ?? []} fog={fog} lighting={lighting} selected={selected}
+          onDoorClick={(w) => send({ t: 'door', id: w.id, open: !st.vision?.doors?.[w.id] })}
           onTokenDrop={(id, x, y) => send({ t: 'move', id, x, y })}
           onTokenClick={(t) => setSelected(t.id)}
           onCellDrag={gm && fogTool ? (rect) => send({ t: 'fogArea', rect, hide: fogTool === 'hide' }) : undefined}
@@ -163,6 +167,7 @@ function Table({ game, rs, session }) {
         {gm && <AskRoll rs={rs} send={send} tokens={st.tokens} />}
         <Handouts rs={rs} gm={gm} send={send} handouts={st.handouts ?? []} />
         {gm && <ShowMap rs={rs} send={send} map={map} fight={!!st.fight} />}
+        {gm && map && <Vision send={send} map={map} vision={st.vision} />}
         {gm && map && <Fog send={send} fog={st.fog} tool={fogTool} setTool={setFogTool} />}
         <AddToken rs={rs} gm={gm} session={session} send={send} />
         {sel && <TokenPanel key={sel.id} t={sel} rs={rs} gm={gm} send={send} tokens={st.tokens} fight={st.fight} onClose={() => setSelected(null)} />}
@@ -362,6 +367,23 @@ function Handouts({ rs, gm, send, handouts }) {
             : <a href={shown.url} target="_blank" rel="noreferrer">Open {shown.title}</a>}
         </div>
       )}
+    </div>
+  );
+}
+
+/** The GM turns vision on or off: Players then see only what their tokens see, by walls and light. */
+function Vision({ send, map, vision }) {
+  const walls = map.walls?.length ?? 0, doors = (map.walls ?? []).filter((w) => w.door).length, lights = map.lights?.length ?? 0;
+  return (
+    <div className="card">
+      <div className="row">
+        <h4 className="grow" style={{ margin: 0 }}>Vision</h4>
+        <label className="row" style={{ gap: 4 }}><input type="checkbox" checked={!!vision?.on} onChange={(e) => send({ t: 'vision', on: e.target.checked })} />On</label>
+      </div>
+      <p className="muted" style={{ margin: '6px 0 0' }}>
+        {map.dark ? 'A dark map' : 'A lit map'}: {walls - doors} walls, {doors} doors, {lights} lights.
+        {vision?.on ? ' Players see only what their tokens see, and walls stop their moves. Click a door to open or close it.' : ' Players see the whole map.'}
+      </p>
     </div>
   );
 }

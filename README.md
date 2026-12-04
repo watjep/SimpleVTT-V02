@@ -77,7 +77,14 @@ or a hot spot's area at a time, and can cover areas again. Players see unreveale
 the tokens and hot spots under the fog; their own tokens always show. The GM sees the fog as a dark tint.
 The Player map image itself is still sent whole.
 
-Next: dynamic lighting and vision from walls and light sources (P2).
+Walls, doors and light: in the Module Editor the GM draws walls (click corner to corner), marks some as doors,
+places lights (bright and dim radius in feet) and marks a map as dark; Foundry imports bring a scene's walls,
+doors, lights and darkness along. At the table, with Vision on, Players see only what their own tokens see:
+walls and closed doors block sight and moves, and on a dark map only lights and darkvision (from the Rule Set)
+show anything. Anyone can click a door they see to open or close it. Players are not sent tokens or hot spots
+their tokens can't see; the GM sees everything with walls, doors and lights drawn on top.
+
+Next: shadows and graphic effects (spell areas, auras, weather), P2.
 
 ## License of game content
 

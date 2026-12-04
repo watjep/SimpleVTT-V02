@@ -90,10 +90,32 @@ export function sceneToMap(s, { image, entryOf, pageIds, journalNames }, warn) {
       hidden: !!t.hidden,
     });
   }
+  // Walls that block sight (Foundry's sight 0 or old sense 0 don't) and doors; secret doors are doors too.
+  const toPx = (x, y) => [Math.round((Number(x) - padX - offX) * scale * 10) / 10, Math.round((Number(y) - padY - offY) * scale * 10) / 10];
+  const walls = [];
+  for (const w of s.walls ?? []) {
+    if (walls.length >= LIMITS.walls) { warn(`Map "${s.name}": only the first ${LIMITS.walls} walls were kept.`); break; }
+    if (!Array.isArray(w.c) || w.c.length < 4 || w.sight === 0 || w.sense === 0) continue;
+    const [x1, y1] = toPx(w.c[0], w.c[1]), [x2, y2] = toPx(w.c[2], w.c[3]);
+    walls.push({ id: safeId(w._id, `w${walls.length}`), x1, y1, x2, y2, door: Number(w.door) > 0 });
+  }
+  // Lights: Foundry's radii are in grid distance units, and its dim radius is the outer one.
+  const toFeet = (d) => Math.round(Math.max(0, Number(d) || 0) * (feet / distance) * 10) / 10;
+  const lights = [];
+  for (const l of s.lights ?? []) {
+    if (lights.length >= LIMITS.lights) { warn(`Map "${s.name}": only the first ${LIMITS.lights} lights were kept.`); break; }
+    const c = l.config ?? l;
+    const bright = toFeet(c.bright), outer = toFeet(c.dim);
+    if (bright <= 0 && outer <= 0) continue;
+    const [x, y] = toPx(l.x, l.y);
+    lights.push({ id: safeId(l._id, `l${lights.length}`), x, y, bright: Math.min(1000, bright), dim: Math.min(1000, Math.max(0, outer - bright)) });
+  }
+  const darkness = Number(s.environment?.darknessLevel ?? s.darkness ?? 0) || 0;
   return {
     id: safeId(s._id, `m${Math.random().toString(36).slice(2, 10)}`),
     name: cut(String(s.name ?? 'Untitled map').trim() || 'Untitled map', LIMITS.name),
     player: asset?.id ?? null, gm: null, grid, hotspots, tokens,
+    dark: darkness >= 0.5, walls, lights,
   };
 }
 

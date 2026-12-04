@@ -94,6 +94,9 @@ Every field is an object with a `type` and optional `label`, `default`, `help`, 
   token only on its turn and no further than its speed (squares counted with diagonals as one); the GM moves
   freely. After the last token's turn a new round starts, the clock moves on `clock.roundSeconds`, and effects
   lose a round. Moving the clock on outside a fight runs effects down by the whole rounds that pass.
+- `vision` (token kinds): `{darkvision}`, a formula giving how far the token sees without light, in feet (5e:
+  a character's Darkvision field; a monster's `numberAfter(senses, 'darkvision')`). With vision on at the table,
+  a Player sees only what their tokens see: walls block sight, and on a dark map only lights and darkvision show.
 - `players: true` lets players make and change their own entries of the kind; `shared: true` lets everyone read
   every entry of it (catalogs such as weapons and spells, so players can pick them).
 - A `ref` field (`{"type": "ref", "kind": "weapon"}`) holds the id of another entry. Derived values see the
@@ -220,7 +223,7 @@ The language of every `body`, `formula`, `when`, `require` and message placehold
 - Dice arithmetic: `1d8 + 3` adds to the modifier, `1d8 + 1d6` joins dice, `(1d8 + 3) * 2` doubles the dice only
   (a critical hit).
 - Builtins: `floor ceil round abs min max clamp`, `len keys values has`, `map filter find any all count sum flat` (`sum` adds dice too; `flat` joins a list of lists),
-  `mapValues record seq join text number signed typeOf error`, and for dice `asDice roll average highest lowest dice`.
+  `mapValues record seq join text number numberAfter signed typeOf error`, and for dice `asDice roll average highest lowest dice`.
 - Scripts are sandboxed: they see only these names, read only own properties of plain data, and stop with an
   error after too many steps or nested calls.
 

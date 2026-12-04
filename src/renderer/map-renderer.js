@@ -9,6 +9,7 @@
 //   (a token may also carry bar: {value, max}, drawn as a bar above it; marks: [{name, color}], drawn as dots;
 //   auras: [{radius (ft), color}], drawn as circles under it; and active: true, a gold ring for its turn)
 //   r.setHotspots([{ id: 'h', x: 3, y: 3, w: 2, h: 2, title: 'Pool', players: false }]);
+//   r.setLighting({ on, gm, dark, walls, lights, doors, viewers, edit }); // see setLighting
 //   r.destroy();
 // Token and hot spot positions are in grid cells.
 
@@ -16,9 +17,11 @@ const DEFAULT_GRID = { size: 50, offsetX: 0, offsetY: 0, feet: 5, show: true, co
 const BLANK = { width: 30 * 50, height: 20 * 50 }; // the area drawn when a map has no image
 const PING_MS = 1600;
 
+import { scene, inside } from '../shared/vision.js';
+
 export class MapRenderer {
   /** @param {HTMLCanvasElement} canvas */
-  constructor(canvas, { onView = null, onTokenDrop = null, onTokenClick = null, onCellClick = null, onCellDrag = null } = {}) {
+  constructor(canvas, { onView = null, onTokenDrop = null, onTokenClick = null, onCellClick = null, onCellDrag = null, onDoorClick = null } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.image = null;
@@ -28,11 +31,14 @@ export class MapRenderer {
     this.hotspots = [];
     this.fog = null; // {cells: Set of "x,y" revealed cells, gm: bool} or null for no fog
     this.fogMask = null;
+    this.lighting = null;
+    this.lightMask = null;
+    this.hover = null; // the map point under the pointer, while a wall is being drawn
     this.pings = [];
     this.selected = null;
     this.preview = null; // a rectangle being drawn {x, y, w, h} in cells
     this.view = { x: 0, y: 0, scale: 1 };
-    this.handlers = { onView, onTokenDrop, onTokenClick, onCellClick, onCellDrag };
+    this.handlers = { onView, onTokenDrop, onTokenClick, onCellClick, onCellDrag, onDoorClick };
     this.dirty = true;
     this.frame = 0;
     this.drag = null;
@@ -69,6 +75,7 @@ export class MapRenderer {
         if (this.src !== src) return resolve(null);
         const first = !this.image;
         this.image = img;
+        this.lightMask = null;
         if (first || !this.fitted) this.fit();
         this.invalidate();
         resolve(img);
@@ -78,7 +85,7 @@ export class MapRenderer {
     });
   }
 
-  setGrid(grid) { this.grid = { ...this.grid, ...grid }; this.invalidate(); }
+  setGrid(grid) { this.grid = { ...this.grid, ...grid }; this.lightMask = null; this.invalidate(); }
   setTokens(tokens) { this.tokens = tokens ?? []; this.invalidate(); }
   /**
    * Fog of war: {on, cells: ["x,y", ...] revealed cells, gm}. Players see fog as solid black; the GM sees it as a
@@ -87,6 +94,20 @@ export class MapRenderer {
   setFog(fog) {
     this.fog = fog?.on ? { cells: new Set(fog.cells ?? []), gm: !!fog.gm } : null;
     this.fogMask = null;
+    this.invalidate();
+  }
+  /**
+   * Walls, doors, lights and sight, all in map pixels:
+   *   on       vision is on: Players see only what `viewers` see (black elsewhere)
+   *   gm       the GM's view: walls, doors and lights are drawn, and darkness is only a tint
+   *   dark     the map is dark: only lights (and darkvision) light it
+   *   walls    [{id, x1, y1, x2, y2, door}]; doors {wallId: open}; lights [{id, x, y, bright, dim}] (feet)
+   *   viewers  [{x, y, darkvision (feet)}]: the Player's tokens
+   *   edit     {draft: {x, y} or null, selected: id} while the Module Editor draws walls and lights
+   */
+  setLighting(l) {
+    this.lighting = l ?? null;
+    this.lightMask = null;
     this.invalidate();
   }
   setHotspots(hotspots) { this.hotspots = hotspots ?? []; this.invalidate(); }
@@ -150,13 +171,16 @@ export class MapRenderer {
     const cell = this.cellAt(e);
     // Left button on a movable token drags it; with a cell drag handler it draws a rectangle; otherwise it pans.
     const mode = token ? 'token' : e.button === 0 && this.handlers.onCellDrag && !e.altKey ? 'rect' : 'pan';
-    this.drag = { mode, token, start: cell, cell, sx: e.clientX, sy: e.clientY, vx: this.view.x, vy: this.view.y, moved: false, shift: e.shiftKey };
+    this.drag = { mode, token, start: cell, cell, point: this.mapPoint(e), sx: e.clientX, sy: e.clientY, vx: this.view.x, vy: this.view.y, moved: false, shift: e.shiftKey };
     this.canvas.setPointerCapture?.(e.pointerId);
   }
 
   pointerMove(e) {
     const d = this.drag;
-    if (!d) return;
+    if (!d) {
+      if (this.lighting?.edit?.draft && e.target === this.canvas) { this.hover = this.mapPoint(e); this.invalidate(); }
+      return;
+    }
     if (Math.abs(e.clientX - d.sx) + Math.abs(e.clientY - d.sy) > 4) d.moved = true;
     if (!d.moved) return;
     if (d.mode === 'pan' || (d.mode === 'token' && !d.token.movable)) {
@@ -189,8 +213,10 @@ export class MapRenderer {
       this.preview = null;
       h.onCellDrag?.(r, e);
     } else if (!d.moved) {
-      if (d.token) h.onTokenClick?.(d.token, e);
-      else h.onCellClick?.(d.start, e);
+      const door = !d.token && h.onDoorClick ? this.doorAt(d.point) : null;
+      if (door) h.onDoorClick(door, e);
+      else if (d.token) h.onTokenClick?.(d.token, e);
+      else h.onCellClick?.(d.start, e, d.point);
     }
     this.invalidate();
   }
@@ -236,6 +262,7 @@ export class MapRenderer {
     }
     this.drawGrid(scale * dpr, m);
     this.drawFog(m);
+    this.drawLighting(m, scale);
     this.drawHotspots(scale);
     this.drawTokens(scale);
     this.drawPings();
@@ -291,6 +318,138 @@ export class MapRenderer {
     ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = this.fog.gm ? 0.55 : 1;
     ctx.drawImage(this.fogMask.canvas, g.offsetX + x0 * g.size, g.offsetY + y0 * g.size, cols * g.size, rows * g.size);
+    ctx.restore();
+  }
+
+  /** The door (wall) whose middle is near a map point, if any is drawn there. */
+  doorAt(p) {
+    const l = this.lighting;
+    if (!l?.walls) return null;
+    const reach = Math.max(this.grid.size * 0.35, 8 / this.view.scale);
+    return l.walls.find((w) => w.door && this.doorShown(w) && Math.hypot((w.x1 + w.x2) / 2 - p.x, (w.y1 + w.y2) / 2 - p.y) <= reach) ?? null;
+  }
+  doorShown(w) {
+    const l = this.lighting;
+    if (l.gm || !l.on) return true;
+    // The door's middle sits on the edge of what is seen, so test a point just off it on either side.
+    const mx = (w.x1 + w.x2) / 2, my = (w.y1 + w.y2) / 2;
+    const len = Math.hypot(w.x2 - w.x1, w.y2 - w.y1) || 1, nx = -(w.y2 - w.y1) / len * 3, ny = (w.x2 - w.x1) / len * 3;
+    return (this.sightScene()?.viewers ?? []).some((v) => inside(mx + nx, my + ny, v.poly) || inside(mx - nx, my - ny, v.poly));
+  }
+  /** Sight and light polygons for the current walls, doors, lights and viewers (worked out once per change). */
+  sightScene() {
+    const l = this.lighting;
+    if (!l) return null;
+    if (this.lightMask?.scene) return this.lightMask.scene;
+    const m = this.size();
+    const sc = scene({ walls: l.walls ?? [], doors: l.doors ?? {}, lights: l.lights ?? [], dark: l.dark, grid: this.grid, width: m.width, height: m.height },
+      l.gm ? [] : (l.viewers ?? []));
+    this.lightMask = { ...(this.lightMask ?? {}), scene: sc };
+    return sc;
+  }
+
+  /**
+   * Darkness and sight. Players: black where none of their tokens see (or where it's dark and no light or
+   * darkvision reaches), half-dark in dim light and darkvision. The GM: a light tint where it's dark, plus the
+   * walls, doors and lights. Drawn on a half-size mask, then over the map.
+   */
+  drawLighting(m, scale) {
+    const l = this.lighting;
+    if (!l) return;
+    const { ctx } = this;
+    const playerView = l.on && !l.gm;
+    if (playerView || (l.gm && l.dark)) {
+      const sc = this.sightScene();
+      if (!this.lightMask.canvas) {
+        const k = 0.5;
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.ceil(m.width * k)); c.height = Math.max(1, Math.ceil(m.height * k));
+        const x = c.getContext('2d');
+        x.scale(k, k);
+        x.fillStyle = 'rgb(13,14,17)';
+        x.fillRect(0, 0, m.width, m.height);
+        x.globalCompositeOperation = 'destination-out';
+        const path = (poly) => { x.beginPath(); for (let i = 0; i < poly.length; i += 2) (i ? x.lineTo : x.moveTo).call(x, poly[i], poly[i + 1]); x.closePath(); };
+        const glow = (cx, cy, bright, dim, strength = 1) => {
+          const r = bright + dim;
+          if (r <= 0) return;
+          const gr = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+          gr.addColorStop(0, `rgba(0,0,0,${strength})`);
+          gr.addColorStop(Math.min(1, bright / r), `rgba(0,0,0,${strength})`);
+          gr.addColorStop(Math.min(1, bright / r + 0.001), `rgba(0,0,0,${strength * 0.6})`);
+          gr.addColorStop(1, `rgba(0,0,0,${dim > 0 ? strength * 0.45 : strength})`);
+          x.fillStyle = gr;
+          x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fill();
+        };
+        const lit = () => {
+          if (!sc.dark) { x.fillStyle = '#000'; x.fillRect(0, 0, m.width, m.height); return; }
+          for (const li of sc.lights) { x.save(); path(li.poly); x.clip(); glow(li.x, li.y, li.bright, li.dim); x.restore(); }
+        };
+        if (playerView) {
+          for (const v of sc.viewers) {
+            x.save(); path(v.poly); x.clip();
+            lit();
+            if (sc.dark && v.darkvision > 0) glow(v.x, v.y, 0, v.darkvision, 0.75);
+            x.restore();
+          }
+        } else lit();
+        this.lightMask.canvas = c;
+      }
+      ctx.save();
+      ctx.globalAlpha = playerView ? 1 : 0.45;
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(this.lightMask.canvas, 0, 0, m.width, m.height);
+      ctx.restore();
+    }
+    // Walls, doors and lights.
+    ctx.save();
+    ctx.lineCap = 'round';
+    const px = 1 / scale;
+    if (l.gm) {
+      for (const w of l.walls ?? []) {
+        const sel = l.edit?.selected === w.id;
+        ctx.strokeStyle = sel ? '#ffd34d' : w.door ? '#d8a24a' : '#e8edf5';
+        ctx.lineWidth = (sel ? 5 : 3) * px;
+        ctx.setLineDash(w.door && l.doors?.[w.id] ? [6 * px, 6 * px] : []);
+        ctx.beginPath(); ctx.moveTo(w.x1, w.y1); ctx.lineTo(w.x2, w.y2); ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      for (const li of l.lights ?? []) {
+        const sel = l.edit?.selected === li.id;
+        const ft = (f) => (f / (this.grid.feet || 5)) * this.grid.size;
+        ctx.strokeStyle = sel ? '#ffd34d' : 'rgba(255, 211, 77, 0.6)';
+        ctx.lineWidth = 1.5 * px;
+        ctx.setLineDash([4 * px, 4 * px]);
+        ctx.beginPath(); ctx.arc(li.x, li.y, ft(li.bright), 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(li.x, li.y, ft(li.bright + li.dim), 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#ffd34d';
+        ctx.beginPath(); ctx.arc(li.x, li.y, 6 * px, 0, Math.PI * 2); ctx.fill();
+      }
+      const draft = l.edit?.draft;
+      if (draft) {
+        ctx.fillStyle = '#ffd34d';
+        ctx.beginPath(); ctx.arc(draft.x, draft.y, 5 * px, 0, Math.PI * 2); ctx.fill();
+        if (this.hover) {
+          const to = l.edit.snap ? l.edit.snap(this.hover) : this.hover;
+          ctx.strokeStyle = 'rgba(255, 211, 77, 0.8)'; ctx.lineWidth = 3 * px;
+          ctx.beginPath(); ctx.moveTo(draft.x, draft.y); ctx.lineTo(to.x, to.y); ctx.stroke();
+        }
+      }
+    }
+    // Doors: a small block in the middle, filled when closed. Players see the doors their tokens can see.
+    for (const w of l.walls ?? []) {
+      if (!w.door || !this.doorShown(w)) continue;
+      const mx = (w.x1 + w.x2) / 2, my = (w.y1 + w.y2) / 2;
+      const a = Math.atan2(w.y2 - w.y1, w.x2 - w.x1);
+      const len = Math.min(Math.hypot(w.x2 - w.x1, w.y2 - w.y1), this.grid.size * 0.6), th = this.grid.size * 0.18;
+      ctx.save();
+      ctx.translate(mx, my); ctx.rotate(a);
+      ctx.fillStyle = l.doors?.[w.id] ? 'rgba(216, 162, 74, 0.25)' : '#8a5a2b';
+      ctx.strokeStyle = '#d8a24a'; ctx.lineWidth = 2 * px;
+      ctx.fillRect(-len / 2, -th / 2, len, th); ctx.strokeRect(-len / 2, -th / 2, len, th);
+      ctx.restore();
+    }
     ctx.restore();
   }
 

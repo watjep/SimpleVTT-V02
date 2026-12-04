@@ -6,10 +6,12 @@
 // seconds from day 1, and rounds of effects run down as it moves on. The GM can ask tokens for a roll against a
 // DC (a request; each token's owner rolls) and share handouts (story pages and files) with the game's Players.
 // Fog of war covers the map for Players until the GM reveals cells, by hand or a hot spot at a time; Players are
-// not sent the tokens and hot spots under it (their own tokens always show).
+// not sent the tokens and hot spots under it (their own tokens always show). With vision on, Players see only
+// what their tokens see: walls block sight and movement, and on a dark map only lights and darkvision show.
 import { randomUUID, randomInt } from 'node:crypto';
 import { Dice, parseDice, run, parse, ScriptError, display } from '../rules/script.js';
 import { ROLL_LOG_SIZE } from './db.js';
+import { blockers, scene, seesRect, crosses } from '../shared/vision.js';
 
 const COLORS = ['#d8a24a', '#6aa8e8', '#6cc48a', '#c58ae0', '#ef6f6c', '#e0d36a', '#5fc9c0', '#e88fb8'];
 const MAX_TOKENS = 300;
@@ -40,11 +42,17 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       hotspots: state.map.hotspots.filter((h) => gm || (h.players && !fogged(state, h))),
     };
     const f = state.fight;
-    const shows = (t) => gm || (!t.hidden && (t.owner === member.accountId || !fogged(state, { x: t.x, y: t.y, w: t.size ?? 1, h: t.size ?? 1 })));
+    const sight = gm ? null : sightOf(state, member, rs);
+    const cellPx = (r) => { const g = state.map.grid; return [g.offsetX + r.x * g.size, g.offsetY + r.y * g.size, r.w * g.size, r.h * g.size]; };
+    const visible = (r) => !sight || seesRect(sight, ...cellPx(r));
+    if (map && !gm) map.hotspots = map.hotspots.filter(visible);
+    const shows = (t) => gm || (!t.hidden && (t.owner === member.accountId || (!fogged(state, { x: t.x, y: t.y, w: t.size ?? 1, h: t.size ?? 1 })
+      && visible({ x: t.x, y: t.y, w: t.size ?? 1, h: t.size ?? 1 }))));
     const seen = (id) => { const t = state.tokens.find((x) => x.id === id); return t && shows(t) ? t : null; };
     return {
       map,
       fog: state.map && state.fog?.on ? { on: true, cells: state.fog.cells } : { on: false, cells: [] },
+      vision: state.map && state.vision?.on ? { on: true, doors: state.doors ?? {}, viewers: sight ? sight.from : [] } : { on: false, doors: state.doors ?? {}, viewers: [] },
       tokens: state.tokens.filter(shows).map((t) => {
         const mine = t.owner === member.accountId;
         // Everyone sees a token's markers (conditions and effects) and auras; only the GM and its owner its state.
@@ -82,6 +90,21 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
     }
   }
   const sendState = (gameId, state) => broadcast(gameId, (m) => ({ t: 'state', ...view(state, m) }));
+
+  // ---- Vision ----------------------------------------------------------------------------------------------
+  /** What a Player's tokens see on the map on show, or null when vision is off (they see everything). */
+  function sightOf(state, member, rs) {
+    if (!state.map || !state.vision?.on) return null;
+    const g = state.map.grid;
+    const from = state.tokens.filter((t) => t.owner === member.accountId).map((t) => {
+      const e = rs && t.entry && dataSets.get(game(member.gameId).ruleSetId, t.entry.id);
+      const half = ((t.size ?? 1) * g.size) / 2;
+      return { x: g.offsetX + t.x * g.size + half, y: g.offsetY + t.y * g.size + half, darkvision: e ? rs.visionOf(e.kind, e.data).darkvision : 0 };
+    });
+    return { ...scene(mapScene(state), from), from };
+  }
+  /** The map on show as vision needs it: walls, doors, lights and its size in pixels. */
+  const mapScene = (state) => ({ ...state.map, doors: state.doors ?? {}, width: state.map.width, height: state.map.height });
 
   // ---- Fog of war ----------------------------------------------------------------------------------------
   const openCells = new WeakMap(); // fog.cells array -> Set, so a view builds it once
@@ -321,6 +344,18 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
   }
 
   const ops = {
+    /** The GM turns vision (walls, light and darkness) on or off for Players: {on}. */
+    vision(member, state, { on }) {
+      gmOnly(member);
+      if (!state.map) throw new Error('Show a map first.');
+      state.vision = { on: !!on };
+    },
+    /** Opens or closes a door: {id (the wall), open}. Anyone at the table may. */
+    door(member, state, { id, open }) {
+      const w = state.map?.walls?.find((x) => x.id === id && x.door);
+      if (!w) throw new Error('That door is gone.');
+      state.doors = { ...(state.doors ?? {}), [id]: !!open };
+    },
     /** The GM turns fog of war on or off: {on}. Revealed cells stay as they are. */
     fog(member, state, { on }) {
       gmOnly(member);
@@ -531,7 +566,15 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       if (!map) throw new Error('That map is gone.');
       const g = game(member.gameId);
       if (mod.ruleSetId !== g.ruleSetId) throw new Error('That module is for another Rule Set than this game.');
-      state.map = { moduleId: mod.id, mapId: map.id, name: map.name, player: map.player, gm: map.gm, grid: map.grid, hotspots: map.hotspots };
+      // The map's size in pixels (its image's, or what its walls and lights reach) bounds what tokens see.
+      const img = map.player ?? map.gm;
+      const a = img ? db.q('SELECT width, height FROM assets WHERE id = ?').get(img) : null;
+      const far = (k) => Math.max(0, ...(map.walls ?? []).flatMap((w) => [w[k + '1'], w[k + '2']]), ...(map.lights ?? []).map((l) => l[k]));
+      state.map = { moduleId: mod.id, mapId: map.id, name: map.name, player: map.player, gm: map.gm, grid: map.grid, hotspots: map.hotspots,
+        dark: !!map.dark, walls: map.walls ?? [], lights: map.lights ?? [],
+        width: a?.width || Math.max(far('x'), map.grid.size * 40), height: a?.height || Math.max(far('y'), map.grid.size * 30) };
+      state.doors = {};
+      state.vision = { on: !!map.dark || (map.walls ?? []).length > 0 };
       // Players' own tokens stay; everything from the last map goes.
       state.tokens = [...state.tokens.filter((t) => t.owner != null), ...tokensFor(map, g.ruleSetId)];
       state.fight = null; // a new map ends any fight
@@ -554,6 +597,13 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       const t = token(state, id, member);
       if (member.role !== 'gm' && t.owner !== member.accountId) throw new Error('That token is not yours to move.');
       if (cell(x) == null || cell(y) == null) throw new Error('Bad position.');
+      // Players can't walk through walls (or closed doors) while vision is on.
+      if (member.role !== 'gm' && state.vision?.on && state.map?.walls?.length) {
+        const g = state.map.grid, half = ((t.size ?? 1) * g.size) / 2;
+        const c = (cx, cy) => [g.offsetX + cx * g.size + half, g.offsetY + cy * g.size + half];
+        const walls = blockers({ ...mapScene(state), width: 0, height: 0 }).slice(0, -4);
+        if (crosses(walls, ...c(t.x, t.y), ...c(x, y))) throw new Error('A wall is in the way.');
+      }
       // In a fight, a Player moves their token only on its turn, and no further than its speed; the GM is free
       // to move anything (and the distance still counts).
       const f = state.fight;

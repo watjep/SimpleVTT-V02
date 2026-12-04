@@ -586,6 +586,13 @@ export function builtins({ rng = Math.random } = {}) {
     b('mapValues', ([x, f], c) => Object.fromEntries(Object.entries(rec(x, 'mapValues')).map(([k, v]) => [k, c(f, [v, k])]))),
     b('record', ([ks, f], c) => Object.fromEntries(list(ks, 'record').map((k) => [String(k), c(f, [k])]))),
     b('seq', ([a, z]) => { const lo = num(a, 'seq'), hi = num(z, 'seq'); if (hi - lo > 10000) throw new ScriptError('seq is too long'); return Array.from({ length: Math.max(0, hi - lo + 1) }, (_, i) => lo + i); }),
+    // numberAfter('darkvision 60 ft.', 'darkvision') is 60: the first number after a word (any case), or null.
+    b('numberAfter', ([t, w]) => {
+      const hay = display(t).toLowerCase(), i = hay.indexOf(display(w).toLowerCase());
+      if (i < 0) return null;
+      const m = /-?\d+(\.\d+)?/.exec(hay.slice(i + display(w).length, i + display(w).length + 40));
+      return m ? Number(m[0]) : null;
+    }),
     b('join', ([xs, sep]) => list(xs, 'join').map(display).join(sep ?? ', ')),
     b('text', ([x]) => display(x)),
     b('number', ([x]) => { const n = Number(x); return Number.isFinite(n) ? n : null; }),

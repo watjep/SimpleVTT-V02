@@ -13,7 +13,7 @@
 //   imports    how outside formats map onto kinds (imports.foundry: Foundry VTT Actors and Items -> entries)
 //   clock      the game clock: seconds in a round of a fight, and the time a game starts at
 // A token kind may also have `combat`: the roll it makes for initiative, a formula for initiative ties, and a
-// formula for how far it moves in a turn.
+// formula for how far it moves in a turn, and `vision`: a formula for how far it sees in the dark (feet).
 // See docs/ruleset-format.md for the full description.
 
 import { parse, freeNames, run, call, builtins, Scope, Closure, Native, Dice, parseDice, template, display, ScriptError, typeOf } from './script.js';
@@ -147,6 +147,10 @@ export function loadRuleSet(json) {
         tiebreak: k.combat.tiebreak ? compile(k.combat.tiebreak, `${w} (tiebreak)`, known) : null,
         speed: k.combat.speed ? compile(k.combat.speed, `${w} (speed)`, known) : null,
       };
+    }
+    // Vision: how far the token sees without light (darkvision), in feet.
+    if (k.vision) {
+      c.vision = { darkvision: k.vision.darkvision ? compile(String(k.vision.darkvision), `${where} vision (darkvision)`, known) : null };
     }
     (k.checks ?? []).forEach((chk, i) => {
       const w = `${where} check ${i + 1}`;
@@ -613,6 +617,16 @@ export class RuleSet {
     const scope = this.entryScope(kindId, value);
     const num = (tree) => { if (!tree) return null; try { const v = run(tree, scope); return typeof v === 'number' && Number.isFinite(v) ? v : null; } catch { return null; } };
     return { initiative: c.initiative, tiebreak: num(c.tiebreak) ?? 0, speed: num(c.speed) };
+  }
+
+  /** How a token of this kind sees: {darkvision: feet}. Kinds without `vision` see nothing in the dark. */
+  visionOf(kindId, value) {
+    const v = this.compiled.kinds[kindId]?.vision;
+    if (!v?.darkvision) return { darkvision: 0 };
+    try {
+      const n = run(v.darkvision, this.entryScope(kindId, value));
+      return { darkvision: typeof n === 'number' && Number.isFinite(n) ? Math.max(0, n) : 0 };
+    } catch { return { darkvision: 0 }; }
   }
 
   canImport(format) { return (this.compiled.imports?.[format]?.length ?? 0) > 0; }

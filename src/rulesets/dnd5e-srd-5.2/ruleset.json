@@ -577,6 +577,7 @@
     "character": {
       "label": "Character",
       "combat": { "initiative": "initiative", "tiebreak": "initiative", "speed": "speedNow" },
+      "vision": { "darkvision": "darkvision" },
       "plural": "Characters",
       "token": true,
       "players": true,
@@ -585,6 +586,7 @@
         "name": { "type": "text", "label": "Name", "max": 80, "required": true },
         "player": { "type": "text", "label": "Player", "max": 60 },
         "species": { "type": "text", "label": "Species", "max": 60 },
+        "darkvision": { "type": "int", "label": "Darkvision (ft.)", "min": 0, "max": 300, "default": 0 },
         "background": { "type": "text", "label": "Background", "max": 60 },
         "alignment": { "type": "text", "label": "Alignment", "max": 40 },
         "xp": { "type": "int", "label": "Experience points", "min": 0, "max": 1000000 },
@@ -701,6 +703,7 @@
     "monster": {
       "label": "Monster",
       "combat": { "initiative": "initiative", "tiebreak": "initiative", "speed": "speed.walk" },
+      "vision": { "darkvision": "numberAfter(senses ?? '', 'darkvision') ?? 0" },
       "plural": "Monsters",
       "token": true,
       "title": "name",

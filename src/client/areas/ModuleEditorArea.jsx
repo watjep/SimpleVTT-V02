@@ -196,12 +196,20 @@ function ImagePicker({ value, images, onChange }) {
   );
 }
 
-const TOOLS = [['select', 'Select and move'], ['hotspot', 'Draw hot spot'], ['token', 'Place token']];
+const TOOLS = [['select', 'Select and move'], ['hotspot', 'Draw hot spot'], ['token', 'Place token'], ['wall', 'Draw walls'], ['light', 'Place light']];
+
+/** Distance from a point to a segment. */
+const toSegment = (p, w) => {
+  const dx = w.x2 - w.x1, dy = w.y2 - w.y1, len = dx * dx + dy * dy;
+  const t = len ? Math.max(0, Math.min(1, ((p.x - w.x1) * dx + (p.y - w.y1) * dy) / len)) : 0;
+  return Math.hypot(p.x - (w.x1 + t * dx), p.y - (w.y1 + t * dy));
+};
 
 function MapEditor({ map, mod, rs, images, change, onDelete }) {
   const [tool, setTool] = useState('select');
   const [showGm, setShowGm] = useState(true);
-  const [picked, setPicked] = useState(null); // {type: 'hotspot'|'token', id}
+  const [picked, setPicked] = useState(null); // {type: 'hotspot'|'token'|'wall'|'light', id}
+  const [draft, setDraft] = useState(null); // the loose end of the wall being drawn, in map pixels
   const [placeEntry, setPlaceEntry] = useState('');
   const [entries, setEntries] = useState([]);
   const tokenKinds = rs ? Object.keys(rs.kinds).filter((k) => rs.kinds[k].token) : [];
@@ -221,6 +229,48 @@ function MapEditor({ map, mod, rs, images, change, onDelete }) {
   const setGrid = (k) => (e) => change((m) => { m.grid[k] = Number(e.target.value); return m; });
   const hotspot = picked?.type === 'hotspot' ? map.hotspots.find((h) => h.id === picked.id) : null;
   const token = picked?.type === 'token' ? map.tokens.find((t) => t.id === picked.id) : null;
+  const walls = map.walls ?? [], lights = map.lights ?? [];
+  const wall = picked?.type === 'wall' ? walls.find((w) => w.id === picked.id) : null;
+  const light = picked?.type === 'light' ? lights.find((l) => l.id === picked.id) : null;
+  // Wall ends snap to grid corners and cell middles; Shift places them freely.
+  const snap = (p, free) => {
+    if (free) return { x: Math.round(p.x), y: Math.round(p.y) };
+    const g = map.grid, h = g.size / 2;
+    return { x: Math.round((Math.round((p.x - g.offsetX) / h) * h + g.offsetX) * 10) / 10, y: Math.round((Math.round((p.y - g.offsetY) / h) * h + g.offsetY) * 10) / 10 };
+  };
+  const lighting = useMemo(() => ({ on: false, gm: true, dark: !!map.dark, walls, lights, doors: {}, viewers: [],
+    edit: { draft: tool === 'wall' ? draft : null, selected: picked?.id, snap: (p) => snap(p) } }), [map, draft, tool, picked]);
+  useEffect(() => {
+    const key = (e) => { if (e.key === 'Escape') setDraft(null); };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, []);
+  useEffect(() => { if (tool !== 'wall') setDraft(null); }, [tool]);
+  const clickPoint = (p, e) => {
+    if (tool === 'wall') {
+      const q = snap(p, e.shiftKey);
+      if (draft && (draft.x !== q.x || draft.y !== q.y)) {
+        const w = { id: newId(), x1: draft.x, y1: draft.y, x2: q.x, y2: q.y, door: false };
+        change((m) => { m.walls = [...(m.walls ?? []), w]; return m; });
+        setDraft(q);
+      } else setDraft(draft ? null : q); // clicking the loose end again finishes the wall
+      return true;
+    }
+    if (tool === 'light') {
+      const l = { id: newId(), x: Math.round(p.x), y: Math.round(p.y), bright: 20, dim: 20 };
+      change((m) => { m.lights = [...(m.lights ?? []), l]; return m; });
+      setPicked({ type: 'light', id: l.id });
+      return true;
+    }
+    if (tool === 'select') {
+      const reach = map.grid.size * 0.3;
+      const l = lights.find((x) => Math.hypot(x.x - p.x, x.y - p.y) <= reach);
+      if (l) { setPicked({ type: 'light', id: l.id }); return true; }
+      const w = walls.reduce((best, x) => { const d = toSegment(p, x); return d <= reach && (!best || d < best.d) ? { w: x, d } : best; }, null);
+      if (w) { setPicked({ type: 'wall', id: w.w.id }); return true; }
+    }
+    return false;
+  };
 
   const place = (cell) => {
     if (!placeEntry) return;
@@ -243,11 +293,12 @@ function MapEditor({ map, mod, rs, images, change, onDelete }) {
       </div>
       <div className="map-editor-body">
         <div className="map-host">
-          <MapCanvas src={src} grid={map.grid} tokens={tokens} hotspots={map.hotspots} selected={picked?.id}
+          <MapCanvas src={src} grid={map.grid} tokens={tokens} hotspots={map.hotspots} lighting={lighting} selected={picked?.id}
             onTokenDrop={(id, x, y) => change((m) => { const t = m.tokens.find((z) => z.id === id); t.x = x; t.y = y; return m; })}
             onTokenClick={(t) => setPicked({ type: 'token', id: t.id })}
-            onCellClick={(cell) => {
+            onCellClick={(cell, e, p) => {
               if (tool === 'token') return place(cell);
+              if (p && clickPoint(p, e)) return;
               const h = map.hotspots.find((z) => cell.x >= z.x && cell.x < z.x + z.w && cell.y >= z.y && cell.y < z.y + z.h);
               setPicked(h ? { type: 'hotspot', id: h.id } : null);
             }}
@@ -265,7 +316,10 @@ function MapEditor({ map, mod, rs, images, change, onDelete }) {
               </select>
             )}
             {map.gm && <label className="row" style={{ gap: 4 }}><input type="checkbox" checked={showGm} onChange={(e) => setShowGm(e.target.checked)} /> GM image</label>}
-            <span className="muted">{tool === 'hotspot' ? 'Drag over cells' : tool === 'token' ? 'Click a cell' : 'Drag tokens; drag the map to pan'}</span>
+            <label className="row" style={{ gap: 4 }} title="Only lights and darkvision show on a dark map"><input type="checkbox" checked={!!map.dark} onChange={(e) => change((m) => { m.dark = e.target.checked; return m; })} /> Dark map</label>
+            <span className="muted">{tool === 'hotspot' ? 'Drag over cells' : tool === 'token' ? 'Click a cell'
+              : tool === 'wall' ? (draft ? 'Click the next corner; click the last one again or press Esc to finish' : 'Click where a wall starts (Shift: off the grid)')
+              : tool === 'light' ? 'Click where a light is' : 'Drag tokens; click walls and lights to edit them'}</span>
           </div>
         </div>
         <aside className="sidebar map-side">
@@ -295,10 +349,27 @@ function MapEditor({ map, mod, rs, images, change, onDelete }) {
               <button className="btn small" onClick={() => { change((m) => { m.tokens = m.tokens.filter((t) => t.id !== token.id); return m; }); setPicked(null); }}>Remove token</button>
             </div>
           )}
-          {!hotspot && !token && (
+          {wall && (
+            <div className="form">
+              <h3>{wall.door ? 'Door' : 'Wall'}</h3>
+              <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={wall.door} onChange={(e) => change((m) => { m.walls.find((w) => w.id === wall.id).door = e.target.checked; return m; })} /> A door (opens at the table)</label>
+              <div className="muted">From {Math.round(wall.x1)},{Math.round(wall.y1)} to {Math.round(wall.x2)},{Math.round(wall.y2)} px</div>
+              <button className="btn small" onClick={() => { change((m) => { m.walls = m.walls.filter((w) => w.id !== wall.id); return m; }); setPicked(null); }}>Delete wall</button>
+            </div>
+          )}
+          {light && (
+            <div className="form">
+              <h3>Light</h3>
+              <label className="row" style={{ gap: 6 }}>Bright (ft.) <input type="number" min={0} max={1000} value={light.bright} onChange={(e) => change((m) => { m.lights.find((l) => l.id === light.id).bright = Math.max(0, Number(e.target.value) || 0); return m; })} /></label>
+              <label className="row" style={{ gap: 6 }}>Dim beyond (ft.) <input type="number" min={0} max={1000} value={light.dim} onChange={(e) => change((m) => { m.lights.find((l) => l.id === light.id).dim = Math.max(0, Number(e.target.value) || 0); return m; })} /></label>
+              <button className="btn small" onClick={() => { change((m) => { m.lights = m.lights.filter((l) => l.id !== light.id); return m; }); setPicked(null); }}>Delete light</button>
+            </div>
+          )}
+          {!hotspot && !token && !wall && !light && (
             <>
               <h3>{map.name}</h3>
-              <p className="muted">{map.hotspots.length} hot spots, {map.tokens.length} tokens. Click one to edit it.</p>
+              <p className="muted">{map.hotspots.length} hot spots, {map.tokens.length} tokens, {walls.length} walls, {lights.length} lights. Click one to edit it.</p>
+              {walls.length > 0 && <button className="btn small" onClick={() => confirm(`Delete all ${walls.length} walls?`) && change((m) => { m.walls = []; return m; })}>Delete all walls</button>}
               {!rs && <p className="bad">Pick this module's Rule Set ({mod.ruleSetId}) at the top to place tokens.</p>}
               <button className="btn small" onClick={onDelete}>Delete map</button>
             </>

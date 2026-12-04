@@ -423,6 +423,45 @@ test('the table: fog of war', async () => {
   } finally { g.ws.close(); p.ws.close(); }
 });
 
+test('the table: walls, doors, light and vision', async () => {
+  const g = await connect(gm);
+  const p = await connect(player);
+  try {
+    await g.next('hello');
+    const ph = await p.next('hello');
+    const mine = ph.tokens.find((t) => t.mine);
+    const stateOf = async (c, pred) => { for (;;) { const m = await c.next('state'); if (pred(m)) return m; } };
+    // A dark map with a door between Haku and a goblin standing in a lantern's light.
+    const mod = (await gm.call('GET', `/api/modules/${moduleId}`)).body;
+    const wx = (mine.x + 2) * 50, gx = mine.x + 4;
+    const walled = { id: 'walled', name: 'Walled', player: assetId, grid: { size: 50 }, dark: true,
+      walls: [{ id: 'w1', x1: wx, y1: 0, x2: wx, y2: mine.y * 50 }, { id: 'door', x1: wx, y1: mine.y * 50, x2: wx, y2: (mine.y + 1) * 50, door: true },
+        { id: 'w2', x1: wx, y1: (mine.y + 1) * 50, x2: wx, y2: 1650 }],
+      lights: [{ id: 'lamp', x: gx * 50 + 25, y: mine.y * 50 + 25, bright: 10, dim: 0 }],
+      tokens: [{ id: 'g2', name: 'Lurker', entry: { kind: 'monster', id: charId }, x: gx, y: mine.y }] };
+    const saved = await gm.call('PUT', `/api/modules/${moduleId}`, { data: { ...mod.data, maps: [...mod.data.maps, walled] }, version: mod.version });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    g.send({ t: 'showMap', moduleId, mapId: 'walled' });
+    let ps = await stateOf(p, (m) => m.map?.name === 'Walled');
+    assert.ok(ps.vision.on);
+    assert.equal(ps.vision.viewers.length, 1);
+    assert.ok(!ps.tokens.some((t) => t.name === 'Lurker'), 'the door hides the goblin');
+    // Haku can't walk through the closed door; the player opens it and sees the goblin in the light.
+    p.send({ t: 'move', id: mine.id, x: mine.x + 3, y: mine.y });
+    assert.match((await p.next('error')).message, /wall is in the way/);
+    p.send({ t: 'door', id: 'door', open: true });
+    ps = await stateOf(p, (m) => m.vision.doors.door);
+    assert.ok(ps.tokens.some((t) => t.name === 'Lurker'));
+    p.send({ t: 'move', id: mine.id, x: mine.x + 3, y: mine.y });
+    ps = await stateOf(p, (m) => m.tokens.find((t) => t.id === mine.id).x === mine.x + 3);
+    // With vision off, Players see everything again.
+    p.send({ t: 'vision', on: false });
+    assert.match((await p.next('error')).message, /Only the GM/);
+    g.send({ t: 'vision', on: false });
+    ps = await stateOf(p, (m) => !m.vision.on);
+  } finally { g.ws.close(); p.ws.close(); }
+});
+
 test('strangers cannot open the table', async () => {
   const s = client();
   await s.call('POST', '/api/register', { username: 'Stranger', password: 'password3' });
