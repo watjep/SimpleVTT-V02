@@ -229,7 +229,7 @@ export default function AssetsArea({ session }) {
             )}
             <div className="asset-grid">
               {assets.map((a) => (
-                <AssetCard key={a.id} a={a} gm={gm} folders={folders} act={act} selected={selected.has(a.id)}
+                <AssetCard key={a.id} a={a} gm={gm} act={act} selected={selected.has(a.id)}
                   onPick={(e) => pick(e, a)} onDragStart={gm ? (e) => startDrag(e, a) : null} />
               ))}
             </div>
@@ -240,7 +240,7 @@ export default function AssetsArea({ session }) {
   );
 }
 
-function AssetCard({ a, gm, folders, act, selected, onPick, onDragStart }) {
+function AssetCard({ a, gm, act, selected, onPick, onDragStart }) {
   return (
     <div className={selected ? 'card asset-card selected' : 'card asset-card'} aria-selected={selected} data-id={a.id}
       draggable={!!onDragStart} onDragStart={onDragStart ?? undefined}
@@ -253,16 +253,11 @@ function AssetCard({ a, gm, folders, act, selected, onPick, onDragStart }) {
       </div>
       <div className="asset-name" title={a.name}>{a.name}</div>
       <div className="muted" style={{ fontSize: 12 }}>{a.width ? `${a.width}×${a.height} · ` : ''}{size(a.bytes)}{a.addedBy ? ` · ${a.addedBy}` : ''}</div>
-      <div className="row" style={{ marginTop: 6, gap: 4 }}>
-        {gm && <button className="btn small" onClick={() => { const n = prompt('Rename', a.name); if (n) act(() => post('/assets/rename', { id: a.id, name: n })); }}>Rename</button>}
-        {gm && (
-          <select className="small-select" value="" onChange={(e) => e.target.value && act(() => post('/assets/move', { id: a.id, folder: Number(e.target.value) }))}>
-            <option value="">Move to…</option>
-            {folders.filter((f) => f.id !== a.folderId).map((f) => <option key={f.id} value={f.id}>{f.parentId == null ? 'Library' : f.name}</option>)}
-          </select>
-        )}
-        {a.canDelete && <button className="btn small" onClick={() => confirm(`Delete ${a.name}?`) && act(() => post('/assets/delete', { id: a.id }))}>Delete</button>}
-      </div>
+      {gm && (
+        <div className="row" style={{ marginTop: 6, gap: 4 }}>
+          <button className="btn small" onClick={() => { const n = prompt('Rename', a.name); if (n) act(() => post('/assets/rename', { id: a.id, name: n })); }}>Rename</button>
+        </div>
+      )}
     </div>
   );
 }
