@@ -136,6 +136,10 @@ whose cap is above 0.
 
 The formula gives dice (or a number). It sees the params, and the names that every kind in `kinds` has.
 
+At the table the GM can ask tokens for any roll whose `kinds` include a token kind (a GM request): the GM fixes
+some params (such as `ability`) and an optional DC; each token's owner picks the rest (such as `mode`). A roll
+succeeds when its total is at least the DC.
+
 ## Actions
 
 ```json

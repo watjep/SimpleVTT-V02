@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { get, post } from '../api.js';
 import MapCanvas from '../components/MapCanvas.jsx';
+import Markdown from '../components/Markdown.jsx';
 
 export default function PlayArea({ ruleSets, session, route, onSessionChanged }) {
   const gameId = Number(route[0]) || null;
@@ -71,8 +72,8 @@ function useTable(gameId) {
         listeners.current.forEach((f) => f(m));
         setState((st) => {
           switch (m.t) {
-            case 'hello': return { ...st, status: 'open', role: m.role, accountId: m.accountId, map: m.map, tokens: m.tokens, fight: m.fight, clock: m.clock, roundSeconds: m.roundSeconds, rolls: m.rolls, error: null };
-            case 'state': return { ...st, map: m.map, tokens: m.tokens, fight: m.fight, clock: m.clock, roundSeconds: m.roundSeconds, error: null };
+            case 'hello': return { ...st, status: 'open', role: m.role, accountId: m.accountId, map: m.map, tokens: m.tokens, fight: m.fight, clock: m.clock, roundSeconds: m.roundSeconds, request: m.request, handouts: m.handouts ?? [], rolls: m.rolls, error: null };
+            case 'state': return { ...st, map: m.map, tokens: m.tokens, fight: m.fight, clock: m.clock, roundSeconds: m.roundSeconds, request: m.request, handouts: m.handouts ?? [], error: null };
             case 'roll': return { ...st, rolls: [...st.rolls, m.roll].slice(-100) };
             case 'presence': return { ...st, who: m.who };
             case 'error': return { ...st, error: m.message };
@@ -147,7 +148,10 @@ function Table({ game, rs, session }) {
           {gm ? 'You are the GM.' : 'You are a Player.'} At the table: {st.who.map((w) => w.name).join(', ') || '…'}
         </div>
         <Clock gm={gm} send={send} clock={st.clock} roundSeconds={st.roundSeconds} fight={!!st.fight} />
+        {st.request && <RequestPrompt key={st.request.id} rs={rs} gm={gm} send={send} request={st.request} />}
         <Fight gm={gm} send={send} fight={st.fight} map={map} onPick={setSelected} />
+        {gm && <AskRoll rs={rs} send={send} tokens={st.tokens} />}
+        <Handouts rs={rs} gm={gm} send={send} handouts={st.handouts ?? []} />
         {gm && <ShowMap rs={rs} send={send} map={map} fight={!!st.fight} />}
         <AddToken rs={rs} gm={gm} session={session} send={send} />
         {sel && <TokenPanel key={sel.id} t={sel} rs={rs} gm={gm} send={send} tokens={st.tokens} fight={st.fight} onClose={() => setSelected(null)} />}
@@ -210,6 +214,143 @@ function Fight({ gm, send, fight, map, onPick }) {
       </ol>
       {active && (gm || myTurn) && <button className="btn primary" onClick={() => send({ t: 'nextTurn' })}>{myTurn ? 'End my turn' : `End ${active.name}'s turn`}</button>}
       {!active && <div className="muted">Waiting for initiative rolls.</div>}
+    </div>
+  );
+}
+
+/** The GM asks tokens for a roll, such as a saving throw against a DC. */
+function AskRoll({ rs, send, tokens }) {
+  const kinds = Object.keys(rs.kinds).filter((k) => rs.kinds[k].token);
+  const rolls = Object.entries(rs.rolls).filter(([, r]) => (r.kinds ?? []).some((k) => kinds.includes(k)));
+  const [open, setOpen] = useState(false);
+  const [rollId, setRollId] = useState(rolls.find(([id]) => id === 'savingThrow')?.[0] ?? rolls[0]?.[0] ?? '');
+  const [params, setParams] = useState({});
+  const [dc, setDc] = useState('');
+  const [secretDc, setSecretDc] = useState(false);
+  const [secretResults, setSecretResults] = useState(false);
+  const [text, setText] = useState('');
+  const [targets, setTargets] = useState([]);
+  const roll = rs.rolls[rollId];
+  const able = tokens.filter((t) => t.entry && (roll?.kinds ?? []).includes(t.entry.kind));
+  // The roll mode is the roller's to pick (advantage and so on); the GM fixes the rest, such as the ability.
+  const fixedRoll = roll && { ...roll, params: Object.fromEntries(Object.entries(roll.params ?? {}).filter(([n]) => n !== 'mode')) };
+  const toggle = (id) => setTargets(targets.includes(id) ? targets.filter((x) => x !== id) : [...targets, id]);
+  if (!open) return <div className="card"><div className="row"><h4 className="grow" style={{ margin: 0 }}>Ask for a roll</h4><button className="btn small" onClick={() => setOpen(true)}>Open</button></div></div>;
+  return (
+    <div className="card ask-roll">
+      <div className="row"><h4 className="grow" style={{ margin: 0 }}>Ask for a roll</h4><button className="btn small" onClick={() => setOpen(false)}>✕</button></div>
+      <div className="row" style={{ marginTop: 8 }}>
+        <select value={rollId} onChange={(e) => { setRollId(e.target.value); setParams({}); }}>
+          {rolls.map(([id, r]) => <option key={id} value={id}>{r.label}</option>)}
+        </select>
+        {fixedRoll && <ParamInputs rs={rs} roll={fixedRoll} params={params} setParams={setParams} />}
+      </div>
+      <div className="row" style={{ marginTop: 6 }}>
+        <label className="row" style={{ gap: 4 }}>DC <input type="number" min={0} max={100} style={{ width: 64 }} value={dc} placeholder="none" onChange={(e) => setDc(e.target.value)} /></label>
+        <label className="row" style={{ gap: 4 }}><input type="checkbox" checked={secretDc} disabled={dc === ''} onChange={(e) => setSecretDc(e.target.checked)} />Secret DC</label>
+        <label className="row" style={{ gap: 4 }}><input type="checkbox" checked={secretResults} onChange={(e) => setSecretResults(e.target.checked)} />Secret results</label>
+      </div>
+      <input style={{ marginTop: 6, width: '100%' }} maxLength={120} placeholder="What for? (optional)" value={text} onChange={(e) => setText(e.target.value)} />
+      <div className="row" style={{ marginTop: 6 }}>
+        <span className="grow muted">Who rolls</span>
+        <button className="linklike" onClick={() => setTargets(able.filter((t) => t.owner != null).map((t) => t.id))}>The party</button>
+        <button className="linklike" onClick={() => setTargets(able.map((t) => t.id))}>Everyone</button>
+        <button className="linklike" onClick={() => setTargets([])}>No one</button>
+      </div>
+      <div className="ask-targets">
+        {able.length === 0 && <span className="muted">No tokens on the map can make this roll.</span>}
+        {able.map((t) => (
+          <label key={t.id} className="row" style={{ gap: 4 }}><input type="checkbox" checked={targets.includes(t.id)} onChange={() => toggle(t.id)} />{t.name}{t.hidden ? ' (hidden)' : ''}</label>
+        ))}
+      </div>
+      <button className="btn primary" style={{ marginTop: 8 }} disabled={!targets.some((id) => able.some((t) => t.id === id))}
+        onClick={() => send({ t: 'request', roll: rollId, params: Object.fromEntries(Object.entries(fixedRoll.params).map(([n, spec]) => [n, params[n] ?? rs.defaultOf(spec)])), dc: dc === '' ? null : Math.trunc(Number(dc)), secretDc, secretResults, text, targets: targets.filter((id) => able.some((t) => t.id === id)) })}>Ask</button>
+    </div>
+  );
+}
+
+/** The open request: who has rolled, and a Roll button for each token this member rolls for. */
+function RequestPrompt({ rs, gm, send, request: r }) {
+  const roll = rs.rolls[r.roll];
+  const open = roll && { ...roll, params: Object.fromEntries(Object.entries(roll.params ?? {}).filter(([n]) => !(n in r.params))) };
+  const [params, setParams] = useState({});
+  const waiting = r.targets.filter((x) => !x.done);
+  const mineToRoll = r.targets.filter((x) => x.canRoll);
+  return (
+    <div className={`card request${mineToRoll.length && !gm ? ' my-turn' : ''}`}>
+      <div className="row"><h4 className="grow" style={{ margin: 0 }}>The GM asks for {r.label}{r.dc != null ? ` · DC ${r.dc}` : r.secretDc ? ' · secret DC' : ''}</h4>
+        {gm && <button className="btn small" onClick={() => send({ t: 'closeRequest' })}>Close</button>}</div>
+      {r.text && <p style={{ margin: '6px 0' }}>{r.text}</p>}
+      <ul className="request-targets">
+        {r.targets.map((x) => (
+          <li key={x.id} className="row">
+            <span className="grow">{x.name}</span>
+            {x.done ? (x.total != null ? <span className={x.ok === true ? 'good' : x.ok === false ? 'bad' : ''}>{x.total}{x.ok === true ? ' ✓' : x.ok === false ? ' ✗' : ''}</span> : <span className="muted">rolled</span>)
+              : x.canRoll ? <button className="btn small primary" onClick={() => send({ t: 'answerRequest', token: x.id, params })}>Roll</button>
+              : <span className="muted">waiting</span>}
+          </li>
+        ))}
+      </ul>
+      {mineToRoll.length > 0 && open && Object.keys(open.params).length > 0 && <div className="row"><ParamInputs rs={rs} roll={open} params={params} setParams={setParams} /></div>}
+      {gm && waiting.length > 0 && <button className="btn small" style={{ marginTop: 6 }} title="Roll for every token that hasn't rolled yet" onClick={() => send({ t: 'rollRest' })}>Roll the rest</button>}
+      {r.secretResults && !gm && <div className="muted">Only the GM sees the results.</div>}
+    </div>
+  );
+}
+
+/** Handouts: the GM shares story pages and files; everyone at the table can read them. */
+function Handouts({ rs, gm, send, handouts }) {
+  const [reading, setReading] = useState(null);
+  const [pages, setPages] = useState([]);
+  const [files, setFiles] = useState([]);
+  const [pick, setPick] = useState('');
+  useEffect(() => {
+    if (!gm) return;
+    get('/modules').then(async (r) => {
+      const mods = await Promise.all(r.modules.filter((m) => m.ruleSetId === rs.id).map((m) => get(`/modules/${m.id}`)));
+      setPages(mods.flatMap((m) => m.data.story.map((p) => ({ key: `page|${m.id}|${p.id}`, label: `${m.name}: ${p.title}` }))));
+    }).catch(() => {});
+    get('/library/all').then((r) => setFiles(r.assets.filter((a) => a.kind !== 'font').map((a) => ({ key: `asset|${a.id}`, label: a.name })))).catch(() => {});
+  }, [gm, rs.id]);
+  const shown = handouts.find((h) => h.id === reading);
+  const share = () => {
+    const [kind, a, b] = pick.split('|');
+    send(kind === 'page' ? { t: 'share', page: { moduleId: a, pageId: b } } : { t: 'share', asset: Number(a) });
+    setPick('');
+  };
+  if (!gm && handouts.length === 0) return null;
+  return (
+    <div className="card">
+      <h4>Handouts</h4>
+      {handouts.length === 0 && <div className="muted">Nothing shared yet.</div>}
+      <ul className="handouts">
+        {handouts.map((h) => (
+          <li key={h.id} className="row">
+            <button className="linklike grow" onClick={() => setReading(reading === h.id ? null : h.id)}>{h.title}</button>
+            <span className="muted">{h.kind === 'page' ? 'page' : h.assetKind}</span>
+            {gm && <button className="btn small" title="Stop sharing" onClick={() => send({ t: 'unshare', id: h.id })}>✕</button>}
+          </li>
+        ))}
+      </ul>
+      {gm && (
+        <div className="row" style={{ marginTop: 6 }}>
+          <select className="grow" value={pick} onChange={(e) => setPick(e.target.value)}>
+            <option value="">Share a story page or file…</option>
+            {pages.length > 0 && <optgroup label="Story pages">{pages.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}</optgroup>}
+            {files.length > 0 && <optgroup label="Files">{files.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}</optgroup>}
+          </select>
+          <button className="btn" disabled={!pick} onClick={share}>Share</button>
+        </div>
+      )}
+      {shown && (
+        <div className="handout-reader">
+          <div className="row"><strong className="grow">{shown.title}</strong><button className="btn small" onClick={() => setReading(null)}>✕</button></div>
+          {shown.kind === 'page' ? <Markdown text={shown.text} />
+            : shown.assetKind === 'image' ? <a href={shown.url} target="_blank" rel="noreferrer"><img src={shown.url} alt={shown.title} /></a>
+            : shown.assetKind === 'audio' ? <audio controls src={shown.url} />
+            : <a href={shown.url} target="_blank" rel="noreferrer">Open {shown.title}</a>}
+        </div>
+      )}
     </div>
   );
 }

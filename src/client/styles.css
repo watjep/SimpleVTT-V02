@@ -180,3 +180,14 @@ table.grid code { white-space: pre-wrap; word-break: break-word; }
 .fight-order .init { width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
 .linklike { background: none; border: none; color: inherit; text-align: left; padding: 0; cursor: pointer; font: inherit; }
 .linklike:hover { text-decoration: underline; }
+
+/* GM requests and handouts */
+.card.request { border-color: #ffd34d; }
+.card.request.my-turn { box-shadow: 0 0 0 2px rgba(255, 211, 77, 0.45); }
+.request-targets, .handouts { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 2px; }
+.request-targets li, .handouts li { gap: 6px; padding: 2px 4px; }
+.ask-targets { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; }
+.ask-roll .linklike { color: var(--accent, inherit); }
+.handout-reader { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line, #333); max-height: 50vh; overflow: auto; }
+.handout-reader img { max-width: 100%; display: block; margin-top: 6px; border-radius: 6px; }
+.handout-reader audio { width: 100%; margin-top: 6px; }

@@ -136,6 +136,13 @@ export function createApp({ dbPath, assetDir, staticDir = null, log = console.er
       if (!id) throw new HttpError(404, 'Not found.');
       return serveFile(req, res, await library.assets.openFile(id, req.headers.range));
     }
+    // A file the GM shared as a handout: every member of the game may load it, whatever folder it is in.
+    if (req.method === 'GET' && p[0] === 'games' && p[2] === 'handout' && p.length === 4) {
+      const member = memberOf(account, Number(p[1]));
+      const id = member && tables.handoutFile(member, p[3]);
+      if (!id) throw new HttpError(404, 'Not found.');
+      return serveFile(req, res, await library.assets.openFile(id, req.headers.range));
+    }
 
     // Asset library
     if (route === 'GET /api/library/tree') return send(res, 200, library.tree(user));

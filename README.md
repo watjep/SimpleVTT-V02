@@ -67,7 +67,12 @@ Players roll their own. The tracker shows the order, the round and how far the a
 moves only on their turn and only as far as their speed. Each new round moves the game clock on 6 seconds and
 runs effects down; outside fights the GM moves the clock on by rounds, minutes or hours.
 
-Next: fog of war in the Map Renderer, then GM requests and handouts.
+GM requests and handouts: the GM asks tokens for any roll the Rule Set has (a Dexterity save, a Perception
+check) with an optional DC, a secret DC and secret results. Each token's owner rolls it from a prompt and picks
+their own roll mode; the GM rolls for the rest. The log shows who succeeded. The GM also shares story pages and
+files (images, sounds, PDFs) as handouts; every Player can read them, even from folders Players can't open.
+
+Next: fog of war in the Map Renderer.
 
 ## License of game content
 

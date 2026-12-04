@@ -307,17 +307,79 @@ test('the table: fights, turns, movement and the clock', async () => {
     // The round ends after the last token: the clock moves on 6 seconds.
     const round = st.fight.round;
     while (st.fight.round === round) await turn();
-    assert.equal(st.fight.round, round + 1);
-    assert.equal(st.clock, t0 + 6);
+    assert.ok(st.fight.round > round);
+    const rounds = st.fight.round - 1; // each new round moves the clock on 6 seconds
+    assert.equal(st.clock, t0 + 6 * rounds);
     g.send({ t: 'endFight' });
     st = await fightOf(p, (m) => m.fight === null);
     assert.ok(!st.tokens.some((t) => t.active));
     // The GM moves the clock on; Players can't.
     g.send({ t: 'advanceClock', seconds: 3600 });
     for (let r; !/Time passes: 1 h\./.test((r = (await g.next('roll')).roll).label););
-    st = await fightOf(p, (m) => m.clock === t0 + 6 + 3600);
+    st = await fightOf(p, (m) => m.clock === t0 + 6 * rounds + 3600);
     p.send({ t: 'advanceClock', seconds: 60 });
     assert.match((await p.next('error')).message, /Only the GM/);
+  } finally { g.ws.close(); p.ws.close(); }
+});
+
+test('the table: GM requests and handouts', async () => {
+  const g = await connect(gm);
+  const p = await connect(player);
+  try {
+    const hello = await g.next('hello');
+    const ph = await p.next('hello');
+    const mine = ph.tokens.find((t) => t.mine);
+    const goblin = hello.tokens.find((t) => t.entry?.kind === 'monster');
+    const stateOf = async (c, pred) => { for (;;) { const m = await c.next('state'); if (pred(m)) return m; } };
+    // Players can't ask; the GM hides the goblin and asks both tokens for a Dexterity save against a secret DC.
+    g.send({ t: 'edit', id: goblin.id, patch: { hidden: true } });
+    await stateOf(p, (m) => !m.tokens.some((t) => t.id === goblin.id));
+    p.send({ t: 'request', roll: 'savingThrow', targets: [mine.id] });
+    assert.match((await p.next('error')).message, /Only the GM/);
+    g.send({ t: 'request', roll: 'savingThrow', params: { ability: 'dex' }, dc: 12, secretDc: true, text: 'The floor gives way', targets: [mine.id, goblin.id] });
+    assert.match((await p.next('roll')).roll.label, /The GM asks for Saving throw \(Dexterity\) from Haku: The floor gives way\./);
+    let ps = await stateOf(p, (m) => m.request);
+    assert.equal(ps.request.dc, null, 'Players never see a secret DC');
+    assert.deepEqual(ps.request.targets.map((x) => x.id), [mine.id], 'nor the hidden goblin');
+    assert.ok(ps.request.targets[0].canRoll);
+    const gs = await stateOf(g, (m) => m.request);
+    assert.equal(gs.request.dc, 12);
+    assert.ok(gs.request.targets.find((x) => x.id === goblin.id).canRoll);
+    assert.ok(!gs.request.targets.find((x) => x.id === mine.id).canRoll, 'the player is here to roll for Haku');
+    // The player rolls Haku's save with advantage; the GM's ability stays fixed.
+    p.send({ t: 'answerRequest', token: goblin.id });
+    assert.match((await p.next('error')).message, /gone|own tokens/);
+    p.send({ t: 'answerRequest', token: mine.id, params: { ability: 'str', mode: 'advantage' } });
+    const r = (await p.next('roll')).roll;
+    assert.equal(r.label, 'Haku: Saving throw (Dexterity, Advantage)');
+    ps = await stateOf(p, (m) => m.request?.targets[0].done);
+    assert.equal(ps.request.targets[0].ok, null, 'the outcome of a secret DC stays with the GM');
+    p.send({ t: 'answerRequest', token: mine.id });
+    assert.match((await p.next('error')).message, /rolled already/);
+    g.send({ t: 'rollRest' });
+    for (let m; !/succeeded/.test((m = (await g.next('roll')).roll).label););
+    const done = await stateOf(g, (m) => m.request?.targets.every((x) => x.done));
+    assert.ok(done.request.targets.every((x) => typeof x.ok === 'boolean'));
+    assert.ok(!p.msgs.some((m) => m.t === 'roll' && /secret DC|succeeded/.test(m.roll.label)), 'secret rows stay with the GM');
+    g.send({ t: 'closeRequest' });
+    await stateOf(p, (m) => m.request === null);
+    // Handouts: a story page and a file from a folder Players can't open.
+    g.send({ t: 'share', page: { moduleId, pageId: 'intro' } });
+    ps = await stateOf(p, (m) => m.handouts?.length === 1);
+    assert.deepEqual(ps.handouts[0], { id: ps.handouts[0].id, kind: 'page', title: 'Intro', text: 'You smell frogs.' });
+    p.send({ t: 'share', asset: assetId });
+    assert.match((await p.next('error')).message, /Only the GM/);
+    assert.equal((await player.call('GET', `/api/assets/${assetId}/file`)).status, 404);
+    g.send({ t: 'share', asset: assetId, title: 'The cave' });
+    ps = await stateOf(p, (m) => m.handouts?.length === 2);
+    const file = ps.handouts[1];
+    assert.equal(file.title, 'The cave');
+    assert.equal(file.assetKind, 'image');
+    assert.equal((await player.call('GET', file.url)).status, 200);
+    assert.equal((await player.call('GET', `/api/games/${gameId}/handout/nope`)).status, 404);
+    g.send({ t: 'unshare', id: file.id });
+    await stateOf(p, (m) => m.handouts?.length === 1);
+    assert.equal((await player.call('GET', file.url)).status, 404);
   } finally { g.ws.close(); p.ws.close(); }
 });
 

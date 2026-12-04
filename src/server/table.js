@@ -3,7 +3,8 @@
 // never receive hidden tokens, GM-only hot spots or the GM image, or the live state of tokens that are not theirs).
 // Actions (an attack, healing) are Rule Set formulas run here; their changes go into tokens' live state.
 // Fights keep an initiative order, turns and rounds, and how far each token moved this turn; the game clock counts
-// seconds from day 1, and rounds of effects run down as it moves on.
+// seconds from day 1, and rounds of effects run down as it moves on. The GM can ask tokens for a roll against a
+// DC (a request; each token's owner rolls) and share handouts (story pages and files) with the game's Players.
 import { randomUUID, randomInt } from 'node:crypto';
 import { Dice, parseDice, run, parse, ScriptError, display } from '../rules/script.js';
 import { ROLL_LOG_SIZE } from './db.js';
@@ -49,6 +50,8 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
         return { ...rest, ...shown, mine };
       }),
       clock: clockOf(state, rs),
+      request: requestView(state, member, seen),
+      handouts: (state.handouts ?? []).map((h) => handoutView(member, h)).filter(Boolean),
       roundSeconds: rs?.clock.roundSeconds ?? 6,
       fight: f && {
         round: f.round,
@@ -61,11 +64,11 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
     };
   }
 
-  const rollRow = (r) => ({ id: r.id, by: r.username, label: r.label, total: r.total, secret: r.secret === 1, at: r.created_at, ...JSON.parse(r.result) });
+  const rollRow = (r) => ({ id: r.id, by: r.username, label: r.label, total: r.total, secret: r.secret > 0, at: r.created_at, ...JSON.parse(r.result) });
   function recentRolls(member) {
     const gm = member.role === 'gm';
     return db.q('SELECT * FROM rolls WHERE game_id = ? ORDER BY id DESC LIMIT ?').all(member.gameId, ROLL_LOG_SIZE).reverse()
-      .filter((r) => gm || !r.secret || r.account_id === member.accountId).map(rollRow);
+      .filter((r) => gm || !r.secret || (r.secret === 1 && r.account_id === member.accountId)).map(rollRow);
   }
 
   function broadcast(gameId, fn) {
@@ -75,6 +78,71 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
     }
   }
   const sendState = (gameId, state) => broadcast(gameId, (m) => ({ t: 'state', ...view(state, m) }));
+
+  // ---- Requests and handouts ---------------------------------------------------------------------------
+  /**
+   * The open request as a member sees it: Players don't see a secret DC, other tokens' secret results, or
+   * hidden tokens; each target says whether this member rolls for it.
+   */
+  function requestView(state, member, seen) {
+    const r = state.request;
+    if (!r) return null;
+    const gm = member.role === 'gm';
+    return {
+      id: r.id, roll: r.roll, label: r.label, text: r.text, params: r.params, secretDc: r.secretDc, secretResults: r.secretResults,
+      dc: gm || !r.secretDc ? r.dc : null,
+      targets: r.targets.filter((x) => seen(x.id)).map((x) => {
+        const t = seen(x.id);
+        const mine = t.owner === member.accountId;
+        const open = gm || !r.secretResults || mine;
+        return { id: x.id, name: t.name, done: x.total != null, total: open ? x.total : null, ok: open && (gm || !r.secretDc) ? x.ok : null,
+          canRoll: x.total == null && (gm ? t.owner == null || !isHere(member.gameId, t.owner) : mine) };
+      }),
+    };
+  }
+  /** Whether an account has the game's table open. */
+  const isHere = (gameId, accountId) => [...(rooms.get(gameId) ?? [])].some((c) => c.member.accountId === accountId);
+  /** The label of a Rule Set roll with its choices, such as "Saving throw (Dexterity, Advantage)". */
+  function rollLabel(rs, rollId, params) {
+    const r = rs.rolls[rollId];
+    const extra = Object.entries(r.params ?? {}).map(([n, spec]) => {
+      const v = params[n] ?? rs.defaultOf(spec);
+      const s = rs.resolve(spec);
+      if (s.type === 'enum') { const hit = rs.enumValues(s).find((x) => x.id === v); return hit && hit.id !== 'normal' ? hit.name : null; }
+      return s.type === 'bool' && v ? s.label : null;
+    }).filter(Boolean);
+    return `${r.label}${extra.length ? ` (${extra.join(', ')})` : ''}`;
+  }
+  /** Rolls one target of the open request and logs it. Params the GM set are fixed; the roller picks the rest. */
+  function answer(member, state, x, params = {}) {
+    const r = state.request;
+    const g = game(member.gameId);
+    const rs = ruleSets.get(g.ruleSetId);
+    const t = state.tokens.find((y) => y.id === x.id);
+    const e = t?.entry && dataSets.get(g.ruleSetId, t.entry.id);
+    if (!e || !(rs.rolls[r.roll].kinds ?? []).includes(e.kind)) throw new Error(`${t?.name ?? 'That token'} can't make this roll.`);
+    const p = { ...Object.fromEntries(Object.entries(params).filter(([n]) => n in (rs.rolls[r.roll].params ?? {}) && !(n in r.params))), ...r.params };
+    const res = rs.rollDice(r.roll, e.kind, e.data, p).roll(rng);
+    x.total = res.total;
+    x.ok = r.dc == null ? null : res.total >= r.dc;
+    const outcome = x.ok == null ? '' : x.ok ? ': success' : ': failure';
+    logRow(member, { label: `${t.name}: ${rollLabel(rs, r.roll, p)}${r.dc != null && !r.secretDc ? ` against DC ${r.dc}` : ''}${r.secretDc ? '' : outcome}`,
+      result: { dice: res.dice, parts: res.parts, mod: res.mod }, total: res.total, secret: r.secretResults || t.hidden });
+    if (r.secretDc && r.dc != null) logRow(member, { label: `${t.name} ${x.ok ? 'meets' : 'misses'} the secret DC ${r.dc}.`, result: { rolls: [] }, total: res.total, secret: 'gm' });
+    if (r.targets.every((y) => y.total != null) && r.dc != null) {
+      const n = r.targets.filter((y) => y.ok).length;
+      logRow(member, { label: `${r.label}: ${n} of ${r.targets.length} succeeded.`, result: { rolls: [] }, total: n, secret: r.secretResults || r.secretDc ? 'gm' : false });
+    }
+  }
+  /** A handout as a member sees it: a story page's title and text, or a file's name, kind and address. */
+  function handoutView(member, h) {
+    if (h.kind === 'page') {
+      const page = modules.get(h.moduleId)?.data.story.find((x) => x.id === h.pageId);
+      return page ? { id: h.id, kind: 'page', title: page.title, text: page.text } : null;
+    }
+    const a = db.q('SELECT name, kind, mime FROM assets WHERE id = ?').get(h.assetId);
+    return a ? { id: h.id, kind: 'asset', title: h.title || a.name, assetKind: a.kind, mime: a.mime, url: `/api/games/${member.gameId}/handout/${h.id}` } : null;
+  }
 
   const clockOf = (state, rs) => (Number.isFinite(state.clock) ? state.clock : rs?.clock.start ?? 8 * 3600);
 
@@ -226,6 +294,77 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
   }
 
   const ops = {
+    /**
+     * The GM asks tokens for a roll: {roll, params (the ones the GM fixes), dc, secretDc, secretResults, text,
+     * targets (token ids)}. A new request replaces the open one.
+     */
+    request(member, state, { roll, params, dc, secretDc, secretResults, text, targets }) {
+      gmOnly(member);
+      const rs = ruleSets.get(game(member.gameId).ruleSetId);
+      const r = rs.rolls[roll];
+      if (!r || !(r.kinds ?? []).length) throw new Error('Pick a roll that tokens make.');
+      if (dc != null && (!Number.isInteger(dc) || dc < 0 || dc > 100)) throw new Error('The DC is a whole number from 0 to 100.');
+      const ids = [...new Set(Array.isArray(targets) ? targets : [])].filter((id) => state.tokens.some((t) => t.id === id && t.entry));
+      if (!ids.length) throw new Error('Pick at least one token to ask.');
+      const fixed = {};
+      for (const [n, v] of Object.entries(typeof params === 'object' && params ? params : {})) {
+        if (!r.params?.[n]) continue;
+        const errors = [];
+        fixed[n] = rs.cleanValue(r.params[n], v, n, errors);
+        if (errors.length) throw new Error(errors[0].message);
+      }
+      state.request = { id: randomUUID(), roll, params: fixed, label: rollLabel(rs, roll, fixed), dc: dc ?? null, secretDc: !!secretDc && dc != null,
+        secretResults: !!secretResults, text: String(text ?? '').slice(0, 120), targets: ids.map((id) => ({ id, total: null, ok: null })) };
+      // Players read the names of the tokens they can see; the GM's row names the hidden ones too.
+      const asked = ids.map((id) => state.tokens.find((t) => t.id === id));
+      const row = (list, secret) => logRow(member, { label: `The GM asks for ${state.request.label}${dc != null && !secretDc ? ` (DC ${dc})` : ''} from ${list.map((t) => t.name).join(', ')}${state.request.text ? `: ${state.request.text}` : ''}.`,
+        result: { rolls: [] }, total: 0, secret });
+      const open = asked.filter((t) => !t.hidden);
+      if (open.length) row(open, false);
+      if (open.length < asked.length) row(asked.filter((t) => t.hidden), true);
+    },
+    /** A target's roller answers the request: {token, params} (the params the GM left open, such as the roll mode). */
+    answerRequest(member, state, { token: id, params }) {
+      const r = state.request;
+      const x = r?.targets.find((y) => y.id === id);
+      if (!x) throw new Error('There is no request for that token.');
+      if (x.total != null) throw new Error('That token has rolled already.');
+      const t = token(state, id, member);
+      if (member.role !== 'gm' && t.owner !== member.accountId) throw new Error('You can only roll for your own tokens.');
+      answer(member, state, x, typeof params === 'object' && params ? params : {});
+    },
+    /** The GM rolls for every target that has not rolled yet. */
+    rollRest(member, state) {
+      gmOnly(member);
+      const r = state.request;
+      if (!r) throw new Error('There is no request.');
+      for (const x of r.targets) if (x.total == null) answer(member, state, x, {});
+    },
+    closeRequest(member, state) { gmOnly(member); state.request = null; },
+    /** The GM shares a handout: {page: {moduleId, pageId}} or {asset: id, title}. */
+    share(member, state, { page, asset, title }) {
+      gmOnly(member);
+      const list = state.handouts ?? [];
+      if (list.length >= 100) throw new Error('A game can have 100 handouts at most.');
+      let h;
+      if (page) {
+        const p = modules.get(String(page.moduleId))?.data.story.find((x) => x.id === page.pageId);
+        if (!p) throw new Error('That story page is gone.');
+        if (list.some((x) => x.kind === 'page' && x.moduleId === page.moduleId && x.pageId === page.pageId)) throw new Error('That page is shared already.');
+        h = { id: randomUUID(), kind: 'page', moduleId: String(page.moduleId), pageId: page.pageId };
+      } else {
+        const a = Number.isInteger(Number(asset)) ? db.q('SELECT id, name FROM assets WHERE id = ?').get(Number(asset)) : null;
+        if (!a) throw new Error('That file is gone.');
+        h = { id: randomUUID(), kind: 'asset', assetId: a.id, title: String(title ?? '').slice(0, 80) || a.name };
+      }
+      state.handouts = [...list, h];
+      const v = handoutView(member, h);
+      logRow(member, { label: `The GM shares a handout: ${v.title}.`, result: { rolls: [] }, total: 0, secret: false });
+    },
+    unshare(member, state, { id }) {
+      gmOnly(member);
+      state.handouts = (state.handouts ?? []).filter((h) => h.id !== id);
+    },
     /** Ends a round outside a fight: the clock moves on one round, and effects run down. */
     endRound(member, state) {
       gmOnly(member);
@@ -440,13 +579,7 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       if (member.role !== 'gm' && e.ownerId !== member.accountId && t.owner !== member.accountId) throw new Error('You can only roll for your own tokens.');
       const params = typeof msg.params === 'object' && msg.params ? msg.params : {};
       dice = rs.rollDice(msg.roll, e.kind, e.data, params);
-      const extra = Object.entries(r.params ?? {}).map(([n, spec]) => {
-        const v = params[n] ?? rs.defaultOf(spec);
-        const s = rs.resolve(spec);
-        if (s.type === 'enum') { const hit = rs.enumValues(s).find((x) => x.id === v); return hit && hit.id !== 'normal' ? hit.name : null; }
-        return s.type === 'bool' && v ? s.label : null;
-      }).filter(Boolean);
-      label = `${t.name}: ${r.label}${extra.length ? ` (${extra.join(', ')})` : ''}`;
+      label = `${t.name}: ${rollLabel(rs, msg.roll, params)}`;
     } else {
       const src = String(msg.formula ?? '').slice(0, 200);
       const plain = parseDice(src);
@@ -465,12 +598,13 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
     logRow(member, { label, result: { dice: result.dice, parts: result.parts, mod: result.mod }, total: result.total, secret });
   }
 
+  /** Logs a row; a secret row goes to the GM and the member who made it, a secret: 'gm' row to the GM only. */
   function logRow(member, { label, result, total, secret }) {
     const id = Number(db.q('INSERT INTO rolls (game_id, account_id, username, label, result, total, secret, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(member.gameId, member.accountId, member.username, label, JSON.stringify(result), Math.round(total), secret ? 1 : 0, Date.now()).lastInsertRowid);
+      .run(member.gameId, member.accountId, member.username, label, JSON.stringify(result), Math.round(total), secret === 'gm' ? 2 : secret ? 1 : 0, Date.now()).lastInsertRowid);
     db.q('DELETE FROM rolls WHERE game_id = ? AND id <= ?').run(member.gameId, id - ROLL_LOG_SIZE);
     const row = rollRow(db.q('SELECT * FROM rolls WHERE id = ?').get(id));
-    broadcast(member.gameId, (m) => (!secret || m.role === 'gm' || m.accountId === member.accountId ? { t: 'roll', roll: row } : null));
+    broadcast(member.gameId, (m) => (!secret || m.role === 'gm' || (secret !== 'gm' && m.accountId === member.accountId) ? { t: 'roll', roll: row } : null));
   }
 
   /**
@@ -567,5 +701,11 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
     return map.player;
   }
 
-  return { connect, mapImage };
+  /** The asset id of a shared file handout, for any member of the game. */
+  function handoutFile(member, id) {
+    const h = (load(member.gameId).handouts ?? []).find((x) => x.id === id && x.kind === 'asset');
+    return h ? h.assetId : null;
+  }
+
+  return { connect, mapImage, handoutFile };
 }
