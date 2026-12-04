@@ -2,6 +2,8 @@
 // true state; each change is checked here and then sent to every connection, filtered for its role (Players
 // never receive hidden tokens, GM-only hot spots or the GM image, or the live state of tokens that are not theirs).
 // Actions (an attack, healing) are Rule Set formulas run here; their changes go into tokens' live state.
+// Fights keep an initiative order, turns and rounds, and how far each token moved this turn; the game clock counts
+// seconds from day 1, and rounds of effects run down as it moves on.
 import { randomUUID, randomInt } from 'node:crypto';
 import { Dice, parseDice, run, parse, ScriptError, display } from '../rules/script.js';
 import { ROLL_LOG_SIZE } from './db.js';
@@ -34,16 +36,28 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       gm: gm && state.map.gm ? state.map.gm : null,
       hotspots: state.map.hotspots.filter((h) => gm || h.players),
     };
+    const f = state.fight;
+    const seen = (id) => { const t = state.tokens.find((x) => x.id === id); return t && (gm || !t.hidden) ? t : null; };
     return {
       map,
       tokens: state.tokens.filter((t) => gm || !t.hidden).map((t) => {
         const mine = t.owner === member.accountId;
         // Everyone sees a token's markers (conditions and effects) and auras; only the GM and its owner its state.
-        const shown = rs ? looks(rs, t) : {};
+        const shown = { ...(rs ? looks(rs, t) : {}), active: f?.active === t.id };
         if (gm || mine) return { ...t, ...shown, mine };
         const { state: _s, max: _m, ...rest } = t;
         return { ...rest, ...shown, mine };
       }),
+      clock: clockOf(state, rs),
+      roundSeconds: rs?.clock.roundSeconds ?? 6,
+      fight: f && {
+        round: f.round,
+        active: seen(f.active) ? f.active : null,
+        order: f.order.filter(seen).map((id) => {
+          const t = seen(id);
+          return { id, name: t.name, init: f.init[id] ?? null, mine: t.owner === member.accountId, speed: f.speed[id] ?? null, moved: f.moved[id] ?? 0 };
+        }),
+      },
     };
   }
 
@@ -61,6 +75,82 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
     }
   }
   const sendState = (gameId, state) => broadcast(gameId, (m) => ({ t: 'state', ...view(state, m) }));
+
+  const clockOf = (state, rs) => (Number.isFinite(state.clock) ? state.clock : rs?.clock.start ?? 8 * 3600);
+
+  /** Rounds pass: effects with rounds left lose that many, and those that reach 0 end. @returns what ended */
+  function tickEffects(rs, state, rounds) {
+    const ended = [];
+    if (rounds <= 0) return ended;
+    for (const t of state.tokens) {
+      const f = t.entry && rs.effectsField(t.entry.kind);
+      if (!f || !Array.isArray(t.state?.[f])) continue;
+      const kept = [];
+      for (const e of t.state[f]) {
+        if (e.rounds == null) kept.push(e);
+        else if (e.rounds - rounds > 0) kept.push({ ...e, rounds: e.rounds - rounds });
+        else ended.push(`${e.name} on ${t.name}`);
+      }
+      t.state = { ...t.state, [f]: kept };
+    }
+    return ended;
+  }
+  /** Moves the clock on (or back): going forward, every whole round that passes runs effects down. */
+  function advance(rs, state, seconds) {
+    const before = clockOf(state, rs);
+    state.clock = Math.max(0, Math.min(9999 * 86400, before + seconds));
+    const step = rs.clock.roundSeconds;
+    return tickEffects(rs, state, Math.floor(state.clock / step) - Math.floor(before / step));
+  }
+  const ended = (list) => (list.length ? ` Ended: ${list.join(', ')}.` : '');
+  const timeText = (s) => { const a = Math.abs(s); const h = Math.floor(a / 3600), m = Math.floor((a % 3600) / 60), x = a % 60;
+    return [h && `${h} h`, m && `${m} min`, x && `${x} s`].filter(Boolean).join(' ') || '0 s'; };
+
+  // ---- Fights -------------------------------------------------------------------------------------------
+  /** How a token fights, from its Rule Set kind and entry: {initiative (roll id), tiebreak, speed}, or null. */
+  function fighter(rs, gameRs, t) {
+    const e = t.entry && dataSets.get(gameRs, t.entry.id);
+    return e ? rs.combatOf(e.kind, rs.withRefs(e.kind, e.data, refLookup(rs.id))) : null;
+  }
+  /** Puts a token in the order after every token with a higher initiative, or the same and a tiebreak as high. */
+  function place(f, id) {
+    const rest = f.order.filter((x) => x !== id);
+    const me = f.init[id];
+    if (me == null) { f.order = [...rest, id]; return; }
+    let at = 0;
+    for (let i = 0; i < rest.length; i++) {
+      const o = f.init[rest[i]];
+      if (o == null) break;
+      if (o > me || (o === me && (f.bonus[rest[i]] ?? 0) >= (f.bonus[id] ?? 0))) at = i + 1;
+    }
+    f.order = [...rest.slice(0, at), id, ...rest.slice(at)];
+  }
+  /** Rolls a token's initiative with its kind's roll. @returns the roll for the log, or null */
+  function rollInit(rs, g, f, t, params = {}) {
+    const e = t.entry && dataSets.get(g.ruleSetId, t.entry.id);
+    const c = e && rs.combatOf(e.kind, e.data);
+    if (!c?.initiative) return null;
+    const r = rs.rollDice(c.initiative, e.kind, e.data, params).roll(rng);
+    f.init[t.id] = r.total;
+    place(f, t.id);
+    return { label: t.name, dice: r.dice, total: r.total, parts: r.parts, mod: r.mod, hidden: t.hidden };
+  }
+  /** Logs initiative rolls: hidden tokens' in a row only the GM sees. */
+  function logInits(member, label, rolls) {
+    const open = rolls.filter((r) => !r.hidden), secret = rolls.filter((r) => r.hidden);
+    const strip = (rs) => rs.map(({ hidden: _h, ...r }) => r);
+    if (open.length) logRow(member, { label, result: { rolls: strip(open) }, total: open[open.length - 1].total, secret: false });
+    if (secret.length) logRow(member, { label: `${label} (hidden tokens)`, result: { rolls: strip(secret) }, total: secret[secret.length - 1].total, secret: true });
+  }
+  /** The next token with an initiative after the active one; wrapping round to the first starts a new round. */
+  function nextOf(f) {
+    const ready = f.order.filter((id) => f.init[id] != null);
+    if (!ready.length) return { id: null, wrapped: false };
+    const i = ready.indexOf(f.active);
+    return i < 0 ? { id: ready[0], wrapped: false } : { id: ready[(i + 1) % ready.length], wrapped: i + 1 >= ready.length };
+  }
+  /** Distance in feet of a move from one square to another, diagonals counting as one square. */
+  const moveFt = (a, b, feet) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) * feet;
 
   /** The effects a token holds: the items of its kind's state field marked `effects: true`. */
   function effectsOf(rs, t) {
@@ -136,23 +226,115 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
   }
 
   const ops = {
-    /** Ends a round: effects with rounds left lose one, and those that reach 0 end. */
+    /** Ends a round outside a fight: the clock moves on one round, and effects run down. */
     endRound(member, state) {
       gmOnly(member);
       const rs = ruleSets.get(game(member.gameId).ruleSetId);
-      const ended = [];
-      for (const t of state.tokens) {
-        const f = t.entry && rs.effectsField(t.entry.kind);
-        if (!f || !Array.isArray(t.state?.[f])) continue;
-        const kept = [];
-        for (const e of t.state[f]) {
-          if (e.rounds == null) { kept.push(e); continue; }
-          if (e.rounds - 1 > 0) kept.push({ ...e, rounds: e.rounds - 1 });
-          else ended.push(`${e.name} on ${t.name}`);
-        }
-        t.state = { ...t.state, [f]: kept };
+      logRow(member, { label: `The round ends.${ended(advance(rs, state, rs.clock.roundSeconds))}`, result: { rolls: [] }, total: 0, secret: false });
+    },
+    /** The GM moves the game clock on (or back, to fix a mistake): {seconds}. */
+    advanceClock(member, state, { seconds }) {
+      gmOnly(member);
+      if (!Number.isInteger(seconds) || Math.abs(seconds) > 365 * 86400 || seconds === 0) throw new Error('Move the clock by a whole number of seconds, up to a year.');
+      const rs = ruleSets.get(game(member.gameId).ruleSetId);
+      const gone = advance(rs, state, seconds);
+      logRow(member, { label: `${seconds > 0 ? 'Time passes' : 'The clock goes back'}: ${timeText(seconds)}.${ended(gone)}`, result: { rolls: [] }, total: 0, secret: false });
+    },
+    /**
+     * Starts a fight with the given tokens (or every token on the map whose kind fights). The GM's tokens roll
+     * initiative at once; Players' tokens wait for their owners to roll.
+     */
+    startFight(member, state, { ids }) {
+      gmOnly(member);
+      if (state.fight) throw new Error('A fight is already on.');
+      const g = game(member.gameId);
+      const rs = ruleSets.get(g.ruleSetId);
+      const f = { round: 1, active: null, order: [], init: {}, bonus: {}, speed: {}, moved: {} };
+      const picked = state.tokens.filter((t) => (Array.isArray(ids) ? ids.includes(t.id) : true) && fighter(rs, g.ruleSetId, t));
+      if (!picked.length) throw new Error('No token here can fight.');
+      const rolls = [];
+      for (const t of picked) {
+        const c = fighter(rs, g.ruleSetId, t);
+        f.bonus[t.id] = c.tiebreak; f.speed[t.id] = c.speed; f.init[t.id] = null;
+        place(f, t.id);
+        if (t.owner == null) { const r = rollInit(rs, g, f, t); if (r) rolls.push(r); }
       }
-      logRow(member, { label: `The round ends.${ended.length ? ` Ended: ${ended.join(', ')}.` : ''}`, result: { rolls: [] }, total: 0, secret: false });
+      f.active = nextOf(f).id;
+      state.fight = f;
+      logInits(member, 'A fight begins. Initiative', rolls);
+    },
+    /** A token's owner (or the GM) rolls its initiative: {id, params} (params such as {mode: 'advantage'}). */
+    rollInitiative(member, state, { id, params }) {
+      const f = state.fight;
+      if (!f || !f.order.includes(id)) throw new Error('That token is not in the fight.');
+      const t = token(state, id, member);
+      if (member.role !== 'gm' && t.owner !== member.accountId) throw new Error('You can only roll for your own tokens.');
+      if (member.role !== 'gm' && f.init[id] != null) throw new Error(`${t.name} has rolled initiative already.`);
+      const g = game(member.gameId);
+      const r = rollInit(ruleSets.get(g.ruleSetId), g, f, t, typeof params === 'object' && params ? params : {});
+      if (!r) throw new Error(`${t.name} has no initiative roll.`);
+      if (!f.active) f.active = nextOf(f).id;
+      logInits(member, 'Initiative', [r]);
+    },
+    /** The GM sets a token's initiative by hand: {id, value} (null puts it back to waiting). */
+    setInitiative(member, state, { id, value }) {
+      gmOnly(member);
+      const f = state.fight;
+      if (!f || !f.order.includes(id)) throw new Error('That token is not in the fight.');
+      if (value != null && (!Number.isInteger(value) || Math.abs(value) > 100)) throw new Error('Initiative is a whole number.');
+      if (value == null && f.active === id) throw new Error('End this turn first.');
+      f.init[id] = value ?? null;
+      place(f, id);
+      if (!f.active) f.active = nextOf(f).id;
+    },
+    /** The GM adds a token to the fight, or takes one out: {id, join}. */
+    joinFight(member, state, { id, join = true }) {
+      gmOnly(member);
+      const f = state.fight;
+      if (!f) throw new Error('There is no fight.');
+      const g = game(member.gameId);
+      const rs = ruleSets.get(g.ruleSetId);
+      const t = token(state, id, member);
+      if (join) {
+        if (f.order.includes(id)) return;
+        const c = fighter(rs, g.ruleSetId, t);
+        if (!c) throw new Error(`${t.name} can't fight.`);
+        f.bonus[id] = c.tiebreak; f.speed[id] = c.speed; f.init[id] = null;
+        place(f, id);
+        if (t.owner == null) { const r = rollInit(rs, g, f, t); if (r) logInits(member, 'Initiative', [r]); }
+        if (!f.active) f.active = nextOf(f).id;
+      } else {
+        if (f.active === id) { const n = nextOf(f); f.active = n.id === id ? null : n.id; f.moved = {}; }
+        f.order = f.order.filter((x) => x !== id);
+        for (const k of ['init', 'bonus', 'speed', 'moved']) delete f[k][id];
+      }
+    },
+    /**
+     * Ends the active token's turn (its owner or the GM). After the last token in the order a new round starts:
+     * the clock moves on a round and effects run down.
+     */
+    nextTurn(member, state) {
+      const f = state.fight;
+      if (!f) throw new Error('There is no fight.');
+      const t = state.tokens.find((x) => x.id === f.active);
+      if (member.role !== 'gm' && (!t || t.owner !== member.accountId)) throw new Error("It isn't your turn.");
+      const n = nextOf(f);
+      if (!n.id) throw new Error('Nobody has rolled initiative yet.');
+      f.active = n.id;
+      f.moved = {};
+      if (n.wrapped) {
+        f.round += 1;
+        const rs = ruleSets.get(game(member.gameId).ruleSetId);
+        logRow(member, { label: `Round ${f.round} begins.${ended(advance(rs, state, rs.clock.roundSeconds))}`, result: { rolls: [] }, total: 0, secret: false });
+      }
+    },
+    /** The GM ends the fight. */
+    endFight(member, state) {
+      gmOnly(member);
+      if (!state.fight) throw new Error('There is no fight.');
+      const rounds = state.fight.round;
+      state.fight = null;
+      logRow(member, { label: `The fight ends after ${rounds} round${rounds === 1 ? '' : 's'}.`, result: { rolls: [] }, total: 0, secret: false });
     },
     showMap(member, state, { moduleId, mapId }) {
       gmOnly(member);
@@ -164,6 +346,7 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       state.map = { moduleId: mod.id, mapId: map.id, name: map.name, player: map.player, gm: map.gm, grid: map.grid, hotspots: map.hotspots };
       // Players' own tokens stay; everything from the last map goes.
       state.tokens = [...state.tokens.filter((t) => t.owner != null), ...tokensFor(map, g.ruleSetId)];
+      state.fight = null; // a new map ends any fight
     },
     clearMap(member, state) { gmOnly(member); state.map = null; },
     addToken(member, state, { entryId, x, y }) {
@@ -182,6 +365,18 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       const t = token(state, id, member);
       if (member.role !== 'gm' && t.owner !== member.accountId) throw new Error('That token is not yours to move.');
       if (cell(x) == null || cell(y) == null) throw new Error('Bad position.');
+      // In a fight, a Player moves their token only on its turn, and no further than its speed; the GM is free
+      // to move anything (and the distance still counts).
+      const f = state.fight;
+      if (f?.order.includes(t.id)) {
+        const d = moveFt(t, { x, y }, state.map?.grid?.feet ?? 5);
+        const used = f.moved[t.id] ?? 0, speed = f.speed[t.id];
+        if (member.role !== 'gm') {
+          if (f.active !== t.id) throw new Error(`Wait for ${t.name}'s turn to move it.`);
+          if (speed != null && used + d > speed) throw new Error(`${t.name} can move ${Math.max(0, speed - used)} more ft. this turn.`);
+        }
+        f.moved[t.id] = used + d;
+      }
       t.x = x; t.y = y;
     },
     edit(member, state, { id, patch = {} }) {
@@ -213,6 +408,11 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       const t = token(state, id, member);
       if (member.role !== 'gm' && t.owner !== member.accountId) throw new Error('That token is not yours.');
       state.tokens = state.tokens.filter((x) => x !== t);
+      const f = state.fight;
+      if (f?.order.includes(t.id)) {
+        if (f.active === t.id) { const n = nextOf(f); f.active = n.id === t.id ? null : n.id; f.moved = {}; }
+        f.order = f.order.filter((x) => x !== t.id);
+      }
     },
   };
 

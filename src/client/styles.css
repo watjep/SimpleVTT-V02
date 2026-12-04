@@ -172,3 +172,11 @@ table.grid code { white-space: pre-wrap; word-break: break-word; }
 .state-bar > span { display: block; height: 100%; background: #5fbf6a; }
 .pill-on { cursor: pointer; border: none; }
 .action-box { border-top: 1px solid var(--border, #2a2e36); padding: 8px 0; margin-bottom: 8px; }
+
+/* Play: fight tracker */
+.fight-order { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 2px; }
+.fight-order li { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; }
+.fight-order li.active { background: rgba(255, 211, 77, 0.15); outline: 1px solid #ffd34d; }
+.fight-order .init { width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
+.linklike { background: none; border: none; color: inherit; text-align: left; padding: 0; cursor: pointer; font: inherit; }
+.linklike:hover { text-decoration: underline; }

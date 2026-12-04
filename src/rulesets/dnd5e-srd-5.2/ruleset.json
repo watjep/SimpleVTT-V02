@@ -576,6 +576,7 @@
     },
     "character": {
       "label": "Character",
+      "combat": { "initiative": "initiative", "tiebreak": "initiative", "speed": "speedNow" },
       "plural": "Characters",
       "token": true,
       "players": true,
@@ -699,6 +700,7 @@
 
     "monster": {
       "label": "Monster",
+      "combat": { "initiative": "initiative", "tiebreak": "initiative", "speed": "speed.walk" },
       "plural": "Monsters",
       "token": true,
       "title": "name",
@@ -1151,6 +1153,7 @@
       "formula": "{text: actor.name + (if amount > actor.state.tempHp then ' gains ' + text(amount) + ' Temporary Hit Points.' else ' keeps its ' + text(actor.state.tempHp) + ' Temporary Hit Points (they do not add up).'), changes: [{to: 'actor', set: {tempHp: max(amount, actor.state.tempHp)}}]}"
     }
   },
+  "clock": { "roundSeconds": 6, "start": 28800 },
   "imports": {
     "foundry": {
       "systems": [

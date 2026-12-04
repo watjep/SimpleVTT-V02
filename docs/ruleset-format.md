@@ -22,6 +22,7 @@ parse and use only names it can see. All problems are listed at once (`RuleSetEr
 | `kinds` | The kinds of thing a Data Set holds |
 | `rolls` | Named rolls and the dice they make |
 | `actions` | What tokens do at the table: attack, force a save, take damage, heal |
+| `clock` | `{roundSeconds, start}`: seconds in a round of a fight (6), and the time a game starts at (28800 = 08:00 on day 1) |
 | `imports` | How outside formats map onto kinds (`imports.foundry` for Foundry VTT modules) |
 
 ## Enums
@@ -87,6 +88,12 @@ Every field is an object with a `type` and optional `label`, `default`, `help`, 
 - `checks` must hold before an entry is saved. `when` (optional) limits a check to some entries; `message` may
   hold `{formula}` placeholders; `path` names the field the message belongs to.
 - `title` names the field used as the entry's name; `token: true` marks kinds that can stand on a map.
+- `combat` (token kinds that fight): `{initiative, tiebreak, speed}`. `initiative` names the roll a token makes
+  for initiative; `tiebreak` is a formula over the entry that orders tokens with the same initiative (higher
+  first); `speed` is a formula giving how many feet the token moves in a turn. In a fight a Player moves their
+  token only on its turn and no further than its speed (squares counted with diagonals as one); the GM moves
+  freely. After the last token's turn a new round starts, the clock moves on `clock.roundSeconds`, and effects
+  lose a round. Moving the clock on outside a fight runs effects down by the whole rounds that pass.
 - `players: true` lets players make and change their own entries of the kind; `shared: true` lets everyone read
   every entry of it (catalogs such as weapons and spells, so players can pick them).
 - A `ref` field (`{"type": "ref", "kind": "weapon"}`) holds the id of another entry. Derived values see the

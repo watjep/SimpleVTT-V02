@@ -270,6 +270,57 @@ test('the table: token state and Rule Set actions', async () => {
   } finally { g.ws.close(); p.ws.close(); }
 });
 
+test('the table: fights, turns, movement and the clock', async () => {
+  const g = await connect(gm);
+  const p = await connect(player);
+  try {
+    const hello = await g.next('hello');
+    const ph = await p.next('hello');
+    const t0 = hello.clock; // 08:00 on day 1, plus the rounds the GM ended in the test above
+    assert.equal(t0 % 6, 0);
+    const mine = ph.tokens.find((t) => t.mine);
+    const goblin = hello.tokens.find((t) => t.entry?.kind === 'monster');
+    const fightOf = async (c, pred = () => true) => { for (;;) { const m = await c.next('state'); if (m.fight !== undefined && pred(m)) return m; } };
+    // The GM starts a fight: the goblin rolls at once, Haku waits for the player.
+    g.send({ t: 'startFight' });
+    assert.match((await g.next('roll')).roll.label, /A fight begins/);
+    let st = await fightOf(p, (m) => m.fight);
+    assert.equal(st.fight.round, 1);
+    assert.deepEqual(st.fight.order.map((o) => o.id).sort(), [goblin.id, mine.id].sort());
+    assert.equal(st.fight.order.find((o) => o.id === mine.id).init, null);
+    assert.equal(st.fight.active, goblin.id);
+    assert.ok(st.tokens.find((t) => t.id === goblin.id).active);
+    p.send({ t: 'move', id: mine.id, x: mine.x, y: mine.y + 1 });
+    assert.match((await p.next('error')).message, /Wait for Haku's turn/);
+    p.send({ t: 'nextTurn' });
+    assert.match((await p.next('error')).message, /isn't your turn/);
+    p.send({ t: 'rollInitiative', id: mine.id });
+    assert.match((await p.next('roll')).roll.label, /Initiative/);
+    st = await fightOf(p, (m) => m.fight?.order.every((o) => o.init != null));
+    // Turns go round until it is Haku's.
+    const turn = async () => { const was = st.fight.active; g.send({ t: 'nextTurn' }); st = await fightOf(p, (m) => m.fight.active !== was); };
+    while (st.fight.active !== mine.id) await turn();
+    p.send({ t: 'move', id: mine.id, x: mine.x, y: mine.y + 4 });
+    st = await fightOf(p, (m) => m.fight.order.find((o) => o.id === mine.id).moved === 20);
+    p.send({ t: 'move', id: mine.id, x: mine.x, y: mine.y + 7 });
+    assert.match((await p.next('error')).message, /can move 10 more ft\. this turn/);
+    // The round ends after the last token: the clock moves on 6 seconds.
+    const round = st.fight.round;
+    while (st.fight.round === round) await turn();
+    assert.equal(st.fight.round, round + 1);
+    assert.equal(st.clock, t0 + 6);
+    g.send({ t: 'endFight' });
+    st = await fightOf(p, (m) => m.fight === null);
+    assert.ok(!st.tokens.some((t) => t.active));
+    // The GM moves the clock on; Players can't.
+    g.send({ t: 'advanceClock', seconds: 3600 });
+    for (let r; !/Time passes: 1 h\./.test((r = (await g.next('roll')).roll).label););
+    st = await fightOf(p, (m) => m.clock === t0 + 6 + 3600);
+    p.send({ t: 'advanceClock', seconds: 60 });
+    assert.match((await p.next('error')).message, /Only the GM/);
+  } finally { g.ws.close(); p.ws.close(); }
+});
+
 test('strangers cannot open the table', async () => {
   const s = client();
   await s.call('POST', '/api/register', { username: 'Stranger', password: 'password3' });

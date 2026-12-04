@@ -62,7 +62,12 @@ adds them to tokens or spells put them on their targets. They count down when th
 ends the caster's previous effect, and auras reach nearby tokens. The map shows markers and aura circles.
 The server rolls, applies the result and logs every roll. Data Set forms pick linked entries and assets from lists.
 
-Next: fog of war and lighting in the Map Renderer, and encounters with initiative.
+Fights and time: the GM starts a fight with the tokens on the map; the GM's tokens roll initiative at once and
+Players roll their own. The tracker shows the order, the round and how far the active token has moved; a Player
+moves only on their turn and only as far as their speed. Each new round moves the game clock on 6 seconds and
+runs effects down; outside fights the GM moves the clock on by rounds, minutes or hours.
+
+Next: fog of war in the Map Renderer, then GM requests and handouts.
 
 ## License of game content
 

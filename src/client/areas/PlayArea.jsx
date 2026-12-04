@@ -71,8 +71,8 @@ function useTable(gameId) {
         listeners.current.forEach((f) => f(m));
         setState((st) => {
           switch (m.t) {
-            case 'hello': return { ...st, status: 'open', role: m.role, accountId: m.accountId, map: m.map, tokens: m.tokens, rolls: m.rolls, error: null };
-            case 'state': return { ...st, map: m.map, tokens: m.tokens, error: null };
+            case 'hello': return { ...st, status: 'open', role: m.role, accountId: m.accountId, map: m.map, tokens: m.tokens, fight: m.fight, clock: m.clock, roundSeconds: m.roundSeconds, rolls: m.rolls, error: null };
+            case 'state': return { ...st, map: m.map, tokens: m.tokens, fight: m.fight, clock: m.clock, roundSeconds: m.roundSeconds, error: null };
             case 'roll': return { ...st, rolls: [...st.rolls, m.roll].slice(-100) };
             case 'presence': return { ...st, who: m.who };
             case 'error': return { ...st, error: m.message };
@@ -146,16 +146,75 @@ function Table({ game, rs, session }) {
         <div className="muted" style={{ marginBottom: 8 }}>
           {gm ? 'You are the GM.' : 'You are a Player.'} At the table: {st.who.map((w) => w.name).join(', ') || '…'}
         </div>
-        {gm && <ShowMap rs={rs} send={send} map={map} />}
+        <Clock gm={gm} send={send} clock={st.clock} roundSeconds={st.roundSeconds} fight={!!st.fight} />
+        <Fight gm={gm} send={send} fight={st.fight} map={map} onPick={setSelected} />
+        {gm && <ShowMap rs={rs} send={send} map={map} fight={!!st.fight} />}
         <AddToken rs={rs} gm={gm} session={session} send={send} />
-        {sel && <TokenPanel key={sel.id} t={sel} rs={rs} gm={gm} send={send} tokens={st.tokens} onClose={() => setSelected(null)} />}
+        {sel && <TokenPanel key={sel.id} t={sel} rs={rs} gm={gm} send={send} tokens={st.tokens} fight={st.fight} onClose={() => setSelected(null)} />}
         <Dice gm={gm} send={send} rolls={st.rolls} />
       </aside>
     </div>
   );
 }
 
-function ShowMap({ rs, send, map }) {
+const two = (n) => String(n).padStart(2, '0');
+/** Day 1 · 08:00:00 from seconds since the start of day 1. */
+export const clockText = (s = 0) => `Day ${Math.floor(s / 86400) + 1} · ${two(Math.floor((s % 86400) / 3600))}:${two(Math.floor((s % 3600) / 60))}:${two(s % 60)}`;
+
+/** The game clock; the GM moves it on, and effects run down as rounds pass. */
+function Clock({ gm, send, clock, roundSeconds = 6, fight }) {
+  if (clock == null) return null;
+  const steps = [['1 round', roundSeconds], ['1 min', 60], ['10 min', 600], ['1 h', 3600], ['8 h', 8 * 3600]];
+  return (
+    <div className="card">
+      <div className="row"><h4 className="grow" style={{ margin: 0 }}>Time</h4><span className="mono">{clockText(clock)}</span></div>
+      {gm && !fight && (
+        <div className="row" style={{ gap: 4, flexWrap: 'wrap', marginTop: 8 }}>
+          {steps.map(([label, sec]) => <button key={label} className="btn small" onClick={() => send({ t: 'advanceClock', seconds: sec })}>+{label}</button>)}
+          <button className="btn small" title="Go back a minute" onClick={() => send({ t: 'advanceClock', seconds: -60 })}>−1 min</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The fight: initiative order, whose turn it is, how far the active token has moved, and the round. */
+function Fight({ gm, send, fight, map, onPick }) {
+  if (!fight) {
+    return gm && map ? (
+      <div className="card">
+        <div className="row"><h4 className="grow" style={{ margin: 0 }}>Fight</h4>
+          <button className="btn primary small" onClick={() => send({ t: 'startFight' })} title="Every token on the map joins; the GM's roll initiative now, Players roll their own">Start fight</button></div>
+      </div>
+    ) : null;
+  }
+  const active = fight.order.find((o) => o.id === fight.active);
+  const myTurn = active?.mine;
+  return (
+    <div className="card fight">
+      <div className="row"><h4 className="grow" style={{ margin: 0 }}>Fight · Round {fight.round}</h4>
+        {gm && <button className="btn small" onClick={() => send({ t: 'endFight' })}>End fight</button>}</div>
+      <ol className="fight-order">
+        {fight.order.map((o) => (
+          <li key={o.id} className={o.id === fight.active ? 'active' : ''}>
+            <button className="linklike grow" onClick={() => onPick(o.id)}>{o.name}</button>
+            {o.id === fight.active && o.speed != null && <span className="muted" title="Moved this turn">{o.moved}/{o.speed} ft.</span>}
+            {gm ? (
+              <input type="number" className="init" value={o.init ?? ''} placeholder="–" title="Initiative"
+                onChange={(e) => send({ t: 'setInitiative', id: o.id, value: e.target.value === '' ? null : Math.trunc(Number(e.target.value)) })} />
+            ) : o.init != null ? <span className="init">{o.init}</span> : null}
+            {o.init == null && (gm || o.mine) && <button className="btn small" onClick={() => send({ t: 'rollInitiative', id: o.id })}>Roll</button>}
+            {gm && <button className="btn small" title="Take out of the fight" onClick={() => send({ t: 'joinFight', id: o.id, join: false })}>✕</button>}
+          </li>
+        ))}
+      </ol>
+      {active && (gm || myTurn) && <button className="btn primary" onClick={() => send({ t: 'nextTurn' })}>{myTurn ? 'End my turn' : `End ${active.name}'s turn`}</button>}
+      {!active && <div className="muted">Waiting for initiative rolls.</div>}
+    </div>
+  );
+}
+
+function ShowMap({ rs, send, map, fight }) {
   const [mods, setMods] = useState([]);
   const [pick, setPick] = useState('');
   useEffect(() => {
@@ -175,7 +234,7 @@ function ShowMap({ rs, send, map }) {
         <button className="btn primary" disabled={!pick} onClick={() => { const [moduleId, mapId] = pick.split('|'); send({ t: 'showMap', moduleId, mapId }); }}>Show</button>
       </div>
       {map && <p className="muted" style={{ marginTop: 6, marginBottom: 0 }}>Showing a map resets its tokens to the module's placements; Players' own tokens stay.</p>}
-      {map && <button className="btn small" style={{ marginTop: 8 }} title="Effects with rounds left lose one; those at 0 end" onClick={() => send({ t: 'endRound' })}>End round</button>}
+      {map && !fight && <button className="btn small" style={{ marginTop: 8 }} title="Effects with rounds left lose one; those at 0 end" onClick={() => send({ t: 'endRound' })}>End round</button>}
     </div>
   );
 }
@@ -232,7 +291,7 @@ function ParamInputs({ rs, roll, params, setParams, choices = {} }) {
   });
 }
 
-function TokenPanel({ t, rs, gm, send, tokens, onClose }) {
+function TokenPanel({ t, rs, gm, send, tokens, fight, onClose }) {
   const mayAct = gm || t.mine;
   const kind = t.entry?.kind;
   const rolls = kind ? rs.rollsFor(kind) : [];
@@ -256,6 +315,7 @@ function TokenPanel({ t, rs, gm, send, tokens, onClose }) {
       )}
       {mayAct && (
         <div className="row">
+          {gm && fight && !fight.order.some((o) => o.id === t.id) && <button className="btn small" onClick={() => send({ t: 'joinFight', id: t.id })}>Join the fight</button>}
           {gm && <button className="btn small" onClick={() => send({ t: 'edit', id: t.id, patch: { hidden: !t.hidden } })}>{t.hidden ? 'Show to Players' : 'Hide from Players'}</button>}
           {gm && <label className="row" style={{ gap: 4 }}>Size <input type="number" min={1} max={10} value={t.size} onChange={(e) => send({ t: 'edit', id: t.id, patch: { size: Number(e.target.value) } })} /></label>}
           <button className="btn small" onClick={() => { send({ t: 'remove', id: t.id }); onClose(); }}>Remove</button>

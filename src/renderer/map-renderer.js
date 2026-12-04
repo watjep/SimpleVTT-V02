@@ -7,7 +7,7 @@
 //   r.setMap({ src: url, grid: { size: 50, offsetX: 0, offsetY: 0, feet: 5 } });
 //   r.setTokens([{ id: 'a', x: 10, y: 4, size: 1, name: 'Haku', color: '#d8a24a', hidden: false, movable: true }]);
 //   (a token may also carry bar: {value, max}, drawn as a bar above it; marks: [{name, color}], drawn as dots;
-//   and auras: [{radius (ft), color}], drawn as circles under it)
+//   auras: [{radius (ft), color}], drawn as circles under it; and active: true, a gold ring for its turn)
 //   r.setHotspots([{ id: 'h', x: 3, y: 3, w: 2, h: 2, title: 'Pool', players: false }]);
 //   r.destroy();
 // Token and hot spot positions are in grid cells.
@@ -318,6 +318,14 @@ export class MapRenderer {
       ctx.lineWidth = (t.id === this.selected ? 4 : 2.5) / Math.min(1, scale);
       ctx.strokeStyle = t.id === this.selected ? '#ffffff' : '#111';
       ctx.stroke();
+      // The token whose turn it is in a fight (active: true): a gold ring around it.
+      if (t.active) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r + 4 / Math.min(1, scale), 0, Math.PI * 2);
+        ctx.lineWidth = 3 / Math.min(1, scale);
+        ctx.strokeStyle = '#ffd34d';
+        ctx.stroke();
+      }
       const label = initials(t.name);
       if (label) {
         ctx.font = `700 ${Math.max(10, n * g.size * 0.32)}px system-ui, sans-serif`;

@@ -11,6 +11,9 @@
 //   actions    things a token does at the table (an attack, a saving throw it forces, healing): a formula that
 //              rolls dice and says how the live state of tokens changes (each kind's `state`, such as hit points)
 //   imports    how outside formats map onto kinds (imports.foundry: Foundry VTT Actors and Items -> entries)
+//   clock      the game clock: seconds in a round of a fight, and the time a game starts at
+// A token kind may also have `combat`: the roll it makes for initiative, a formula for initiative ties, and a
+// formula for how far it moves in a turn.
 // See docs/ruleset-format.md for the full description.
 
 import { parse, freeNames, run, call, builtins, Scope, Closure, Native, Dice, parseDice, template, display, ScriptError, typeOf } from './script.js';
@@ -134,6 +137,16 @@ export function loadRuleSet(json) {
     for (const [d, spec] of Object.entries(derived)) {
       const tree = compile(spec.formula, `${where} derived "${d}"`, known);
       if (tree) c.derived[d] = tree;
+    }
+    // Fights: which roll gives initiative, what breaks ties, and how far the token moves in a turn (feet).
+    if (k.combat) {
+      const w = `${where} combat`;
+      if (k.combat.initiative && !json.rolls?.[k.combat.initiative]) p(`${w}: unknown roll "${k.combat.initiative}"`);
+      c.combat = {
+        initiative: k.combat.initiative ?? null,
+        tiebreak: k.combat.tiebreak ? compile(k.combat.tiebreak, `${w} (tiebreak)`, known) : null,
+        speed: k.combat.speed ? compile(k.combat.speed, `${w} (speed)`, known) : null,
+      };
     }
     (k.checks ?? []).forEach((chk, i) => {
       const w = `${where} check ${i + 1}`;
@@ -584,6 +597,24 @@ export class RuleSet {
   }
 
   /** True when the Rule Set says how to import this outside format. */
+  /** The game clock: {roundSeconds, start} (seconds; a game starts at `start` on day 1). */
+  get clock() {
+    const c = this.json.clock ?? {};
+    return { roundSeconds: Number.isInteger(c.roundSeconds) && c.roundSeconds > 0 ? c.roundSeconds : 6, start: Number.isInteger(c.start) && c.start >= 0 ? c.start : 8 * 3600 };
+  }
+
+  /**
+   * How a token of this kind fights: {initiative: roll id or null, tiebreak: number, speed: feet or null}, worked
+   * out from its entry. Null for kinds without `combat`.
+   */
+  combatOf(kindId, value) {
+    const c = this.compiled.kinds[kindId]?.combat;
+    if (!c) return null;
+    const scope = this.entryScope(kindId, value);
+    const num = (tree) => { if (!tree) return null; try { const v = run(tree, scope); return typeof v === 'number' && Number.isFinite(v) ? v : null; } catch { return null; } };
+    return { initiative: c.initiative, tiebreak: num(c.tiebreak) ?? 0, speed: num(c.speed) };
+  }
+
   canImport(format) { return (this.compiled.imports?.[format]?.length ?? 0) > 0; }
 
   /**
