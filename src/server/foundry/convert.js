@@ -1,5 +1,6 @@
 // Turns the documents of a Foundry VTT module into a V02 module: Scenes become maps (background image, grid,
-// notes as hot spots, tokens), Journal Entries become story pages. Actors and Items are mapped onto Data Set
+// notes as hot spots, tokens, walls, lights), Journal Entries story pages, Roll Tables roll tables and Playlists
+// playlists of sound files. Actors and Items are mapped onto Data Set
 // entries by the Rule Set's own import rules (imports.foundry in the Rule Set), so no game system is coded here.
 // Pure functions: the caller reads the ZIP, stores images and entries, and passes in what it stored.
 import { htmlToMarkdown, stripEnrichers } from './html.js';
@@ -15,6 +16,41 @@ export function imagesOf(type, doc) {
   if (type === 'Actor') return [doc.img, doc.prototypeToken?.texture?.src ?? doc.token?.img];
   if (type === 'Item') return [doc.img];
   return [];
+}
+
+/** The sound files a Playlist plays, for the caller to store before converting. */
+export const soundsOf = (p) => (Array.isArray(p.sounds) ? p.sounds.map((x) => x?.path ?? x?.src) : []);
+
+/** A Roll Table as a module roll table: its formula and each result's range and text (a linked document by name). */
+export function tableToModule(t, fallbackId) {
+  const results = (Array.isArray(t.results) ? t.results : [])
+    .filter((r) => Array.isArray(r?.range) && Number.isFinite(Number(r.range[0])))
+    .sort((a, b) => Number(a.range[0]) - Number(b.range[0]))
+    .slice(0, LIMITS.results)
+    .map((r) => {
+      const lo = Math.round(Number(r.range[0])), hi = Math.max(lo, Math.round(Number(r.range[1] ?? lo)));
+      // Foundry 12 keeps a result's text in text; 13 in name and description. Linked documents give their name.
+      const raw = [r.text, r.name, r.description].map((x) => (typeof x === 'string' ? x : '')).filter((x) => x.trim());
+      const text = raw.map((x) => htmlToMarkdown(x).replace(/\s+/g, ' ').trim()).filter((x, i, xs) => x && xs.indexOf(x) === i).join(': ');
+      return { lo, hi, text: cut(text || '(empty)', 2000) };
+    });
+  const top = results.reduce((n, r) => Math.max(n, r.hi), 0);
+  const formula = String(t.formula ?? '').trim() || (top > 0 ? `1d${top}` : '1d6');
+  return { id: safeId(t._id, fallbackId), name: cut(String(t.name ?? 'Untitled table').trim() || 'Untitled table', LIMITS.name), formula: cut(formula, 60), results };
+}
+
+/** A Playlist as a module playlist: each sound whose file was stored, with its volume and whether it repeats. */
+export function playlistToModule(p, fallbackId, sound, warn) {
+  const sounds = [];
+  for (const [i, x] of (Array.isArray(p.sounds) ? p.sounds : []).entries()) {
+    if (sounds.length >= LIMITS.sounds) { warn(`Playlist "${p.name}": only the first ${LIMITS.sounds} sounds were kept.`); break; }
+    const a = sound(x?.path ?? x?.src);
+    if (!a) { warn(`Playlist "${p.name}": the sound "${x?.name ?? i + 1}" has no file that could be stored.`); continue; }
+    const v = Number(x.volume);
+    sounds.push({ id: safeId(x._id, `s${i}`), name: cut(String(x.name ?? 'Sound').trim() || 'Sound', LIMITS.name), asset: a.id,
+      volume: Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.5, repeat: !!x.repeat });
+  }
+  return { id: safeId(p._id, fallbackId), name: cut(String(p.name ?? 'Untitled playlist').trim() || 'Untitled playlist', LIMITS.name), sounds };
 }
 
 /** A Journal Entry as one story page: its pages in order, each under its own heading when there are several. */
@@ -120,8 +156,8 @@ export function sceneToMap(s, { image, entryOf, pageIds, journalNames }, warn) {
   };
 }
 
-/** The V02 module document for a Foundry module's Scenes and Journal Entries. */
-export function buildModule({ manifest, ruleSet, scenes, journals, image, entryOf }, warn) {
+/** The V02 module document for a Foundry module's Scenes, Journal Entries, Roll Tables and Playlists. */
+export function buildModule({ manifest, ruleSet, scenes, journals, tables = [], playlists = [], image, entryOf, sound = () => null }, warn) {
   const story = [];
   for (const [i, j] of journals.entries()) {
     if (story.length >= LIMITS.story) { warn(`Only the first ${LIMITS.story} journal entries became story pages.`); break; }
@@ -134,6 +170,10 @@ export function buildModule({ manifest, ruleSet, scenes, journals, image, entryO
     if (maps.length >= LIMITS.maps) { warn(`Only the first ${LIMITS.maps} scenes became maps.`); break; }
     maps.push(sceneToMap(s, { image, entryOf, pageIds, journalNames }, warn));
   }
+  if (tables.length > LIMITS.tables) warn(`Only the first ${LIMITS.tables} roll tables were kept.`);
+  if (playlists.length > LIMITS.playlists) warn(`Only the first ${LIMITS.playlists} playlists were kept.`);
+  const rollTables = tables.slice(0, LIMITS.tables).map((t, i) => tableToModule(t, `t${i}`));
+  const lists = playlists.slice(0, LIMITS.playlists).map((p, i) => playlistToModule(p, `pl${i}`, sound, warn)).filter((p) => p.sounds.length);
   const author = Array.isArray(manifest.authors) ? manifest.authors.map((a) => a?.name ?? a).filter(Boolean).join(', ') : manifest.author ?? '';
   return {
     manifest: {
@@ -145,6 +185,8 @@ export function buildModule({ manifest, ruleSet, scenes, journals, image, entryO
     },
     maps: dedupe(maps),
     story: dedupe(story),
+    tables: dedupe(rollTables),
+    playlists: dedupe(lists),
   };
 }
 

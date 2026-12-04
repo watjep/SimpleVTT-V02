@@ -1,12 +1,14 @@
 // The V02 module format, version 1. It follows Foundry VTT's Adventure: a module bundles maps (Foundry Scenes),
-// story pages (Journal Entries) and the Data Set entries it adds (Actors and Items), with the Rule Set it needs.
+// story pages (Journal Entries), roll tables (Roll Tables), playlists of sounds (Playlists) and the Data Set entries
+// it adds (Actors and Items), with the Rule Set it needs.
 // The server stores a module as one JSON document of this shape; exported as files it becomes manifest.json,
 // maps/<id>.json, story/<id>.md, data/<id>.json and tree.json (see docs/module-format.md).
 //
 // Used by the server (to check every save) and the browser (to make new parts).
 
 export const MODULE_FORMAT = 1;
-export const LIMITS = { maps: 100, story: 500, hotspots: 200, tokens: 300, walls: 2000, lights: 200, text: 50000, name: 120 };
+export const LIMITS = { maps: 100, story: 500, hotspots: 200, tokens: 300, walls: 2000, lights: 200, text: 50000, name: 120,
+  tables: 200, results: 500, playlists: 100, sounds: 200 };
 
 const BAD = (m) => { throw new ModuleError(m); };
 export class ModuleError extends Error {}
@@ -46,6 +48,8 @@ export function newModule({ name, ruleSet, author = '' }) {
     manifest: { format: MODULE_FORMAT, name, version: '0.1.0', author, ruleSet: { id: ruleSet.id, version: ruleSet.version } },
     maps: [],
     story: [],
+    tables: [],
+    playlists: [],
   };
 }
 
@@ -56,6 +60,22 @@ export const newMap = (name = 'New map') => ({
 });
 
 export const newPage = (title = 'New page') => ({ id: newId(), title, text: '' });
+export const newTable = (name = 'New table') => ({ id: newId(), name, formula: '1d6', results: [] });
+export const newPlaylist = (name = 'New playlist') => ({ id: newId(), name, sounds: [] });
+
+/** A roll table's results as editable lines: "1-2: text" (a single number for one face). */
+export const resultsToText = (results) => results.map((r) => `${r.lo === r.hi ? r.lo : `${r.lo}-${r.hi}`}: ${r.text}`).join('\n');
+/** Lines such as "1-2: A goblin" back into results; lines that don't start with a range are left out. */
+export function textToResults(text) {
+  const out = [];
+  for (const line of String(text ?? '').split(/\r?\n/)) {
+    const m = /^\s*(\d+)\s*(?:[-–]\s*(\d+))?\s*[:.)]\s*(.*)$/.exec(line);
+    if (m) out.push({ lo: Number(m[1]), hi: Number(m[2] ?? m[1]), text: m[3].trim() });
+  }
+  return out;
+}
+/** The result a roll total lands on, or null. */
+export const resultFor = (table, total) => table.results.find((r) => total >= r.lo && total <= r.hi) ?? null;
 
 /** Checks and cleans a module document. Throws ModuleError with a message for the user. */
 export function cleanModule(doc) {
@@ -74,7 +94,27 @@ export function cleanModule(doc) {
     title: str(p.title, LIMITS.name, 'A page title').trim() || 'Untitled page',
     text: str(p.text, LIMITS.text, 'A story page'),
   })), 'story pages');
-  return { manifest, maps, story };
+  const tables = unique(list(doc.tables, LIMITS.tables, 'Roll tables').map((t, i) => ({
+    id: id(t?.id, `Roll table ${i + 1}`),
+    name: str(t.name, LIMITS.name, 'A roll table name').trim() || 'Untitled table',
+    formula: str(t.formula, 60, 'A roll table formula').trim() || '1d6',
+    results: list(t.results, LIMITS.results, 'Table results').map((r) => {
+      const lo = Math.round(num(r?.lo, -1000, 100000, 'A table result range'));
+      return { lo, hi: Math.max(lo, Math.round(num(r.hi ?? lo, -1000, 100000, 'A table result range'))), text: str(r.text, 2000, 'A table result') };
+    }),
+  })), 'roll tables');
+  const playlists = unique(list(doc.playlists, LIMITS.playlists, 'Playlists').map((p, i) => ({
+    id: id(p?.id, `Playlist ${i + 1}`),
+    name: str(p.name, LIMITS.name, 'A playlist name').trim() || 'Untitled playlist',
+    sounds: unique(list(p.sounds, LIMITS.sounds, 'Sounds').map((x, j) => ({
+      id: id(x?.id, `Sound ${j + 1}`),
+      name: str(x.name, LIMITS.name, 'A sound name').trim() || 'Sound',
+      asset: assetRef(x.asset, 'A sound file'),
+      volume: num(x.volume ?? 0.5, 0, 1, 'A sound volume'),
+      repeat: !!x.repeat,
+    })), 'sounds'),
+  })), 'playlists');
+  return { manifest, maps, story, tables, playlists };
 }
 
 export function cleanMap(x, what = 'A map') {
@@ -134,8 +174,10 @@ export function cleanMap(x, what = 'A map') {
 export function toFiles(doc, entries = []) {
   const files = {
     'manifest.json': JSON.stringify(doc.manifest, null, 2),
-    'tree.json': JSON.stringify({ maps: doc.maps.map((m) => m.id), story: doc.story.map((p) => p.id) }, null, 2),
+    'tree.json': JSON.stringify({ maps: doc.maps.map((m) => m.id), story: doc.story.map((p) => p.id), tables: (doc.tables ?? []).map((t) => t.id), playlists: (doc.playlists ?? []).map((p) => p.id) }, null, 2),
   };
+  for (const t of doc.tables ?? []) files[`tables/${t.id}.json`] = JSON.stringify(t, null, 2);
+  for (const p of doc.playlists ?? []) files[`playlists/${p.id}.json`] = JSON.stringify(p, null, 2);
   for (const m of doc.maps) files[`maps/${m.id}.json`] = JSON.stringify(m, null, 2);
   for (const p of doc.story) files[`story/${p.id}.md`] = `# ${p.title}\n\n${p.text}`;
   for (const e of entries) files[`data/${e.id}.json`] = JSON.stringify({ kind: e.kind, data: e.data }, null, 2);

@@ -531,6 +531,46 @@ test('a second Rule Set (Twin Sixes) plays through the same table', async () => 
   } finally { g.ws.close(); p.ws.close(); }
 });
 
+test('the table: roll tables and sounds from a module', async () => {
+  // A tiny WAV file for the playlist.
+  const wav = new Uint8Array(46);
+  const dv = new DataView(wav.buffer);
+  wav.set([82, 73, 70, 70], 0); dv.setUint32(4, 38, true); wav.set([87, 65, 86, 69, 102, 109, 116, 32], 8);
+  dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, 8000, true);
+  dv.setUint32(28, 8000, true); dv.setUint16(32, 1, true); dv.setUint16(34, 8, true); wav.set([100, 97, 116, 97], 36); dv.setUint32(40, 2, true);
+  const up = await gm.call('POST', `/api/assets?folder=${folderId}&name=drips.wav`, wav, { 'Content-Type': 'audio/wav' });
+  assert.equal(up.status, 201, JSON.stringify(up.body));
+  const cur = (await gm.call('GET', `/api/modules/${moduleId}`)).body;
+  const data = { ...cur.data,
+    tables: [{ id: 'weather', name: 'Weather', formula: '1d4', results: [{ lo: 1, hi: 4, text: 'Fog rolls in.' }] }],
+    playlists: [{ id: 'cave', name: 'Cave', sounds: [{ id: 'drips', name: 'Drips', asset: up.body.id, volume: 0.4, repeat: true }] }] };
+  const saved = await gm.call('PUT', `/api/modules/${moduleId}`, { data, version: cur.version });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const g = await connect(gm);
+  const p = await connect(player);
+  try {
+    await g.next('hello'); await p.next('hello');
+    p.send({ t: 'rollTable', moduleId, tableId: 'weather' });
+    assert.match((await p.next('error')).message, /Only the GM/);
+    g.send({ t: 'rollTable', moduleId, tableId: 'weather' });
+    const r = (await p.next('roll')).roll;
+    assert.equal(r.label, 'Weather: Fog rolls in.');
+    assert.ok(r.total >= 1 && r.total <= 4);
+    // A sound plays for everyone; Players may load its file only while it plays.
+    assert.equal((await player.call('GET', `/api/assets/${up.body.id}/file`)).status, 404);
+    g.send({ t: 'playSound', moduleId, playlistId: 'cave', soundId: 'drips' });
+    let ps;
+    while (!(ps = await p.next('state')).sounds?.length);
+    assert.deepEqual([ps.sounds[0].name, ps.sounds[0].volume, ps.sounds[0].repeat], ['Drips', 0.4, true]);
+    assert.equal((await player.call('GET', ps.sounds[0].url)).status, 200);
+    p.send({ t: 'stopSound', id: ps.sounds[0].id });
+    assert.match((await p.next('error')).message, /Only the GM/);
+    g.send({ t: 'stopSound' });
+    while ((await p.next('state')).sounds.length);
+    assert.equal((await player.call('GET', ps.sounds[0].url)).status, 404);
+  } finally { g.ws.close(); p.ws.close(); }
+});
+
 test('strangers cannot open the table', async () => {
   const s = client();
   await s.call('POST', '/api/register', { username: 'Stranger', password: 'password3' });

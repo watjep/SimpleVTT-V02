@@ -224,3 +224,8 @@ table.grid code { white-space: pre-wrap; word-break: break-word; }
 .catalogs h4 { margin: 8px 0 6px; padding: 0; }
 .catalog { display: grid; gap: 4px; padding: 6px 0 8px; border-bottom: 1px solid var(--border, #ddd); }
 .catalog .btn { justify-self: start; }
+
+/* Module Editor: a roll table's results */
+table.results { border-collapse: collapse; width: 100%; }
+table.results td { border-top: 1px solid var(--line, #2a2e36); padding: 4px 8px; vertical-align: top; }
+table.results td.mono { white-space: nowrap; width: 1%; }

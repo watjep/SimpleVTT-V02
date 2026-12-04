@@ -50,8 +50,14 @@ packs (LevelDB from Foundry v11 on, and older NeDB `.db` files, Adventures inclu
 (background image, grid, notes as hot spots, tokens), Journal Entries into story pages, and Actors and Items into
 Data Set entries through the Rule Set's `imports.foundry` rules (5e maps the dnd5e system's NPCs, characters,
 weapons, armor, spells and gear; an NPC's weapons, attacks, saves and damaging spells come with their attack bonus,
-save DC and damage, so the table can roll them). Images go into a new Assets folder. Walls, lights, roll tables, playlists and
-macros are not imported yet.
+save DC and damage, so the table can roll them). Walls, doors and lights come with each map. Roll Tables become module roll tables and Playlists
+become playlists, with their sound files. Images and sounds go into a new Assets folder. Macros and card decks
+are not imported.
+
+Roll tables and sounds: a module can hold roll tables (a formula such as 1d6 and results by range, edited as lines
+like "1-2: A goblin patrol") and playlists of sounds from the Assets. At the table the GM rolls a module's table
+(openly or secretly) and the result goes to the dice log, and plays or stops sounds, which every player hears with
+their own volume slider.
 
 Actions as data: tokens keep live state (hit points, temporary HP, conditions) that the Rule Set describes, with
 an HP bar on the map. Pick a token and the Rule Set's actions appear: attack a target with a weapon the

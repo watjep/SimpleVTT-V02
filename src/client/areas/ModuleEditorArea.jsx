@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, get, post, put, del } from '../api.js';
-import { newModule, newMap, newPage, newId, toFiles } from '../../shared/module-format.js';
+import { newModule, newMap, newPage, newTable, newPlaylist, newId, toFiles, resultsToText, textToResults } from '../../shared/module-format.js';
 import MapCanvas from '../components/MapCanvas.jsx';
 import Markdown from '../components/Markdown.jsx';
 import TextImport from '../components/TextImport.jsx';
@@ -12,6 +12,7 @@ export default function ModuleEditorArea({ ruleSet: rs, session }) {
   const [sel, setSel] = useState(null); // {type: 'map'|'story'|'module', id}
   const [error, setError] = useState(null);
   const [images, setImages] = useState([]);
+  const [audio, setAudio] = useState([]);
   const [report, setReport] = useState(null); // the last Foundry import's result
   const [busy, setBusy] = useState(null);
   const [textImport, setTextImport] = useState(false);
@@ -21,6 +22,7 @@ export default function ModuleEditorArea({ ruleSet: rs, session }) {
   useEffect(() => {
     refresh().catch((e) => setError(e.message));
     get('/library/all?kind=image').then((r) => setImages(r.assets)).catch(() => {});
+    get('/library/all?kind=audio').then((r) => setAudio(r.assets)).catch(() => {});
   }, []);
 
   const open = async (id) => {
@@ -50,6 +52,7 @@ export default function ModuleEditorArea({ ruleSet: rs, session }) {
       setReport({ ...r, file: file.name });
       await refresh();
       get('/library/all?kind=image').then((x) => setImages(x.assets)).catch(() => {});
+      get('/library/all?kind=audio').then((x) => setAudio(x.assets)).catch(() => {});
       if (r.module) { setMod(await get(`/modules/${r.module.id}`)); setDirty(false); setSel({ type: 'module' }); }
     } catch (e) { setError(e.message); } finally { setBusy(null); }
   };
@@ -84,6 +87,8 @@ export default function ModuleEditorArea({ ruleSet: rs, session }) {
   const modRs = mod && rs?.id === mod.ruleSetId ? rs : null;
   const map = sel?.type === 'map' ? mod?.data.maps.find((m) => m.id === sel.id) : null;
   const page = sel?.type === 'story' ? mod?.data.story.find((p) => p.id === sel.id) : null;
+  const table = sel?.type === 'table' ? mod?.data.tables?.find((t) => t.id === sel.id) : null;
+  const playlist = sel?.type === 'playlist' ? mod?.data.playlists?.find((p) => p.id === sel.id) : null;
 
   return (
     <div className="split">
@@ -119,6 +124,24 @@ export default function ModuleEditorArea({ ruleSet: rs, session }) {
             ))}
             <div style={{ padding: '2px 14px' }}>
               <button className="btn small" onClick={() => { const p = newPage(`Page ${mod.data.story.length + 1}`); change((d) => { d.story.push(p); return d; }); setSel({ type: 'story', id: p.id }); }}>+ Story page</button>
+            </div>
+            <h4>Roll tables</h4>
+            {(mod.data.tables ?? []).map((t) => (
+              <button key={t.id} className={sel?.id === t.id ? 'side-item active' : 'side-item'} onClick={() => setSel({ type: 'table', id: t.id })}>
+                <span>{t.name}</span><span className="muted">{t.formula}</span>
+              </button>
+            ))}
+            <div style={{ padding: '2px 14px' }}>
+              <button className="btn small" onClick={() => { const t = newTable(`Table ${(mod.data.tables ?? []).length + 1}`); change((d) => { d.tables = [...(d.tables ?? []), t]; return d; }); setSel({ type: 'table', id: t.id }); }}>+ Roll table</button>
+            </div>
+            <h4>Playlists</h4>
+            {(mod.data.playlists ?? []).map((p) => (
+              <button key={p.id} className={sel?.id === p.id ? 'side-item active' : 'side-item'} onClick={() => setSel({ type: 'playlist', id: p.id })}>
+                <span>{p.name}</span><span className="muted">{p.sounds.length} sound{p.sounds.length === 1 ? '' : 's'}</span>
+              </button>
+            ))}
+            <div style={{ padding: '2px 14px' }}>
+              <button className="btn small" onClick={() => { const p = newPlaylist(`Playlist ${(mod.data.playlists ?? []).length + 1}`); change((d) => { d.playlists = [...(d.playlists ?? []), p]; return d; }); setSel({ type: 'playlist', id: p.id }); }}>+ Playlist</button>
             </div>
           </>
         )}
@@ -164,6 +187,12 @@ export default function ModuleEditorArea({ ruleSet: rs, session }) {
         {mod && page && <PageEditor key={page.id} page={page}
           change={(fn) => change((d) => { const i = d.story.findIndex((p) => p.id === page.id); d.story[i] = fn(d.story[i]); return d; })}
           onDelete={() => { change((d) => { d.story = d.story.filter((p) => p.id !== page.id); return d; }); setSel({ type: 'module' }); }} />}
+        {mod && table && <TableEditor key={table.id} table={table}
+          change={(fn) => change((d) => { const i = d.tables.findIndex((t) => t.id === table.id); d.tables[i] = fn(d.tables[i]); return d; })}
+          onDelete={() => { change((d) => { d.tables = d.tables.filter((t) => t.id !== table.id); return d; }); setSel({ type: 'module' }); }} />}
+        {mod && playlist && <PlaylistEditor key={playlist.id} playlist={playlist} audio={audio}
+          change={(fn) => change((d) => { const i = d.playlists.findIndex((p) => p.id === playlist.id); d.playlists[i] = fn(d.playlists[i]); return d; })}
+          onDelete={() => { change((d) => { d.playlists = d.playlists.filter((p) => p.id !== playlist.id); return d; }); setSel({ type: 'module' }); }} />}
       </section>
       )}
     </div>
@@ -176,9 +205,9 @@ function ImportReport({ report: r, onClose }) {
     <div className="card" style={{ marginBottom: 12 }}>
       <div className="row"><strong className="grow">Imported {r.file}</strong><button className="btn small" onClick={onClose}>✕</button></div>
       <p style={{ margin: '6px 0' }}>
-        {c.maps} map{c.maps === 1 ? '' : 's'}, {c.story} story page{c.story === 1 ? '' : 's'}, {c.entries} Data Set entr{c.entries === 1 ? 'y' : 'ies'} and {c.assets} image{c.assets === 1 ? '' : 's'}
-        {r.module ? <> in the module <strong>{r.module.name}</strong></> : ''}{r.folder ? `. The images are in the Assets folder "${r.folder.name}"` : ''}
-        {c.skipped ? `; ${c.skipped} roll tables, playlists, macros or cards were left out` : ''}.
+        {c.maps} map{c.maps === 1 ? '' : 's'}, {c.story} story page{c.story === 1 ? '' : 's'}, {c.tables ? `${c.tables} roll table${c.tables === 1 ? '' : 's'}, ` : ''}{c.playlists ? `${c.playlists} playlist${c.playlists === 1 ? '' : 's'}, ` : ''}{c.entries} Data Set entr{c.entries === 1 ? 'y' : 'ies'} and {c.assets} file{c.assets === 1 ? '' : 's'}
+        {r.module ? <> in the module <strong>{r.module.name}</strong></> : ''}{r.folder ? `. The files are in the Assets folder "${r.folder.name}"` : ''}
+        {c.skipped ? `; ${c.skipped} macros or cards were left out` : ''}.
       </p>
       {r.warnings.length > 0 && (
         <details>
@@ -199,7 +228,7 @@ function ManifestEditor({ mod, change, onDelete }) {
       <label className="field"><span className="label">Version</span><input value={m.version} onChange={set('version')} /></label>
       <label className="field"><span className="label">Author</span><input value={m.author} onChange={set('author')} /></label>
       <div className="field"><span className="label">Rule Set</span><span style={{ paddingTop: 6 }}>{m.ruleSet.id} {m.ruleSet.version}</span></div>
-      <div className="field"><span className="label">Contents</span><span style={{ paddingTop: 6 }}>{mod.data.maps.length} maps, {mod.data.story.length} story pages</span></div>
+      <div className="field"><span className="label">Contents</span><span style={{ paddingTop: 6 }}>{mod.data.maps.length} maps, {mod.data.story.length} story pages, {(mod.data.tables ?? []).length} roll tables, {(mod.data.playlists ?? []).length} playlists</span></div>
       <div><button className="btn" onClick={onDelete}>Delete module</button></div>
     </div>
   );
@@ -412,6 +441,59 @@ function PageEditor({ page, change, onDelete }) {
         <div><button className="btn small" onClick={onDelete}>Delete page</button></div>
       </div>
       <div className="card"><h2>{page.title}</h2><Markdown text={page.text} /></div>
+    </div>
+  );
+}
+
+function TableEditor({ table, change, onDelete }) {
+  // The results are edited as lines ("1-2: text"); the text is kept as typed until it is left.
+  const [lines, setLines] = useState(() => resultsToText(table.results));
+  const results = textToResults(lines);
+  const skipped = lines.split(/\r?\n/).filter((l) => l.trim()).length - results.length;
+  return (
+    <div className="editor" style={{ gridTemplateColumns: '1fr 1fr' }}>
+      <div className="form">
+        <input value={table.name} onChange={(e) => change((t) => ({ ...t, name: e.target.value }))} style={{ fontSize: 16 }} />
+        <label className="field"><span className="label">Roll</span><input value={table.formula} placeholder="1d20" onChange={(e) => change((t) => ({ ...t, formula: e.target.value }))} /></label>
+        <textarea className="code" style={{ minHeight: 360 }} value={lines} placeholder={'One result a line:\n1-2: A goblin patrol\n3: Rain\n4-6: Nothing'}
+          onChange={(e) => { setLines(e.target.value); const r = textToResults(e.target.value); change((t) => ({ ...t, results: r })); }} />
+        {skipped > 0 && <div className="muted">{skipped} line{skipped === 1 ? '' : 's'} without a range (such as "3:" or "1-2:") will be left out.</div>}
+        <div><button className="btn small" onClick={onDelete}>Delete table</button></div>
+      </div>
+      <div className="card">
+        <h2>{table.name}</h2>
+        <p className="muted">The GM rolls {table.formula} on it at the table; the log shows the result.</p>
+        <table className="results">
+          <tbody>{results.map((r, i) => <tr key={i}><td className="mono">{r.lo === r.hi ? r.lo : `${r.lo}–${r.hi}`}</td><td>{r.text}</td></tr>)}</tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function PlaylistEditor({ playlist, audio, change, onDelete }) {
+  const setSound = (i, patch) => change((p) => ({ ...p, sounds: p.sounds.map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
+  return (
+    <div className="form" style={{ maxWidth: 720 }}>
+      <input value={playlist.name} onChange={(e) => change((p) => ({ ...p, name: e.target.value }))} style={{ fontSize: 16 }} />
+      <p className="muted" style={{ margin: 0 }}>Sounds are audio files from the Asset Library (MP3, Ogg or WAV). The GM plays them at the table for everyone.</p>
+      {playlist.sounds.map((x, i) => (
+        <div key={x.id} className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <input value={x.name} onChange={(e) => setSound(i, { name: e.target.value })} style={{ width: 180 }} />
+          <select value={x.asset ?? ''} onChange={(e) => setSound(i, { asset: e.target.value ? Number(e.target.value) : null })}>
+            <option value="">No file</option>
+            {audio.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+          <label className="row" style={{ gap: 4 }}>Volume <input type="range" min="0" max="1" step="0.05" value={x.volume} onChange={(e) => setSound(i, { volume: Number(e.target.value) })} /></label>
+          <label className="row" style={{ gap: 4 }}><input type="checkbox" checked={x.repeat} onChange={(e) => setSound(i, { repeat: e.target.checked })} /> Repeat</label>
+          {x.asset && <audio controls preload="none" src={`/api/assets/${x.asset}/file`} style={{ height: 28 }} />}
+          <button className="btn small" onClick={() => change((p) => ({ ...p, sounds: p.sounds.filter((_, j) => j !== i) }))}>✕</button>
+        </div>
+      ))}
+      <div className="row" style={{ gap: 8 }}>
+        <button className="btn small" onClick={() => change((p) => ({ ...p, sounds: [...p.sounds, { id: newId(), name: `Sound ${p.sounds.length + 1}`, asset: audio[0]?.id ?? null, volume: 0.5, repeat: false }] }))}>+ Sound</button>
+        <button className="btn small" onClick={onDelete}>Delete playlist</button>
+      </div>
     </div>
   );
 }

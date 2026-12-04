@@ -73,8 +73,8 @@ function useTable(gameId) {
         listeners.current.forEach((f) => f(m));
         setState((st) => {
           switch (m.t) {
-            case 'hello': return { ...st, status: 'open', role: m.role, accountId: m.accountId, map: m.map, tokens: m.tokens, fight: m.fight, clock: m.clock, roundSeconds: m.roundSeconds, request: m.request, handouts: m.handouts ?? [], fog: m.fog, vision: m.vision, areas: m.areas ?? [], weather: m.weather, rolls: m.rolls, error: null };
-            case 'state': return { ...st, map: m.map, tokens: m.tokens, fight: m.fight, clock: m.clock, roundSeconds: m.roundSeconds, request: m.request, handouts: m.handouts ?? [], fog: m.fog, vision: m.vision, areas: m.areas ?? [], weather: m.weather, error: null };
+            case 'hello': return { ...st, status: 'open', role: m.role, accountId: m.accountId, map: m.map, tokens: m.tokens, fight: m.fight, clock: m.clock, roundSeconds: m.roundSeconds, request: m.request, handouts: m.handouts ?? [], sounds: m.sounds ?? [], fog: m.fog, vision: m.vision, areas: m.areas ?? [], weather: m.weather, rolls: m.rolls, error: null };
+            case 'state': return { ...st, map: m.map, tokens: m.tokens, fight: m.fight, clock: m.clock, roundSeconds: m.roundSeconds, request: m.request, handouts: m.handouts ?? [], sounds: m.sounds ?? [], fog: m.fog, vision: m.vision, areas: m.areas ?? [], weather: m.weather, error: null };
             case 'roll': return { ...st, rolls: [...st.rolls, m.roll].slice(-100) };
             case 'presence': return { ...st, who: m.who };
             case 'error': return { ...st, error: m.message };
@@ -190,6 +190,8 @@ function Table({ game, rs, session }) {
         <Fight gm={gm} send={send} fight={st.fight} map={map} onPick={setSelected} />
         {gm && <AskRoll rs={rs} send={send} tokens={st.tokens} />}
         <Handouts rs={rs} gm={gm} send={send} handouts={st.handouts ?? []} />
+        <Sounds rs={rs} gm={gm} send={send} sounds={st.sounds ?? []} />
+        {gm && <RollTables rs={rs} send={send} />}
         {gm && <ShowMap rs={rs} send={send} map={map} fight={!!st.fight} />}
         {map && <Areas rs={rs} gm={gm} send={send} areas={st.areas ?? []} tokens={st.tokens} grid={map.grid} accountId={st.accountId} draft={areaDraft} setDraft={setAreaDraft} />}
         {gm && map && <Weather send={send} weather={st.weather} />}
@@ -522,6 +524,105 @@ function Fog({ send, fog, tool, setTool }) {
         </>
       )}
     </div>
+  );
+}
+
+/** The modules of a Rule Set, loaded once for the GM's panels. */
+function useModules(rs) {
+  const [mods, setMods] = useState([]);
+  useEffect(() => {
+    get('/modules').then(async (r) => {
+      setMods(await Promise.all(r.modules.filter((m) => m.ruleSetId === rs.id).map((m) => get(`/modules/${m.id}`))));
+    }).catch(() => {});
+  }, [rs.id]);
+  return mods;
+}
+
+/** The GM rolls on a module's roll tables; the log shows the result. */
+function RollTables({ rs, send }) {
+  const mods = useModules(rs);
+  const [pick, setPick] = useState('');
+  const [secret, setSecret] = useState(false);
+  const options = mods.flatMap((m) => (m.data.tables ?? []).map((t) => ({ key: `${m.id}|${t.id}`, label: `${m.name}: ${t.name} (${t.formula})` })));
+  if (!options.length) return null;
+  return (
+    <div className="card">
+      <h4>Roll tables</h4>
+      <div className="row">
+        <select className="grow" value={pick} onChange={(e) => setPick(e.target.value)}>
+          <option value="">Pick a table…</option>
+          {options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+        </select>
+        <button className="btn primary" disabled={!pick} onClick={() => { const [moduleId, tableId] = pick.split('|'); send({ t: 'rollTable', moduleId, tableId, secret }); }}>Roll</button>
+      </div>
+      <label className="row" style={{ marginTop: 6, gap: 6 }}><input type="checkbox" checked={secret} onChange={(e) => setSecret(e.target.checked)} /> Secret (only you see it)</label>
+    </div>
+  );
+}
+
+/**
+ * Sounds the GM plays from a module's playlists, heard by everyone at the table. Each player can mute them or set
+ * their own volume. A browser may hold sound back until the page has been clicked once.
+ */
+function Sounds({ rs, gm, send, sounds }) {
+  const [mine, setMine] = useState(() => Number(localStorage.getItem('vtt.soundVolume') ?? 1));
+  const [blocked, setBlocked] = useState(false);
+  const players = useRef(new Map()); // sound id -> Audio
+  useEffect(() => {
+    const live = new Set(sounds.map((x) => x.id));
+    for (const [id, a] of players.current) if (!live.has(id)) { a.pause(); a.src = ''; players.current.delete(id); }
+    for (const x of sounds) {
+      let a = players.current.get(x.id);
+      if (!a) {
+        a = new Audio(x.url);
+        a.loop = x.repeat;
+        // A sound that started a while ago (a late joiner) picks up where it is, when it repeats.
+        a.addEventListener('loadedmetadata', () => { if (x.repeat && a.duration) a.currentTime = ((Date.now() - x.at) / 1000) % a.duration; }, { once: true });
+        players.current.set(x.id, a);
+        a.play().catch(() => setBlocked(true));
+      }
+      a.volume = Math.max(0, Math.min(1, x.volume * mine));
+    }
+  }, [sounds, mine]);
+  useEffect(() => () => { for (const a of players.current.values()) { a.pause(); a.src = ''; } players.current.clear(); }, []);
+  const setVolume = (v) => { setMine(v); localStorage.setItem('vtt.soundVolume', String(v)); };
+  const resume = () => { setBlocked(false); for (const a of players.current.values()) a.play().catch(() => setBlocked(true)); };
+  if (!gm && sounds.length === 0) return null;
+  return (
+    <div className="card">
+      <div className="row"><h4 className="grow" style={{ margin: 0 }}>Sound</h4>
+        <input type="range" min="0" max="1" step="0.05" value={mine} onChange={(e) => setVolume(Number(e.target.value))} title="Your volume" style={{ width: 90 }} />
+      </div>
+      {blocked && <button className="btn small" style={{ marginTop: 6 }} onClick={resume}>The browser held the sound back: play it</button>}
+      {sounds.length === 0 && <div className="muted">Nothing playing.</div>}
+      <ul className="handouts">
+        {sounds.map((x) => (
+          <li key={x.id} className="row">
+            <span className="grow">♪ {x.name}{x.repeat ? ' (repeats)' : ''}</span>
+            {gm && <button className="btn small" onClick={() => send({ t: 'stopSound', id: x.id })}>Stop</button>}
+          </li>
+        ))}
+      </ul>
+      {gm && <PlaySound rs={rs} send={send} anyPlaying={sounds.length > 0} />}
+    </div>
+  );
+}
+
+function PlaySound({ rs, send, anyPlaying }) {
+  const mods = useModules(rs);
+  const [pick, setPick] = useState('');
+  const options = mods.flatMap((m) => (m.data.playlists ?? []).flatMap((pl) => pl.sounds.map((x) => ({ key: `${m.id}|${pl.id}|${x.id}`, label: `${pl.name}: ${x.name}` }))));
+  return (
+    <>
+      <div className="row" style={{ marginTop: 6 }}>
+        <select className="grow" value={pick} onChange={(e) => setPick(e.target.value)}>
+          <option value="">{options.length ? 'Pick a sound…' : 'Add playlists in the Module Editor'}</option>
+          {options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+        </select>
+        <button className="btn primary" disabled={!pick} onClick={() => { const [moduleId, playlistId, soundId] = pick.split('|'); send({ t: 'playSound', moduleId, playlistId, soundId }); }}>Play</button>
+      </div>
+      {anyPlaying && <button className="btn small" style={{ marginTop: 6 }} onClick={() => send({ t: 'stopSound' })}>Stop all</button>}
+    </>
   );
 }
 

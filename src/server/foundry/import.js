@@ -1,17 +1,18 @@
 // Imports a Foundry VTT module ZIP into this server: its images into a new asset folder, its Actors and Items
-// into the Data Set (through the Rule Set's import rules) and its Scenes and Journal Entries into a new module.
+// into the Data Set (through the Rule Set's import rules) and its Scenes, Journal Entries, Roll Tables and Playlists
+// (their sound files into the asset folder too) into a new module.
 import { Readable } from 'node:stream';
 import { basename } from 'node:path';
 import { openZip } from './zip.js';
 import { readModule, zipPathOf, FoundryError } from './packs.js';
 import { htmlToMarkdown } from './html.js';
-import { buildModule, imagesOf, systemsOf } from './convert.js';
+import { buildModule, imagesOf, soundsOf, systemsOf } from './convert.js';
 import { HttpError } from '../http.js';
 
 const MAX_WARNINGS = 60;
 
 /**
- * @returns {{module: {id, name}, folder: {id, name}, counts: {maps, story, entries, assets, skipped}, warnings: string[]}}
+ * @returns {{module: {id, name}, folder: {id, name}, counts: {maps, story, tables, playlists, entries, assets, skipped}, warnings: string[]}}
  */
 export async function importFoundry({ zipPath, user, ruleSetId, ruleSets, dataSets, modules, library }) {
   if (!user.gm) throw new HttpError(403, 'Only a GM can import modules.');
@@ -38,9 +39,11 @@ export async function importFoundry({ zipPath, user, ruleSetId, ruleSets, dataSe
     const journals = docs.JournalEntry ?? [];
     const actors = rs.canImport('foundry') ? docs.Actor ?? [] : [];
     const items = rs.canImport('foundry') ? docs.Item ?? [] : [];
-    const skipped = (docs.RollTable?.length ?? 0) + (docs.Playlist?.length ?? 0) + (docs.Macro?.length ?? 0) + (docs.Cards?.length ?? 0);
-    if (!scenes.length && !journals.length && !actors.length && !items.length) {
-      throw new HttpError(400, 'This module has no scenes, journals, actors or items to import.');
+    const tables = docs.RollTable ?? [];
+    const playlists = docs.Playlist ?? [];
+    const skipped = (docs.Macro?.length ?? 0) + (docs.Cards?.length ?? 0);
+    if (!scenes.length && !journals.length && !actors.length && !items.length && !tables.length && !playlists.length) {
+      throw new HttpError(400, 'This module has no scenes, journals, actors, items, roll tables or playlists to import.');
     }
 
     // Images: store each one the module uses once, in a new folder named after the module.
@@ -51,11 +54,12 @@ export async function importFoundry({ zipPath, user, ruleSetId, ruleSets, dataSe
     for (const [type, list] of [['Scene', scenes], ['Actor', actors], ['Item', items]]) {
       for (const d of list) for (const src of imagesOf(type, d)) { const p = zipPathOf(zip, root, moduleId, src); if (p) wanted.add(p); }
     }
+    for (const d of playlists) for (const src of soundsOf(d)) { const p = zipPathOf(zip, root, moduleId, src); if (p) wanted.add(p); }
     for (const p of wanted) {
       try {
         const a = await library.assets.keep(user, folder.id, Readable.from([zip.read(p, 64 * 1024 * 1024)]), basename(p));
         stored.set(p, a);
-      } catch (e) { warn(`Image ${p.slice(root.length)} was not stored: ${e.message}`); }
+      } catch (e) { warn(`File ${p.slice(root.length)} was not stored: ${e.message}`); }
     }
     const image = (src) => { const p = zipPathOf(zip, root, moduleId, src); return p ? stored.get(p) ?? null : null; };
     const imageId = (src) => { const a = image(src); return a ? String(a.id) : null; }; // asset fields hold ids as text
@@ -79,14 +83,15 @@ export async function importFoundry({ zipPath, user, ruleSetId, ruleSets, dataSe
 
     // Scenes and Journal Entries -> a module.
     let created = null;
-    if (scenes.length || journals.length) {
-      const doc = buildModule({ manifest, ruleSet: rs, scenes, journals, image, entryOf: (id) => entryByActor.get(id) ?? null }, warn);
+    if (scenes.length || journals.length || tables.length || playlists.length) {
+      const doc = buildModule({ manifest, ruleSet: rs, scenes, journals, tables, playlists, image, sound: image, entryOf: (id) => entryByActor.get(id) ?? null }, warn);
       created = modules.create(user, doc);
     }
     return {
       module: created && { id: created.id, name: created.name },
       folder,
-      counts: { maps: created?.data.maps.length ?? 0, story: created?.data.story.length ?? 0, entries, assets: stored.size, skipped },
+      counts: { maps: created?.data.maps.length ?? 0, story: created?.data.story.length ?? 0, tables: created?.data.tables.length ?? 0,
+        playlists: created?.data.playlists.length ?? 0, entries, assets: stored.size, skipped },
       warnings,
     };
   } finally {

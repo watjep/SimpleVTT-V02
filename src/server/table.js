@@ -14,9 +14,11 @@ import { Dice, parseDice, run, parse, ScriptError, display } from '../rules/scri
 import { ROLL_LOG_SIZE } from './db.js';
 import { blockers, scene, seesRect, crosses } from '../shared/vision.js';
 import { SHAPES } from '../shared/areas.js';
+import { resultFor } from '../shared/module-format.js';
 
 const COLORS = ['#d8a24a', '#6aa8e8', '#6cc48a', '#c58ae0', '#ef6f6c', '#e0d36a', '#5fc9c0', '#e88fb8'];
 const MAX_TOKENS = 300;
+const MAX_SOUNDS = 10;
 const rng = () => randomInt(0, 2 ** 31) / 2 ** 31;
 const cell = (v) => (Number.isInteger(v) && Math.abs(v) <= 10000 ? v : null);
 
@@ -68,6 +70,7 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       clock: clockOf(state, rs),
       request: requestView(state, member, seen),
       handouts: (state.handouts ?? []).map((h) => handoutView(member, h)).filter(Boolean),
+      sounds: (state.sounds ?? []).map((x) => ({ id: x.id, name: x.name, volume: x.volume, repeat: x.repeat, at: x.at, url: `/api/games/${member.gameId}/sound/${x.id}` })),
       roundSeconds: rs?.clock.roundSeconds ?? 6,
       fight: f && {
         round: f.round,
@@ -482,6 +485,21 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       gmOnly(member);
       state.handouts = (state.handouts ?? []).filter((h) => h.id !== id);
     },
+    /** The GM plays a sound from a module's playlist for everyone: {moduleId, playlistId, soundId}. */
+    playSound(member, state, { moduleId, playlistId, soundId }) {
+      gmOnly(member);
+      const mod = modules.get(String(moduleId));
+      const x = mod?.data.playlists?.find((p) => p.id === playlistId)?.sounds.find((y) => y.id === soundId);
+      if (!x?.asset) throw new Error('That sound is gone.');
+      const list = (state.sounds ?? []).filter((y) => !(y.moduleId === mod.id && y.soundId === x.id));
+      if (list.length >= MAX_SOUNDS) throw new Error(`At most ${MAX_SOUNDS} sounds play at once: stop one first.`);
+      state.sounds = [...list, { id: randomUUID(), moduleId: mod.id, playlistId, soundId: x.id, assetId: x.asset, name: x.name, volume: x.volume, repeat: x.repeat, at: Date.now() }];
+    },
+    /** The GM stops one sound ({id}) or all of them ({}). */
+    stopSound(member, state, { id }) {
+      gmOnly(member);
+      state.sounds = id ? (state.sounds ?? []).filter((x) => x.id !== id) : [];
+    },
     /** Ends a round outside a fight: the clock moves on one round, and effects run down. */
     endRound(member, state) {
       gmOnly(member);
@@ -732,6 +750,25 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
     logRow(member, { label, result: { dice: result.dice, parts: result.parts, mod: result.mod }, total: result.total, secret });
   }
 
+  /** The GM rolls on a module's roll table: {moduleId, tableId, secret}. The log says which result came up. */
+  function rollTable(member, msg) {
+    if (member.role !== 'gm') throw new Error('Only the GM can roll on roll tables.');
+    const mod = modules.get(String(msg.moduleId));
+    const t = mod?.data.tables?.find((x) => x.id === msg.tableId);
+    if (!t) throw new Error('That roll table is gone.');
+    const rs = ruleSets.get(game(member.gameId).ruleSetId);
+    let dice = parseDice(t.formula);
+    if (!dice) {
+      let out;
+      try { out = run(parse(t.formula), rs.globalScope()); } catch { out = null; }
+      if (!(out instanceof Dice)) throw new Error(`The table's formula "${t.formula}" is not a roll.`);
+      dice = out;
+    }
+    const result = dice.roll(rng);
+    const hit = resultFor(t, result.total);
+    logRow(member, { label: `${t.name}: ${hit ? hit.text : 'no result for that roll'}`, result: { dice: result.dice, parts: result.parts, mod: result.mod }, total: result.total, secret: !!msg.secret });
+  }
+
   /** Logs a row; a secret row goes to the GM and the member who made it, a secret: 'gm' row to the GM only. */
   function logRow(member, { label, result, total, secret }) {
     const id = Number(db.q('INSERT INTO rolls (game_id, account_id, username, label, result, total, secret, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
@@ -806,6 +843,7 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       try {
         if (msg.t === 'roll') return roll(member, msg);
         if (msg.t === 'act') return act(member, msg);
+        if (msg.t === 'rollTable') return rollTable(member, msg);
         if (msg.t === 'ping') {
           if (cell(msg.x) == null || cell(msg.y) == null) return;
           return broadcast(member.gameId, () => ({ t: 'ping', x: msg.x, y: msg.y, by: member.username }));
@@ -841,5 +879,10 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
     return h ? h.assetId : null;
   }
 
-  return { connect, mapImage, handoutFile };
+  /** The asset id of a sound playing at the table, for any member of the game. */
+  function soundFile(member, id) {
+    return (load(member.gameId).sounds ?? []).find((x) => x.id === id)?.assetId ?? null;
+  }
+
+  return { connect, mapImage, handoutFile, soundFile };
 }

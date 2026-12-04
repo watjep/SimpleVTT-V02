@@ -11,6 +11,8 @@ import { readModule } from '../server/foundry/packs.js';
 import { snappyDecompress } from '../server/foundry/leveldb.js';
 import { htmlToMarkdown } from '../server/foundry/html.js';
 import { loadRuleSet } from '../rules/ruleset.js';
+import { buildModule } from '../server/foundry/convert.js';
+import { cleanModule } from '../shared/module-format.js';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/goblin-hollow/', import.meta.url));
 const RS = 'dnd5e-srd-5.2';
@@ -195,7 +197,7 @@ test('imports a module ZIP over HTTP: maps, story, Data Set entries and images',
 
   const r = await call('POST', `/api/import/foundry?ruleSet=${RS}`, new Uint8Array(readFileSync(zipPath)), { 'Content-Type': 'application/zip' });
   assert.equal(r.status, 201, JSON.stringify(r.body));
-  assert.deepEqual(r.body.counts, { maps: 1, story: 2, entries: 5, assets: 2, skipped: 0 });
+  assert.deepEqual(r.body.counts, { maps: 1, story: 2, tables: 0, playlists: 0, entries: 5, assets: 2, skipped: 0 });
   const mod = (await call('GET', `/api/modules/${r.body.module.id}`)).body;
   assert.equal(mod.name, 'Goblin Hollow');
   assert.equal(mod.data.manifest.author, 'Test Author');
@@ -216,4 +218,29 @@ test('imports a module ZIP over HTTP: maps, story, Data Set entries and images',
   assert.ok(tree.folders.some((f) => f.name === 'Foundry: Goblin Hollow'));
   const counts = (await call('GET', `/api/datasets/${RS}`)).body;
   assert.equal(counts.counts?.monster ?? counts.monster, 3);
+});
+
+test('Foundry roll tables and playlists become module tables and playlists', () => {
+  const warnings = [];
+  const tables = [
+    // Foundry 12: text on each result; a linked document's result holds its name.
+    { _id: 'tbl0000000000001', name: 'Swamp Encounters', formula: '1d8', results: [
+      { range: [3, 8], text: 'Nothing but <b>mosquitoes</b>.' },
+      { range: [1, 2], text: 'Goblin Boss', type: 'document' },
+    ] },
+    // Foundry 13: name and description; no formula, so it rolls the highest range.
+    { _id: 'tbl0000000000002', name: 'Loot', results: [{ range: [1, 1], name: 'Gold', description: '<p>2d6 gold pieces</p>' }, { range: [2, 4], name: 'Rope' }] },
+  ];
+  const playlists = [{ _id: 'pls0000000000001', name: 'Cave', sounds: [
+    { _id: 'snd0000000000001', name: 'Drips', path: 'modules/x/drips.ogg', volume: 0.3, repeat: true },
+    { _id: 'snd0000000000002', name: 'Missing', path: 'modules/x/gone.ogg' },
+  ] }];
+  const sound = (p) => (p.endsWith('drips.ogg') ? { id: 42 } : null);
+  const doc = buildModule({ manifest: { name: 'x' }, ruleSet: { id: 'r', version: '1' }, scenes: [], journals: [], tables, playlists, image: () => null, sound, entryOf: () => null }, (w) => warnings.push(w));
+  const m = cleanModule(doc);
+  assert.deepEqual(m.tables[0], { id: 'tbl0000000000001', name: 'Swamp Encounters', formula: '1d8', results: [{ lo: 1, hi: 2, text: 'Goblin Boss' }, { lo: 3, hi: 8, text: 'Nothing but **mosquitoes**.' }] });
+  assert.equal(m.tables[1].formula, '1d4');
+  assert.deepEqual(m.tables[1].results[0], { lo: 1, hi: 1, text: 'Gold: 2d6 gold pieces' });
+  assert.deepEqual(m.playlists, [{ id: 'pls0000000000001', name: 'Cave', sounds: [{ id: 'snd0000000000001', name: 'Drips', asset: 42, volume: 0.3, repeat: true }] }]);
+  assert.match(warnings.join(' '), /Missing/);
 });
