@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { loadRuleSet, RuleSetError, FORMAT } from '../src/rules/ruleset.js';
+import { loadRuleSet, RuleSetError, FORMAT } from '../rules/ruleset.js';
 
-const json = JSON.parse(readFileSync(new URL('../src/rulesets/dnd5e-srd-5.2/ruleset.json', import.meta.url), 'utf8'));
+const json = JSON.parse(readFileSync(new URL('../rulesets/dnd5e-srd-5.2/ruleset.json', import.meta.url), 'utf8'));
 const rs = loadRuleSet(json);
 
 const minimal = (over = {}) => ({

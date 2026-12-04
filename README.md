@@ -6,11 +6,14 @@ A virtual tabletop where the game rules are data. The app has six areas: **Asset
 
 ## Run it
 
+All code, including package.json and the tests, lives in `src/`. Run from there:
+
 ```
+cd src
 npm install
 npm run dev      # http://localhost:5173
 npm test         # Rule Set engine and 5e Rule Set tests
-npm run build    # production build into dist/
+npm run build    # production build into src/dist/
 ```
 
 ## Layout
@@ -22,7 +25,7 @@ npm run build    # production build into dist/
 | `src/rulesets/` | Bundled Rule Sets; `dnd5e-srd-5.2/` is 5e from the SRD 5.2 |
 | `src/renderer/` | The Map Renderer: plain canvas code, outside React |
 | `docs/ruleset-format.md` | The Rule Set format and VTT Script |
-| `test/` | `node --test` tests |
+| `src/test/` | `node --test` tests |
 | `artifacts/` | Sample content (Croaker Cave maps, two character sheets, the SRD 5.2 PDF) |
 
 ## Status

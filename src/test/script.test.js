@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluate, parse, freeNames, parseDice, Dice, ScriptError, template, Scope, builtins } from '../src/rules/script.js';
+import { evaluate, parse, freeNames, parseDice, Dice, ScriptError, template, Scope, builtins } from '../rules/script.js';
 
 const ev = (src, vars) => evaluate(src, vars);
 
