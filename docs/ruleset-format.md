@@ -106,6 +106,14 @@ Every field is an object with a `type` and optional `label`, `default`, `help`, 
 Each field is a field spec plus `initial` (a formula over the entry, giving the value when the token is placed or
 reset) and `cap` (optional, a formula giving the most it can be). `bar: true` marks the field drawn as a bar over the
 token. Numbers are clamped to `min` and the cap. The GM sees every token's state; players see their own tokens'.
+A list field marked `"effects": "<kind>"` holds effects made from entries of that kind (5e: `effect`). The table
+treats its items generically: `rounds` counts down when the GM ends a round and the item ends at 0;
+`concentration` with `by` (the token that made it) means a token keeps up one such effect at a time, so starting a
+different one ends the old (the same one again adds a target); `aura` (feet) with `affects` (`allies`, `enemies` or
+`all`, allies being tokens of the same kind) puts the effect on every token that close too. Actions see those as
+`actor.auras` and `target.auras`. Everyone sees a token's markers (its effects, and the values of state lists of
+enum values, coloured by the enum value's `color`) and its auras; only the GM and the owner see its state.
+
 A record of numbers (5e's spell slots used, by slot level) may have a record as its cap; Play shows one box per key
 whose cap is above 0.
 
@@ -143,6 +151,12 @@ roll, and `changes` as `[{to: "actor" | "target", set: {field: value}}]`. The se
 tokens' state (clamped as above) and logs the action. An action with a hidden token is logged for the GM only.
 A formula can refuse with `error('message')` (no spell slots left); the player sees the message and nothing changes.
 A token can target itself.
+
+5e's conditions carry `mods` on their enum values, and effect entries list `mods` of their own: each says which
+rolls it changes (`attack`, `attacked`, `save`, `check`, `ac`), how (`advantage`, `disadvantage`, `fail`, or a
+`bonus` in dice), and optionally for which abilities. The functions `modsOn`, `rollModeWith`, `fxBonus`,
+`autoFails` and `acOf` turn them into roll modes and bonuses, which `attack`, `cast` and `forceSave` use. A spell
+with an `effect` puts it on its target on a hit, a failed save, or always when it has neither.
 
 5e's actions: `attack` (weapon attacks a character holds, and a monster's attacks), `cast` (a prepared spell or
 cantrip: spell attack or saving throw, damage, healing, extra dice for a higher slot, cantrip dice at levels 5, 11
@@ -194,7 +208,7 @@ The language of every `body`, `formula`, `when`, `require` and message placehold
   `if c then a else b`, `c ? a : b`, `a.b`, `a[b]`, `f(x)`. `let x = 1; x + 1` names a value. `#` starts a comment.
 - Dice arithmetic: `1d8 + 3` adds to the modifier, `1d8 + 1d6` joins dice, `(1d8 + 3) * 2` doubles the dice only
   (a critical hit).
-- Builtins: `floor ceil round abs min max clamp`, `len keys values has`, `map filter find any all count sum`,
+- Builtins: `floor ceil round abs min max clamp`, `len keys values has`, `map filter find any all count sum flat` (`sum` adds dice too; `flat` joins a list of lists),
   `mapValues record seq join text number signed typeOf error`, and for dice `asDice roll average highest lowest dice`.
 - Scripts are sandboxed: they see only these names, read only own properties of plain data, and stop with an
   error after too many steps or nested calls.

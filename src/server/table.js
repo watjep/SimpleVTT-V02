@@ -27,6 +27,8 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
   /** What one member sees of the table. */
   function view(state, member) {
     const gm = member.role === 'gm';
+    let rs = null;
+    try { rs = ruleSets.get(game(member.gameId).ruleSetId); } catch { /* no Rule Set: no markers */ }
     const map = state.map && {
       ...state.map,
       gm: gm && state.map.gm ? state.map.gm : null,
@@ -36,9 +38,11 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       map,
       tokens: state.tokens.filter((t) => gm || !t.hidden).map((t) => {
         const mine = t.owner === member.accountId;
-        if (gm || mine) return { ...t, mine };
+        // Everyone sees a token's markers (conditions and effects) and auras; only the GM and its owner its state.
+        const shown = rs ? looks(rs, t) : {};
+        if (gm || mine) return { ...t, ...shown, mine };
         const { state: _s, max: _m, ...rest } = t;
-        return { ...rest, mine };
+        return { ...rest, ...shown, mine };
       }),
     };
   }
@@ -57,6 +61,58 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
     }
   }
   const sendState = (gameId, state) => broadcast(gameId, (m) => ({ t: 'state', ...view(state, m) }));
+
+  /** The effects a token holds: the items of its kind's state field marked `effects: true`. */
+  function effectsOf(rs, t) {
+    const f = t.entry && rs.effectsField(t.entry.kind);
+    return f && Array.isArray(t.state?.[f]) ? t.state[f] : [];
+  }
+  /**
+   * Markers and auras to draw: one marker per value of a state list of enum values (conditions; the enum value's
+   * `color`) and per effect, and the radius in feet of each aura.
+   */
+  function looks(rs, t) {
+    if (!t.entry || !t.state) return {};
+    const marks = [];
+    for (const [f, { spec }] of Object.entries(rs.stateSpec(t.entry.kind))) {
+      const r = rs.resolve(spec);
+      if (r.type !== 'list' || !Array.isArray(t.state[f])) continue;
+      if (rs.resolve(r.of).type === 'enum') {
+        const vals = rs.enumValues(r.of);
+        for (const id of t.state[f]) { const v = vals.find((x) => x.id === id); if (v) marks.push({ name: v.name ?? id, color: v.color ?? '#78909c' }); }
+      }
+    }
+    const fx = effectsOf(rs, t);
+    for (const e of fx) marks.push({ name: e.name, color: e.color || '#7e57c2', rounds: e.rounds ?? null });
+    return { marks, auras: fx.filter((e) => e.aura > 0).map((e) => ({ radius: e.aura, color: e.color || '#7e57c2', name: e.name })) };
+  }
+  /**
+   * Distance in feet between two tokens: grid squares between their nearest edges, counting the square you step
+   * into (so neighbours are one square apart), diagonals counting as one.
+   */
+  function distanceFt(a, b, feet) {
+    const sa = a.size ?? 1, sb = b.size ?? 1;
+    const gx = Math.max(0, Math.max(a.x, b.x) - Math.min(a.x + sa, b.x + sb));
+    const gy = Math.max(0, Math.max(a.y, b.y) - Math.min(a.y + sa, b.y + sb));
+    return (Math.max(gx, gy) + 1) * feet;
+  }
+  /** The aura effects of other tokens that reach this one. Allies are tokens of the same kind. */
+  function aurasFor(rs, state, tok) {
+    const feet = state.map?.grid?.feet ?? 5;
+    const out = [];
+    for (const o of state.tokens) {
+      if (o === tok || !o.entry || !tok.entry) continue;
+      for (const e of effectsOf(rs, o)) {
+        if (!(e.aura > 0)) continue;
+        const same = o.entry.kind === tok.entry.kind;
+        if ((e.affects === 'allies' && !same) || (e.affects === 'enemies' && same)) continue;
+        if (distanceFt(o, tok, feet) <= e.aura) out.push(e);
+      }
+    }
+    return out;
+  }
+  /** The concentration effects a token keeps up, on every token: [[token, effect as JSON]]. */
+  const concentrationOf = (rs, state, byId) => state.tokens.flatMap((x) => effectsOf(rs, x).filter((e) => e.concentration && e.by === byId).map((e) => [x, JSON.stringify(e)]));
 
   /** Resolves ref fields (a character's weapons) from the Data Set. */
   const refLookup = (ruleSetId) => (kind, id) => {
@@ -80,6 +136,24 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
   }
 
   const ops = {
+    /** Ends a round: effects with rounds left lose one, and those that reach 0 end. */
+    endRound(member, state) {
+      gmOnly(member);
+      const rs = ruleSets.get(game(member.gameId).ruleSetId);
+      const ended = [];
+      for (const t of state.tokens) {
+        const f = t.entry && rs.effectsField(t.entry.kind);
+        if (!f || !Array.isArray(t.state?.[f])) continue;
+        const kept = [];
+        for (const e of t.state[f]) {
+          if (e.rounds == null) { kept.push(e); continue; }
+          if (e.rounds - 1 > 0) kept.push({ ...e, rounds: e.rounds - 1 });
+          else ended.push(`${e.name} on ${t.name}`);
+        }
+        t.state = { ...t.state, [f]: kept };
+      }
+      logRow(member, { label: `The round ends.${ended.length ? ` Ended: ${ended.join(', ')}.` : ''}`, result: { rolls: [] }, total: 0, secret: false });
+    },
     showMap(member, state, { moduleId, mapId }) {
       gmOnly(member);
       const mod = modules.get(String(moduleId));
@@ -215,16 +289,32 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       const e = tok.entry && dataSets.get(g.ruleSetId, tok.entry.id);
       if (!e) throw new Error(`${tok.name} has no Data Set entry.`);
       if (!tok.state) Object.assign(tok, freshState(rs, e));
-      return rs.actorRecord(e.kind, rs.withRefs(e.kind, e.data, refLookup(rs.id)), { name: tok.name, state: tok.state ?? {}, max: tok.max ?? {} });
+      return rs.actorRecord(e.kind, rs.withRefs(e.kind, e.data, refLookup(rs.id)),
+        { name: tok.name, state: tok.state ?? {}, max: tok.max ?? {}, token: tok.id, auras: aurasFor(rs, state, tok) });
     };
     const target = a.target ? token(state, msg.target, member) : null;
     let out;
     try {
       out = rs.runAction(msg.action, record(t), target && record(target), typeof msg.params === 'object' && msg.params ? msg.params : {}, { rng });
     } catch (e) { throw new Error(e.message); }
+    const before = concentrationOf(rs, state, t.id);
     for (const c of out.changes) {
       const tok = c.to === 'actor' ? t : target;
       tok.state = rs.applyState(tok.entry.kind, tok.state ?? {}, c.set, tok.max ?? {});
+    }
+    // Concentration: when this token starts a different concentration effect, the ones it kept up before end.
+    // The same effect again adds a target (Bless on a second creature) and ends nothing.
+    const left = before.map(([x, j]) => `${x.id} ${j}`);
+    const started = concentrationOf(rs, state, t.id).filter(([x, j]) => { const i = left.indexOf(`${x.id} ${j}`); if (i < 0) return true; left.splice(i, 1); return false; });
+    const newIds = new Set(started.map(([, j]) => JSON.parse(j).id));
+    const ending = before.filter(([, j]) => !newIds.has(JSON.parse(j).id));
+    if (started.length && ending.length) {
+      for (const [x, j] of ending) {
+        const f = rs.effectsField(x.entry.kind);
+        const i = x.state[f].findIndex((e) => JSON.stringify(e) === j);
+        if (i >= 0) x.state = { ...x.state, [f]: x.state[f].filter((_, k) => k !== i) };
+      }
+      out.text += ` ${t.name} stops concentrating on ${[...new Set(ending.map(([, j]) => JSON.parse(j).name))].join(', ')}.`;
     }
     store(member.gameId, state);
     sendState(member.gameId, state);

@@ -152,8 +152,9 @@ export function loadRuleSet(json) {
     for (const [f, spec] of Object.entries(k.state ?? {})) {
       const w = `${where} state "${f}"`;
       if (!NAME_RE.test(f)) p(`${w}: its name must be a name`);
-      const { initial, cap, bar, ...fieldSpec } = spec ?? {};
+      const { initial, cap, bar, effects, ...fieldSpec } = spec ?? {};
       checkSpec(fieldSpec, w);
+      if (effects && fieldSpec.type !== 'list') p(`${w}: only a list can hold effects`);
       if (typeof initial !== 'string') { p(`${w} needs an initial formula`); continue; }
       c.state[f] = { spec: fieldSpec, initial: compile(initial, `${w} (initial)`, known), max: cap ? compile(cap, `${w} (cap)`, known) : null, bar: !!bar };
     }
@@ -431,9 +432,9 @@ export class RuleSet {
     return Object.entries(this.actions).filter(([, a]) => (a.kinds ?? []).includes(kindId));
   }
 
-  /** The live state a kind keeps on a token: {field: {spec, bar}}. */
+  /** The live state a kind keeps on a token: {field: {spec, bar, effects (the kind its effects come from), label}}. */
   stateSpec(kindId) {
-    return Object.fromEntries(Object.entries(this.compiled.kinds[kindId]?.state ?? {}).map(([f, s]) => [f, { spec: s.spec, bar: s.bar, label: s.spec.label ?? f }]));
+    return Object.fromEntries(Object.entries(this.compiled.kinds[kindId]?.state ?? {}).map(([f, s]) => [f, { spec: s.spec, bar: s.bar, effects: this.kinds[kindId].state[f].effects ?? null, label: s.spec.label ?? f }]));
   }
 
   /** A token's starting state and its caps, from its entry: {state, max}. */
@@ -473,14 +474,20 @@ export class RuleSet {
   }
 
   /**
-   * Replaces ref fields (ids of other entries) with those entries, one level deep, for formulas that need them
-   * (a character's weapons). `lookup(kind, id)` gives {id, title, data} or null. Never store the result.
+   * Replaces ref fields (ids of other entries) with those entries, two levels deep, for formulas that need them
+   * (a character's spells, and the effect each spell puts on its target). `lookup(kind, id)` gives
+   * {id, title, data} or null. Never store the result.
    */
-  withRefs(kindId, value, lookup) {
+  withRefs(kindId, value, lookup, depth = 2) {
     const walk = (spec, v) => {
       const s = this.resolve(spec);
       if (v == null) return v;
-      if (s.type === 'ref') { const e = typeof v === 'string' ? lookup(s.kind, v) : null; return e ? { ...e.data, id: e.id, title: e.title } : null; }
+      if (s.type === 'ref') {
+        const e = typeof v === 'string' ? lookup(s.kind, v) : null;
+        if (!e) return null;
+        const data = depth > 1 && this.kinds[s.kind] ? this.withRefs(s.kind, e.data, lookup, depth - 1) : e.data;
+        return { ...data, id: e.id, title: e.title };
+      }
       if (s.type === 'list' && Array.isArray(v)) return v.map((x) => walk(s.of, x));
       if (s.type === 'object' && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, s.fields[k] ? walk(s.fields[k], x) : x]));
       if (s.type === 'record' && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(s.of, x)]));
@@ -490,10 +497,18 @@ export class RuleSet {
     return Object.fromEntries(Object.entries(value ?? {}).map(([f, v]) => [f, k.fields[f] ? walk(k.fields[f], v) : v]));
   }
 
-  /** A token as actions see it: its entry's fields and derived values, plus name, kind and live state. */
-  actorRecord(kindId, value, { name = '', state = {}, max = {} } = {}) {
+  /**
+   * A token as actions see it: its entry's fields and derived values, plus name, kind, live state, its token id
+   * and the aura effects of other tokens it stands in.
+   */
+  actorRecord(kindId, value, { name = '', state = {}, max = {}, token = null, auras = [] } = {}) {
     const { values } = this.derive(kindId, value);
-    return { ...value, ...values, kind: kindId, name, state, max };
+    return { ...value, ...values, kind: kindId, name, state, max, token, auras };
+  }
+
+  /** The state field a kind keeps its effects in (the one marked `effects: true`), or null. */
+  effectsField(kindId) {
+    return Object.entries(this.kinds[kindId]?.state ?? {}).find(([, s]) => s.effects)?.[0] ?? null;
   }
 
   /** The choices a choice param offers this actor: [{id, name}]. */

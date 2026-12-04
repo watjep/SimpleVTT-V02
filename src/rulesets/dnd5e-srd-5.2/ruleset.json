@@ -54,6 +54,33 @@
         { "id": "expertise", "name": "Expertise", "multiplier": 2 }
       ]
     },
+    "effectHook": {
+      "label": "Affects",
+      "values": [
+        { "id": "attack", "name": "Its attack rolls" },
+        { "id": "attacked", "name": "Attack rolls against it" },
+        { "id": "save", "name": "Its saving throws" },
+        { "id": "check", "name": "Its ability checks" },
+        { "id": "ac", "name": "Its Armor Class" }
+      ]
+    },
+    "effectMode": {
+      "label": "How",
+      "values": [
+        { "id": "none", "name": "Bonus only" },
+        { "id": "advantage", "name": "Advantage" },
+        { "id": "disadvantage", "name": "Disadvantage" },
+        { "id": "fail", "name": "Automatic failure" }
+      ]
+    },
+    "auraAffects": {
+      "label": "An aura affects",
+      "values": [
+        { "id": "allies", "name": "Allies (the same kind of token)" },
+        { "id": "enemies", "name": "Enemies (other kinds)" },
+        { "id": "all", "name": "Everyone" }
+      ]
+    },
     "saveOutcome": {
       "label": "On a successful save",
       "values": [
@@ -107,21 +134,21 @@
     "condition": {
       "label": "Condition",
       "values": [
-        { "id": "blinded", "name": "Blinded", "summary": "Can't see; fails checks that need sight. Attack rolls against it have Advantage; its attack rolls have Disadvantage." },
-        { "id": "charmed", "name": "Charmed", "summary": "Can't attack or target the charmer with damaging abilities or magic. The charmer has Advantage on ability checks to interact with it socially." },
-        { "id": "deafened", "name": "Deafened", "summary": "Can't hear; fails checks that need hearing." },
-        { "id": "exhaustion", "name": "Exhaustion", "summary": "Cumulative levels 1 to 6. D20 Tests are reduced by 2 times the level and Speed by 5 times the level in feet. Level 6 is death. A Long Rest removes one level." },
-        { "id": "frightened", "name": "Frightened", "summary": "Disadvantage on ability checks and attack rolls while the source of fear is in sight; can't willingly move closer to it." },
-        { "id": "grappled", "name": "Grappled", "summary": "Speed 0. Disadvantage on attack rolls against any target other than the grappler. The grappler can drag or carry it." },
-        { "id": "incapacitated", "name": "Incapacitated", "summary": "Can't take actions, Bonus Actions or Reactions; loses Concentration; can't speak; has Disadvantage on Initiative." },
-        { "id": "invisible", "name": "Invisible", "summary": "Advantage on Initiative; concealed from anything that can't see it; attack rolls against it have Disadvantage and its attack rolls have Advantage." },
-        { "id": "paralyzed", "name": "Paralyzed", "summary": "Incapacitated, Speed 0, fails Strength and Dexterity saves. Attacks against it have Advantage, and hits from within 5 feet are critical hits." },
-        { "id": "petrified", "name": "Petrified", "summary": "Turned to an inanimate substance: Incapacitated, Speed 0, Resistance to all damage, Immunity to Poisoned, fails Strength and Dexterity saves." },
-        { "id": "poisoned", "name": "Poisoned", "summary": "Disadvantage on attack rolls and ability checks." },
-        { "id": "prone", "name": "Prone", "summary": "Can only crawl or spend half its Speed to stand. Disadvantage on attack rolls. Attacks against it have Advantage within 5 feet, Disadvantage otherwise." },
-        { "id": "restrained", "name": "Restrained", "summary": "Speed 0. Attack rolls against it have Advantage; its attack rolls and Dexterity saves have Disadvantage." },
-        { "id": "stunned", "name": "Stunned", "summary": "Incapacitated, fails Strength and Dexterity saves; attack rolls against it have Advantage." },
-        { "id": "unconscious", "name": "Unconscious", "summary": "Incapacitated and Prone, drops what it holds, fails Strength and Dexterity saves. Attacks against it have Advantage, and hits from within 5 feet are critical hits." }
+        { "id": "blinded", "name": "Blinded", "summary": "Can't see; fails checks that need sight. Attack rolls against it have Advantage; its attack rolls have Disadvantage.", "color": "#424242", "mods": [{"on": "attack", "mode": "disadvantage"}, {"on": "attacked", "mode": "advantage"}] },
+        { "id": "charmed", "name": "Charmed", "summary": "Can't attack or target the charmer with damaging abilities or magic. The charmer has Advantage on ability checks to interact with it socially.", "color": "#ad1457", "mods": [] },
+        { "id": "deafened", "name": "Deafened", "summary": "Can't hear; fails checks that need hearing.", "color": "#546e7a", "mods": [] },
+        { "id": "exhaustion", "name": "Exhaustion", "summary": "Cumulative levels 1 to 6. D20 Tests are reduced by 2 times the level and Speed by 5 times the level in feet. Level 6 is death. A Long Rest removes one level.", "color": "#6d4c41", "mods": [] },
+        { "id": "frightened", "name": "Frightened", "summary": "Disadvantage on ability checks and attack rolls while the source of fear is in sight; can't willingly move closer to it.", "color": "#6a1b9a", "mods": [{"on": "attack", "mode": "disadvantage"}, {"on": "check", "mode": "disadvantage"}] },
+        { "id": "grappled", "name": "Grappled", "summary": "Speed 0. Disadvantage on attack rolls against any target other than the grappler. The grappler can drag or carry it.", "color": "#8d6e63", "mods": [] },
+        { "id": "incapacitated", "name": "Incapacitated", "summary": "Can't take actions, Bonus Actions or Reactions; loses Concentration; can't speak; has Disadvantage on Initiative.", "color": "#455a64", "mods": [] },
+        { "id": "invisible", "name": "Invisible", "summary": "Advantage on Initiative; concealed from anything that can't see it; attack rolls against it have Disadvantage and its attack rolls have Advantage.", "color": "#90a4ae", "mods": [{"on": "attack", "mode": "advantage"}, {"on": "attacked", "mode": "disadvantage"}] },
+        { "id": "paralyzed", "name": "Paralyzed", "summary": "Incapacitated, Speed 0, fails Strength and Dexterity saves. Attacks against it have Advantage, and hits from within 5 feet are critical hits.", "color": "#f9a825", "mods": [{"on": "attacked", "mode": "advantage"}, {"on": "save", "mode": "fail", "abilities": ["str", "dex"]}] },
+        { "id": "petrified", "name": "Petrified", "summary": "Turned to an inanimate substance: Incapacitated, Speed 0, Resistance to all damage, Immunity to Poisoned, fails Strength and Dexterity saves.", "color": "#757575", "mods": [{"on": "attacked", "mode": "advantage"}, {"on": "save", "mode": "fail", "abilities": ["str", "dex"]}] },
+        { "id": "poisoned", "name": "Poisoned", "summary": "Disadvantage on attack rolls and ability checks.", "color": "#2e7d32", "mods": [{"on": "attack", "mode": "disadvantage"}, {"on": "check", "mode": "disadvantage"}] },
+        { "id": "prone", "name": "Prone", "summary": "Can only crawl or spend half its Speed to stand. Disadvantage on attack rolls. Attacks against it have Advantage within 5 feet, Disadvantage otherwise.", "color": "#a1887f", "mods": [{"on": "attack", "mode": "disadvantage"}, {"on": "attacked", "mode": "advantage"}] },
+        { "id": "restrained", "name": "Restrained", "summary": "Speed 0. Attack rolls against it have Advantage; its attack rolls and Dexterity saves have Disadvantage.", "color": "#ef6c00", "mods": [{"on": "attack", "mode": "disadvantage"}, {"on": "attacked", "mode": "advantage"}, {"on": "save", "mode": "disadvantage", "abilities": ["dex"]}] },
+        { "id": "stunned", "name": "Stunned", "summary": "Incapacitated, fails Strength and Dexterity saves; attack rolls against it have Advantage.", "color": "#fbc02d", "mods": [{"on": "attacked", "mode": "advantage"}, {"on": "save", "mode": "fail", "abilities": ["str", "dex"]}] },
+        { "id": "unconscious", "name": "Unconscious", "summary": "Incapacitated and Prone, drops what it holds, fails Strength and Dexterity saves. Attacks against it have Advantage, and hits from within 5 feet are critical hits.", "color": "#37474f", "mods": [{"on": "attacked", "mode": "advantage"}, {"on": "save", "mode": "fail", "abilities": ["str", "dex"]}] }
       ]
     },
     "cr": {
@@ -434,10 +461,69 @@
       "params": ["amount", "type"],
       "description": "How much damage of what type, for the log.",
       "body": "text(amount) + (if type == null then '' else ' ' + enums.damageType[type].name) + ' damage'"
+    },
+    "activeMods": {
+      "params": ["t"],
+      "description": "Every modifier on a token: from its conditions, its effects and the auras it stands in.",
+      "body": "flat(map(t.state.conditions ?? [], c => enums.condition[c].mods ?? [])) + flat(map(t.state.effects ?? [], e => e.mods ?? [])) + flat(map(t.auras ?? [], e => e.mods ?? []))"
+    },
+    "modsOn": {
+      "params": ["t", "hook", "ability"],
+      "description": "The modifiers on a token for one kind of roll (and ability, for saves and checks).",
+      "body": "filter(activeMods(t), m => m.on == hook and (ability == null or len(m.abilities ?? []) == 0 or has(m.abilities, ability)))"
+    },
+    "rollModeWith": {
+      "params": ["mode", "ms"],
+      "description": "A roll mode after modifiers: any Advantage and any Disadvantage cancel out.",
+      "body": "let adv = mode == 'advantage' or any(ms, m => m.mode == 'advantage'); let dis = mode == 'disadvantage' or any(ms, m => m.mode == 'disadvantage'); if adv and not dis then 'advantage' else if dis and not adv then 'disadvantage' else 'normal'"
+    },
+    "fxBonus": {
+      "params": ["ms"],
+      "description": "The bonus dice of some modifiers, added up (0 when there are none).",
+      "body": "sum(filter(ms, m => (m.bonus ?? '') != ''), m => asDice(m.bonus))"
+    },
+    "autoFails": {
+      "params": ["ms"],
+      "description": "Whether a modifier makes the roll fail.",
+      "body": "any(ms, m => m.mode == 'fail')"
+    },
+    "acOf": {
+      "params": ["t"],
+      "description": "A token's Armor Class with its effects.",
+      "body": "t.ac + average(fxBonus(modsOn(t, 'ac', null)) + 0)"
+    },
+    "effectFrom": {
+      "params": ["e", "actor", "conc"],
+      "description": "An effect entry as it sits on a token: who made it, and its rounds.",
+      "body": "{id: e.id, name: e.name, color: e.color, rounds: e.rounds, by: actor.token ?? '', byName: actor.name, concentration: conc or e.concentration, aura: e.aura, affects: e.affects, mods: e.mods}"
     }
   },
 
   "types": {
+    "effectMod": {
+      "type": "object", "label": "Modifier",
+      "fields": {
+        "on": { "type": "enum", "enum": "effectHook", "label": "Affects", "default": "attack" },
+        "mode": { "type": "enum", "enum": "effectMode", "label": "How", "default": "none" },
+        "bonus": { "type": "dice", "label": "Bonus (dice or a number, negative for a penalty)", "optional": true },
+        "abilities": { "type": "list", "label": "Only for these abilities (saves and checks; none = all)", "max": 6, "of": { "type": "enum", "enum": "ability" } }
+      }
+    },
+    "activeEffect": {
+      "type": "object", "label": "Effect",
+      "fields": {
+        "id": { "type": "text", "label": "Effect entry", "max": 60 },
+        "name": { "type": "text", "label": "Name", "max": 60 },
+        "color": { "type": "text", "label": "Colour", "max": 20 },
+        "rounds": { "type": "int", "label": "Rounds left", "min": 0, "max": 1000, "optional": true },
+        "by": { "type": "text", "label": "Token that made it", "max": 60 },
+        "byName": { "type": "text", "label": "Made by", "max": 60 },
+        "concentration": { "type": "bool", "label": "Concentration" },
+        "aura": { "type": "int", "label": "Aura (ft.)", "min": 0, "max": 300 },
+        "affects": { "type": "enum", "enum": "auraAffects", "label": "Aura affects", "default": "allies" },
+        "mods": { "type": "list", "label": "Modifiers", "max": 12, "of": { "type": "effectMod" } }
+      }
+    },
     "abilityScores": {
       "type": "record", "keys": "ability", "label": "Ability scores",
       "of": { "type": "int", "min": 1, "max": 30, "default": 10 }
@@ -472,6 +558,22 @@
   },
 
   "kinds": {
+    "effect": {
+      "label": "Effect", "plural": "Effects", "title": "name", "shared": true,
+      "fields": {
+        "name": { "type": "text", "label": "Name", "max": 60, "required": true },
+        "color": { "type": "text", "label": "Colour (#rrggbb)", "max": 20, "default": "#7e57c2" },
+        "description": { "type": "text", "label": "Description", "long": true, "max": 1000 },
+        "rounds": { "type": "int", "label": "Lasts (rounds; empty = until removed)", "min": 1, "max": 1000, "optional": true },
+        "concentration": { "type": "bool", "label": "Concentration" },
+        "aura": { "type": "int", "label": "Aura radius (ft.; 0 = no aura)", "min": 0, "max": 300 },
+        "affects": { "type": "enum", "enum": "auraAffects", "label": "Aura affects", "default": "allies" },
+        "mods": { "type": "list", "label": "Modifiers", "max": 12, "of": { "type": "effectMod" } }
+      },
+      "checks": [
+        { "require": "color == '' or len(color) == 7", "message": "Write the colour as #rrggbb.", "path": "color" }
+      ]
+    },
     "character": {
       "label": "Character",
       "plural": "Characters",
@@ -583,7 +685,8 @@
         "hp": { "type": "int", "label": "HP", "min": 0, "initial": "hp.current", "cap": "hp.max", "bar": true },
         "tempHp": { "type": "int", "label": "Temp HP", "min": 0, "max": 1000, "initial": "hp.temp" },
         "conditions": { "type": "list", "label": "Conditions", "max": 15, "of": { "type": "enum", "enum": "condition" }, "initial": "conditions" },
-        "slotsUsed": { "type": "record", "keys": "spellLevel", "label": "Spell slots used", "of": { "type": "int", "min": 0, "max": 9 }, "initial": "slotsUsed", "cap": "record(keys(enums.spellLevel), k => spellSlots[number(k) - 1])" }
+        "slotsUsed": { "type": "record", "keys": "spellLevel", "label": "Spell slots used", "of": { "type": "int", "min": 0, "max": 9 }, "initial": "slotsUsed", "cap": "record(keys(enums.spellLevel), k => spellSlots[number(k) - 1])" },
+        "effects": { "type": "list", "label": "Effects", "max": 20, "of": { "type": "activeEffect" }, "initial": "[]", "effects": "effect" }
       },
       "checks": [
         { "require": "level >= 1 and level <= 20", "message": "Total class level must be 1 to 20 (it is {level}).", "path": "classes" },
@@ -657,7 +760,8 @@
       "state": {
         "hp": { "type": "int", "label": "HP", "min": 0, "initial": "hp", "cap": "hp", "bar": true },
         "tempHp": { "type": "int", "label": "Temp HP", "min": 0, "max": 1000, "initial": "0" },
-        "conditions": { "type": "list", "label": "Conditions", "max": 15, "of": { "type": "enum", "enum": "condition" }, "initial": "[]" }
+        "conditions": { "type": "list", "label": "Conditions", "max": 15, "of": { "type": "enum", "enum": "condition" }, "initial": "[]" },
+        "effects": { "type": "list", "label": "Effects", "max": 20, "of": { "type": "activeEffect" }, "initial": "[]", "effects": "effect" }
       },
       "checks": [
         { "when": "hitDice != ''", "require": "hp >= lowest(hitDice) and hp <= highest(hitDice)", "message": "HP {hp} can't be rolled on {hitDice} ({lowest(hitDice)} to {highest(hitDice)}).", "path": "hp" },
@@ -774,6 +878,7 @@
         "healing": { "type": "dice", "label": "Healing", "optional": true },
         "healingAddsMod": { "type": "bool", "label": "Healing adds the spellcasting modifier", "default": true },
         "upcast": { "type": "dice", "label": "Extra dice for each slot level above the spell's", "optional": true },
+        "effect": { "type": "ref", "kind": "effect", "label": "Effect on the target (on a hit, a failed save, or always)" },
         "description": { "type": "text", "label": "Description", "long": true, "max": 6000 },
         "higherLevels": { "type": "text", "label": "Using a higher-level slot / cantrip upgrade", "long": true, "max": 1000 }
       },
@@ -924,7 +1029,7 @@
         "monster"
       ],
       "target": true,
-      "description": "An attack roll against the target's AC; on a hit, damage (dice doubled on a natural 20) after its resistances and Temporary Hit Points.",
+      "description": "An attack roll against the target's AC; on a hit, damage (dice doubled on a natural 20) after its resistances and Temporary Hit Points. Conditions and effects on either token give Advantage, Disadvantage or bonuses.",
       "params": {
         "attack": {
           "type": "choice",
@@ -937,7 +1042,7 @@
           "label": "Roll"
         }
       },
-      "formula": "let a = find(actor.attacks, x => x.name == attack); let hit = roll(d20(mode) + a.toHit); let nat = natural(hit); let crit = nat == 20; let hits = crit or (nat != 1 and hit.total >= target.ac); let dmg = if hits and (a.damage ?? '') != '' then roll(if crit then asDice(a.damage) * 2 else asDice(a.damage)) else null; let after = if dmg == null then null else hurt(target, max(0, dmg.total), a.damageType); let dealt = if after == null then 0 else target.state.hp + target.state.tempHp - after.hp - after.tempHp; {text: actor.name + ' attacks ' + target.name + ' with ' + a.name + ': ' + (if crit then 'a critical hit' else if hits then 'a hit' else 'a miss') + (if dmg == null then '' else ', ' + damageText(dealt, a.damageType)) + (if after != null and after.hp == 0 then '. ' + target.name + ' is at 0 HP' else '') + '.', rolls: filter([{label: 'Attack against AC ' + text(target.ac), roll: hit}, if dmg == null then null else {label: 'Damage', roll: dmg}], x => x != null), changes: if after == null then [] else [{to: 'target', set: after}]}"
+      "formula": "let a = find(actor.attacks, x => x.name == attack); let am = modsOn(actor, 'attack', null) + modsOn(target, 'attacked', null); let hit = roll(d20(rollModeWith(mode, am)) + a.toHit + fxBonus(am)); let nat = natural(hit); let crit = nat == 20; let hits = crit or (nat != 1 and hit.total >= acOf(target)); let dmg = if hits and (a.damage ?? '') != '' then roll(if crit then asDice(a.damage) * 2 else asDice(a.damage)) else null; let after = if dmg == null then null else hurt(target, max(0, dmg.total), a.damageType); let dealt = if after == null then 0 else target.state.hp + target.state.tempHp - after.hp - after.tempHp; {text: actor.name + ' attacks ' + target.name + ' with ' + a.name + ': ' + (if crit then 'a critical hit' else if hits then 'a hit' else 'a miss') + (if dmg == null then '' else ', ' + damageText(dealt, a.damageType)) + (if after != null and after.hp == 0 then '. ' + target.name + ' is at 0 HP' else '') + '.', rolls: filter([{label: 'Attack against AC ' + text(acOf(target)), roll: hit}, if dmg == null then null else {label: 'Damage', roll: dmg}], x => x != null), changes: if after == null then [] else [{to: 'target', set: after}]}"
     },
     "forceSave": {
       "label": "Force a saving throw",
@@ -958,7 +1063,7 @@
           "default": true
         }
       },
-      "formula": "let e = find(actor.saveEffects, x => x.name == effect); let sv = roll(1d20 + target.saves[e.ability]); let ok = sv.total >= e.dc; let dmg = if (e.damage ?? '') != '' then roll(asDice(e.damage)) else null; let amount = if dmg == null then 0 else if ok then (if half then floor(dmg.total / 2) else 0) else dmg.total; let after = if dmg == null then null else hurt(target, amount, e.damageType); let dealt = if after == null then 0 else target.state.hp + target.state.tempHp - after.hp - after.tempHp; {text: target.name + ' makes a DC ' + text(e.dc) + ' ' + enums.ability[e.ability].name + ' saving throw against ' + actor.name + '\\'s ' + e.name + ': ' + (if ok then 'success' else 'failure') + (if dmg == null then '' else ', ' + damageText(dealt, e.damageType)) + (if after != null and after.hp == 0 then '. ' + target.name + ' is at 0 HP' else '') + '.', rolls: filter([{label: target.name + '\\'s save', roll: sv}, if dmg == null then null else {label: 'Damage', roll: dmg}], x => x != null), changes: if after == null or dealt == 0 then [] else [{to: 'target', set: after}]}"
+      "formula": "let e = find(actor.saveEffects, x => x.name == effect); let sm = modsOn(target, 'save', e.ability); let sv = roll(d20(rollModeWith('normal', sm)) + target.saves[e.ability] + fxBonus(sm)); let ok = not autoFails(sm) and sv.total >= e.dc; let dmg = if (e.damage ?? '') != '' then roll(asDice(e.damage)) else null; let amount = if dmg == null then 0 else if ok then (if half then floor(dmg.total / 2) else 0) else dmg.total; let after = if dmg == null then null else hurt(target, amount, e.damageType); let dealt = if after == null then 0 else target.state.hp + target.state.tempHp - after.hp - after.tempHp; {text: target.name + ' makes a DC ' + text(e.dc) + ' ' + enums.ability[e.ability].name + ' saving throw against ' + actor.name + '\\'s ' + e.name + ': ' + (if ok then 'success' else 'failure') + (if dmg == null then '' else ', ' + damageText(dealt, e.damageType)) + (if after != null and after.hp == 0 then '. ' + target.name + ' is at 0 HP' else '') + '.', rolls: filter([{label: target.name + '\\'s save', roll: sv}, if dmg == null then null else {label: 'Damage', roll: dmg}], x => x != null), changes: if after == null or dealt == 0 then [] else [{to: 'target', set: after}]}"
     },
     "cast": {
       "label": "Cast a spell",
@@ -966,7 +1071,7 @@
         "character"
       ],
       "target": true,
-      "description": "Casts a prepared spell (or a cantrip) on the target, using a slot of the spell's level or the level you pick. A spell attack is rolled against AC, a saving throw against your spell save DC; damage and healing come from the spell, with extra dice for a higher slot and cantrip dice growing at levels 5, 11 and 17.",
+      "description": "Casts a prepared spell (or a cantrip) on the target, using a slot of the spell's level or the level you pick. A spell attack is rolled against AC, a saving throw against your spell save DC; damage and healing come from the spell, with extra dice for a higher slot and cantrip dice growing at levels 5, 11 and 17. A spell with an effect puts it on the target on a hit, a failed save, or always when it has neither; a concentration spell ends the caster's other concentration effects.",
       "params": {
         "spell": {
           "type": "choice",
@@ -986,7 +1091,7 @@
           "label": "Roll"
         }
       },
-      "formula": "let s = find(actor.spellList, x => x.name == spell); let lv = max(s.level, level); let used = if lv == 0 then 0 else actor.state.slotsUsed[text(lv)] ?? 0; let ok = if lv > 0 and used >= actor.spellSlots[lv - 1] then error(actor.name + ' has no level ' + text(lv) + ' spell slots left') else true; let tier = if s.level == 0 then 1 + (if actor.level >= 5 then 1 else 0) + (if actor.level >= 11 then 1 else 0) + (if actor.level >= 17 then 1 else 0) else 1; let extra = lv - s.level; let up = if extra > 0 and (s.upcast ?? '') != '' then asDice(s.upcast) * extra else null; let heals = (s.healing ?? '') != ''; let castMod = if actor.spellcastingAbility == null then 0 else actor.mods[actor.spellcastingAbility]; let parts = s.damage ?? []; let base = if len(parts) == 0 then null else asDice(parts[0].dice) * tier + (if len(parts) > 1 then asDice(parts[1].dice) * tier else 0) + (if len(parts) > 2 then asDice(parts[2].dice) * tier else 0); let dmgDice = if base == null then null else if up == null or heals then base else base + up; let healDice = if not heals then null else asDice(s.healing) + (if up == null then 0 else up) + (if s.healingAddsMod then castMod else 0); let atk = (s.attack ?? 'none') != 'none'; let hit = if atk then roll(d20(mode) + actor.spellAttackBonus) else null; let nat = if atk then natural(hit) else 0; let crit = atk and nat == 20; let hits = if atk then crit or (nat != 1 and hit.total >= target.ac) else true; let sv = if s.save == null then null else roll(1d20 + target.saves[s.save]); let saved = sv != null and sv.total >= actor.spellSaveDc; let dmg = if dmgDice == null or not hits then null else roll(if crit then dmgDice * 2 else dmgDice); let amount = if dmg == null then 0 else if saved then (if s.onSave == 'half' then floor(max(0, dmg.total) / 2) else 0) else max(0, dmg.total); let dtype = if len(parts) == 0 then null else parts[0].type; let after = if dmg == null then null else hurt(target, amount, dtype); let dealt = if after == null then 0 else target.state.hp + target.state.tempHp - after.hp - after.tempHp; let heal = if healDice == null or not hits then null else roll(healDice); let healed = if heal == null then null else min(target.max.hp ?? (target.state.hp + max(0, heal.total)), target.state.hp + max(0, heal.total)); let who = if target.name == actor.name then 'itself' else target.name; let outcome = join(filter([   if atk then (if crit then 'a critical hit' else if hits then 'a hit' else 'a miss') else '',   if sv == null then '' else target.name + (if saved then ' saves' else ' fails the save'),   if dmg == null then '' else damageText(dealt, dtype),   if healed == null then '' else target.name + ' regains ' + text(healed - target.state.hp) + ' HP',   if after != null and after.hp == 0 then target.name + ' is at 0 HP' else '' ], x => x != ''), ', '); {text: actor.name + ' casts ' + s.name + (if lv > s.level then ' at level ' + text(lv) else '') + ' on ' + who + (if outcome == '' then '' else ': ' + outcome) + '.',  rolls: filter([    if atk then {label: 'Spell attack against AC ' + text(target.ac), roll: hit} else null,    if sv == null then null else {label: target.name + '\\'s ' + enums.ability[s.save].name + ' save against DC ' + text(actor.spellSaveDc), roll: sv},    if dmg == null then null else {label: 'Damage', roll: dmg},    if heal == null then null else {label: 'Healing', roll: heal}  ], x => x != null),  changes: filter([    if lv == 0 then null else {to: 'actor', set: {slotsUsed: mapValues(actor.state.slotsUsed, (v, k) => if k == text(lv) then v + 1 else v)}},    if after == null or dealt == 0 then null else {to: 'target', set: after},    if healed == null then null else {to: 'target', set: {hp: healed}}  ], x => x != null)}"
+      "formula": "let s = find(actor.spellList, x => x.name == spell); let lv = max(s.level, level); let used = if lv == 0 then 0 else actor.state.slotsUsed[text(lv)] ?? 0; let ok = if lv > 0 and used >= actor.spellSlots[lv - 1] then error(actor.name + ' has no level ' + text(lv) + ' spell slots left') else true; let tier = if s.level == 0 then 1 + (if actor.level >= 5 then 1 else 0) + (if actor.level >= 11 then 1 else 0) + (if actor.level >= 17 then 1 else 0) else 1; let extra = lv - s.level; let up = if extra > 0 and (s.upcast ?? '') != '' then asDice(s.upcast) * extra else null; let heals = (s.healing ?? '') != ''; let castMod = if actor.spellcastingAbility == null then 0 else actor.mods[actor.spellcastingAbility]; let parts = s.damage ?? []; let base = if len(parts) == 0 then null else asDice(parts[0].dice) * tier + (if len(parts) > 1 then asDice(parts[1].dice) * tier else 0) + (if len(parts) > 2 then asDice(parts[2].dice) * tier else 0); let dmgDice = if base == null then null else if up == null or heals then base else base + up; let healDice = if not heals then null else asDice(s.healing) + (if up == null then 0 else up) + (if s.healingAddsMod then castMod else 0); let atk = (s.attack ?? 'none') != 'none'; let am = modsOn(actor, 'attack', null) + modsOn(target, 'attacked', null); let hit = if atk then roll(d20(rollModeWith(mode, am)) + actor.spellAttackBonus + fxBonus(am)) else null; let nat = if atk then natural(hit) else 0; let crit = atk and nat == 20; let hits = if atk then crit or (nat != 1 and hit.total >= acOf(target)) else true; let sm = if s.save == null then [] else modsOn(target, 'save', s.save); let sv = if s.save == null then null else roll(d20(rollModeWith('normal', sm)) + target.saves[s.save] + fxBonus(sm)); let saved = sv != null and not autoFails(sm) and sv.total >= actor.spellSaveDc; let eff = if typeOf(s.effect) == 'record' and hits and not saved then effectFrom(s.effect, actor, s.concentration) else null; let dmg = if dmgDice == null or not hits then null else roll(if crit then dmgDice * 2 else dmgDice); let amount = if dmg == null then 0 else if saved then (if s.onSave == 'half' then floor(max(0, dmg.total) / 2) else 0) else max(0, dmg.total); let dtype = if len(parts) == 0 then null else parts[0].type; let after = if dmg == null then null else hurt(target, amount, dtype); let dealt = if after == null then 0 else target.state.hp + target.state.tempHp - after.hp - after.tempHp; let heal = if healDice == null or not hits then null else roll(healDice); let healed = if heal == null then null else min(target.max.hp ?? (target.state.hp + max(0, heal.total)), target.state.hp + max(0, heal.total)); let who = if target.name == actor.name then 'itself' else target.name; let outcome = join(filter([   if atk then (if crit then 'a critical hit' else if hits then 'a hit' else 'a miss') else '',   if sv == null then '' else target.name + (if saved then ' saves' else ' fails the save'),   if dmg == null then '' else damageText(dealt, dtype),   if healed == null then '' else target.name + ' regains ' + text(healed - target.state.hp) + ' HP',   if eff == null then '' else target.name + ' is under ' + eff.name,  if after != null and after.hp == 0 then target.name + ' is at 0 HP' else '' ], x => x != ''), ', '); {text: actor.name + ' casts ' + s.name + (if lv > s.level then ' at level ' + text(lv) else '') + ' on ' + who + (if outcome == '' then '' else ': ' + outcome) + '.',  rolls: filter([    if atk then {label: 'Spell attack against AC ' + text(acOf(target)), roll: hit} else null,    if sv == null then null else {label: target.name + '\\'s ' + enums.ability[s.save].name + ' save against DC ' + text(actor.spellSaveDc), roll: sv},    if dmg == null then null else {label: 'Damage', roll: dmg},    if heal == null then null else {label: 'Healing', roll: heal}  ], x => x != null),  changes: filter([    if lv == 0 then null else {to: 'actor', set: {slotsUsed: mapValues(actor.state.slotsUsed, (v, k) => if k == text(lv) then v + 1 else v)}},    if after == null or dealt == 0 then null else {to: 'target', set: after},    if healed == null then null else {to: 'target', set: {hp: healed}},   if eff == null then null else {to: 'target', set: {effects: filter(target.state.effects ?? [], x => x.id != eff.id or x.by != eff.by) + [eff]}}  ], x => x != null)}"
     },
     "takeDamage": {
       "label": "Take damage",

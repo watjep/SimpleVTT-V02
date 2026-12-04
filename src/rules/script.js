@@ -577,7 +577,12 @@ export function builtins({ rng = Math.random } = {}) {
     b('any', ([xs, f], c) => list(xs, 'any').some((x, i) => truthy(f ? c(f, [x, i]) : x))),
     b('all', ([xs, f], c) => list(xs, 'all').every((x, i) => truthy(f ? c(f, [x, i]) : x))),
     b('count', ([xs, f], c) => (f ? list(xs, 'count').filter((x, i) => truthy(c(f, [x, i]))).length : list(xs, 'count').length)),
-    b('sum', ([xs, f], c) => list(xs, 'sum').reduce((s, x, i) => s + num(f ? c(f, [x, i]) : x, 'sum'), 0)),
+    // sum adds numbers, or dice: sum([1d4, 2]) is 1d4 + 2.
+    b('sum', ([xs, f], c) => list(xs, 'sum').reduce((s, x, i) => {
+      const v = f ? c(f, [x, i]) : x;
+      return v instanceof Dice || s instanceof Dice ? binary('+', s, v instanceof Dice ? v : num(v, 'sum')) : s + num(v, 'sum');
+    }, 0)),
+    b('flat', ([xs]) => list(xs, 'flat').flatMap((x) => (Array.isArray(x) ? x : [x]))),
     b('mapValues', ([x, f], c) => Object.fromEntries(Object.entries(rec(x, 'mapValues')).map(([k, v]) => [k, c(f, [v, k])]))),
     b('record', ([ks, f], c) => Object.fromEntries(list(ks, 'record').map((k) => [String(k), c(f, [k])]))),
     b('seq', ([a, z]) => { const lo = num(a, 'seq'), hi = num(z, 'seq'); if (hi - lo > 10000) throw new ScriptError('seq is too long'); return Array.from({ length: Math.max(0, hi - lo + 1) }, (_, i) => lo + i); }),

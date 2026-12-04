@@ -175,6 +175,7 @@ function ShowMap({ rs, send, map }) {
         <button className="btn primary" disabled={!pick} onClick={() => { const [moduleId, mapId] = pick.split('|'); send({ t: 'showMap', moduleId, mapId }); }}>Show</button>
       </div>
       {map && <p className="muted" style={{ marginTop: 6, marginBottom: 0 }}>Showing a map resets its tokens to the module's placements; Players' own tokens stay.</p>}
+      {map && <button className="btn small" style={{ marginTop: 8 }} title="Effects with rounds left lose one; those at 0 end" onClick={() => send({ t: 'endRound' })}>End round</button>}
     </div>
   );
 }
@@ -270,9 +271,10 @@ function TokenState({ t, rs, gm, send }) {
   const set = (f, v) => send({ t: 'setState', id: t.id, set: { [f]: v } });
   return (
     <div className="token-state">
-      {Object.entries(spec).map(([f, { spec: s, bar, label }]) => {
+      {Object.entries(spec).map(([f, { spec: s, bar, effects, label }]) => {
         const r = rs.resolve(s);
         const v = t.state[f];
+        if (effects && r.type === 'list') return <EffectList key={f} rs={rs} label={label} kind={effects} itemSpec={r.of} items={Array.isArray(v) ? v : []} onChange={(x) => set(f, x)} />;
         if (r.type === 'int' || r.type === 'number') return (
           <label key={f} className="row" style={{ gap: 6 }}>
             <span className="grow">{label}</span>
@@ -320,6 +322,41 @@ function TokenState({ t, rs, gm, send }) {
         return null;
       })}
       {gm && <button className="btn small" style={{ marginTop: 4 }} title="Start again from the Data Set entry" onClick={() => send({ t: 'resetState', id: t.id })}>Reset from sheet</button>}
+    </div>
+  );
+}
+
+/** Effects on a token: each with its rounds left and who keeps it up; add one from the Data Set's effect entries. */
+function EffectList({ rs, label, kind, itemSpec, items, onChange }) {
+  const [entries, setEntries] = useState(null);
+  const [pick, setPick] = useState('');
+  useEffect(() => {
+    let live = true;
+    get(`/datasets/${encodeURIComponent(rs.id)}/${kind}`).then((r) => live && setEntries(r.entries)).catch(() => live && setEntries([]));
+    return () => { live = false; };
+  }, [rs.id, kind]);
+  const add = async () => {
+    const e = await get(`/datasets/${encodeURIComponent(rs.id)}/entry/${pick}`);
+    onChange([...items, rs.cleanValue(itemSpec, { ...e.data, id: e.id, name: e.title }, 'effect', [])]);
+    setPick('');
+  };
+  return (
+    <div style={{ margin: '4px 0' }}>
+      <div className="muted">{label}</div>
+      <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
+        {items.map((e, i) => (
+          <button key={i} className="pill pill-on" style={{ borderLeft: `4px solid ${e.color || '#7e57c2'}` }}
+            title={`${e.byName ? `From ${e.byName}. ` : ''}${e.concentration ? 'Concentration. ' : ''}${e.aura ? `Aura ${e.aura} ft. ` : ''}Remove`}
+            onClick={() => onChange(items.filter((_, k) => k !== i))}>
+            {e.name}{e.rounds != null ? ` (${e.rounds})` : ''} ✕
+          </button>
+        ))}
+        <select value={pick} onChange={(e) => setPick(e.target.value)}>
+          <option value="">{entries?.length === 0 ? `No ${(rs.kinds[kind]?.plural ?? kind).toLowerCase()} in the Data Set` : '+ Add'}</option>
+          {(entries ?? []).map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}
+        </select>
+        {pick && <button className="btn small" onClick={() => add().catch(() => {})}>Add</button>}
+      </div>
     </div>
   );
 }
@@ -393,7 +430,7 @@ function Dice({ gm, send, rolls }) {
       <div className="roll-log" ref={log}>
         {rolls.map((r) => (
           <div className="roll-entry" key={r.id}>
-            <div className="row"><span className="grow"><strong>{r.by}</strong> {r.label}{r.secret && <span className="pill" style={{ marginLeft: 6 }}>secret</span>}</span><span className="roll-total">{r.total}</span></div>
+            <div className="row"><span className="grow"><strong>{r.by}</strong> {r.label}{r.secret && <span className="pill" style={{ marginLeft: 6 }}>secret</span>}</span>{!(r.rolls && r.rolls.length === 0) && <span className="roll-total">{r.total}</span>}</div>
             {r.rolls ? r.rolls.map((x, k) => (
               <div className="muted mono" key={k}>{x.label}: {x.dice} <DiceParts parts={x.parts} mod={x.mod} /> = {x.total}</div>
             )) : (

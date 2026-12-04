@@ -240,6 +240,33 @@ test('the table: token state and Rule Set actions', async () => {
     assert.match(cast.label, /Haku casts Fire Bolt on Goblin/);
     p.send({ t: 'act', action: 'cast', token: mine.id, target: mine.id, params: { spell: 'Cure Wounds' } });
     assert.match((await p.next('error')).message, /no level 1 spell slots/);
+    // Conditions and effects: Haku is poisoned (above), so attacks with Disadvantage. The goblin gets a 10 ft.
+    // aura that blesses everyone near it; everyone sees its marker and aura, and the aura reaches Haku once close.
+    const bless = await gm.call('POST', `/api/datasets/${RS}/effect`, { data: { name: 'Battle Hymn', color: '#ffd54f', rounds: 2, aura: 10, affects: 'all', mods: [{ on: 'attack', bonus: '1d4' }] } });
+    assert.equal(bless.status, 201, JSON.stringify(bless.body));
+    g.send({ t: 'setState', id: goblin.id, set: { effects: [{ id: bless.body.id, name: 'Battle Hymn', color: '#ffd54f', rounds: 2, aura: 10, affects: 'all', mods: [{ on: 'attack', bonus: '1d4' }] }] } });
+    let seenByPlayer;
+    while (!(seenByPlayer = (await p.next('state')).tokens.find((t) => t.id === goblin.id)).auras?.length);
+    assert.equal(seenByPlayer.state, undefined);
+    assert.deepEqual(seenByPlayer.auras.map((x) => x.radius), [10]);
+    assert.ok(seenByPlayer.marks.some((m) => m.name === 'Battle Hymn'));
+    p.send({ t: 'act', action: 'attack', token: mine.id, target: goblin.id, params: { attack: 'Longsword' } });
+    const far = (await g.next('roll')).roll;
+    assert.match(far.rolls[0].dice, /^2d20kl1/, 'poisoned: Disadvantage');
+    assert.doesNotMatch(far.rolls[0].dice, /1d4/, 'out of the aura');
+    p.send({ t: 'move', id: mine.id, x: goblin.x - 1, y: goblin.y });
+    await p.next('state');
+    p.send({ t: 'act', action: 'attack', token: mine.id, target: goblin.id, params: { attack: 'Longsword' } });
+    assert.match((await g.next('roll')).roll.rolls[0].dice, /1d4/, 'in the aura');
+    // Ending rounds counts the effect down and ends it.
+    g.send({ t: 'endRound' });
+    await g.next('roll');
+    g.send({ t: 'endRound' });
+    assert.match((await g.next('roll')).roll.label, /Ended: Battle Hymn on Goblin/);
+    for (let st; (st = (await g.next('state')).tokens.find((t) => t.id === goblin.id).state).effects.length;);
+    g.send({ t: 'endRound' });
+    p.send({ t: 'endRound' });
+    assert.match((await p.next('error')).message, /Only the GM/);
   } finally { g.ws.close(); p.ws.close(); }
 });
 

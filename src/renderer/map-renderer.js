@@ -6,7 +6,8 @@
 //   const r = new MapRenderer(canvas, { onTokenDrop: (id, x, y) => …, onCellClick: (cell, e) => … });
 //   r.setMap({ src: url, grid: { size: 50, offsetX: 0, offsetY: 0, feet: 5 } });
 //   r.setTokens([{ id: 'a', x: 10, y: 4, size: 1, name: 'Haku', color: '#d8a24a', hidden: false, movable: true }]);
-//   (a token may also carry bar: {value, max}, drawn as a bar above it)
+//   (a token may also carry bar: {value, max}, drawn as a bar above it; marks: [{name, color}], drawn as dots;
+//   and auras: [{radius (ft), color}], drawn as circles under it)
 //   r.setHotspots([{ id: 'h', x: 3, y: 3, w: 2, h: 2, title: 'Pool', players: false }]);
 //   r.destroy();
 // Token and hot spot positions are in grid cells.
@@ -282,6 +283,26 @@ export class MapRenderer {
     const { ctx } = this;
     const g = this.grid;
     const d = this.drag;
+    // Auras first, under every token: a soft circle {radius (ft), color} reaching that far past the token's edge.
+    for (const t of this.tokens) {
+      if (!t.auras?.length) continue;
+      const n = t.size ?? 1;
+      const at = d?.mode === 'token' && d.moved && d.token.id === t.id && t.movable ? d.cell : t;
+      const cx = g.offsetX + (at.x + n / 2) * g.size, cy = g.offsetY + (at.y + n / 2) * g.size;
+      for (const a of t.auras) {
+        const r = (a.radius / (g.feet || 5) + n / 2) * g.size;
+        ctx.save();
+        ctx.globalAlpha = t.hidden ? 0.08 : 0.14;
+        ctx.fillStyle = a.color ?? '#7e57c2';
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = t.hidden ? 0.3 : 0.6;
+        ctx.strokeStyle = a.color ?? '#7e57c2';
+        ctx.lineWidth = 2 / Math.min(1, scale);
+        ctx.setLineDash([6 / Math.min(1, scale), 4 / Math.min(1, scale)]);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
     for (const t of this.tokens) {
       const n = t.size ?? 1;
       const at = d?.mode === 'token' && d.moved && d.token.id === t.id && t.movable ? d.cell : t;
@@ -315,6 +336,17 @@ export class MapRenderer {
         ctx.fillRect(cx - tw / 2 - 4, ty - 1, tw + 8, g.size * 0.22 + 5);
         ctx.fillStyle = '#fff';
         ctx.fillText(t.name, cx, ty + 1);
+      }
+      // Markers: a dot per condition or effect, {name, color}, in a row along the token's top edge.
+      if (t.marks?.length) {
+        const dr = Math.max(3, g.size * 0.09);
+        const shown = t.marks.slice(0, Math.max(1, Math.floor((n * g.size) / (dr * 2.4))));
+        shown.forEach((m, i) => {
+          const mx = cx - r + dr + i * dr * 2.3, my = cy - r * 0.55;
+          ctx.beginPath(); ctx.arc(mx, my, dr, 0, Math.PI * 2);
+          ctx.fillStyle = m.color ?? '#78909c'; ctx.fill();
+          ctx.lineWidth = 1.5 / Math.min(1, scale); ctx.strokeStyle = '#111'; ctx.stroke();
+        });
       }
       // A bar over the token, {value, max} (hit points in 5e); the Rule Set says which state field it is.
       if (t.bar && t.bar.max > 0) {
