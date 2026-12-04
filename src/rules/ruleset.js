@@ -14,7 +14,12 @@
 //   clock      the game clock: seconds in a round of a fight, and the time a game starts at
 // A token kind may also have `combat`: the roll it makes for initiative, a formula for initiative ties, and a
 // formula for how far it moves in a turn, and `vision`: a formula for how far it sees in the dark (feet).
+// Any kind may have `area`: a formula giving the area it covers on a map ({shape: circle|cone|line|square, size,
+// width} in feet, or null), so a spell's area can be placed at the table.
 // See docs/ruleset-format.md for the full description.
+
+/** The shapes an area on the map can have; see src/shared/areas.js. */
+export const AREA_SHAPES = ['circle', 'cone', 'line', 'square'];
 
 import { parse, freeNames, run, call, builtins, Scope, Closure, Native, Dice, parseDice, template, display, ScriptError, typeOf } from './script.js';
 
@@ -152,6 +157,7 @@ export function loadRuleSet(json) {
     if (k.vision) {
       c.vision = { darkvision: k.vision.darkvision ? compile(String(k.vision.darkvision), `${where} vision (darkvision)`, known) : null };
     }
+    if (k.area) c.area = compile(String(k.area), `${where} area`, known);
     (k.checks ?? []).forEach((chk, i) => {
       const w = `${where} check ${i + 1}`;
       if (!chk.require || !chk.message) { p(`${w}: a check needs require and message`); return; }
@@ -627,6 +633,20 @@ export class RuleSet {
       const n = run(v.darkvision, this.entryScope(kindId, value));
       return { darkvision: typeof n === 'number' && Number.isFinite(n) ? Math.max(0, n) : 0 };
     } catch { return { darkvision: 0 }; }
+  }
+
+  /** Whether entries of a kind can have an area on the map. */
+  hasArea(kindId) { return !!this.compiled.kinds[kindId]?.area; }
+  /** The area an entry covers: {shape, size, width} in feet, or null. */
+  areaOf(kindId, value) {
+    const tree = this.compiled.kinds[kindId]?.area;
+    if (!tree) return null;
+    try {
+      const a = run(tree, this.entryScope(kindId, value));
+      if (!a || typeof a !== 'object' || !AREA_SHAPES.includes(a.shape)) return null;
+      const n = (v, d) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(1000, v) : d);
+      return { shape: a.shape, size: n(a.size, 20), width: n(a.width, 5) };
+    } catch { return null; }
   }
 
   canImport(format) { return (this.compiled.imports?.[format]?.length ?? 0) > 0; }

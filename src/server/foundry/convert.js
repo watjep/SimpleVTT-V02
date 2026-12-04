@@ -108,7 +108,8 @@ export function sceneToMap(s, { image, entryOf, pageIds, journalNames }, warn) {
     const bright = toFeet(c.bright), outer = toFeet(c.dim);
     if (bright <= 0 && outer <= 0) continue;
     const [x, y] = toPx(l.x, l.y);
-    lights.push({ id: safeId(l._id, `l${lights.length}`), x, y, bright: Math.min(1000, bright), dim: Math.min(1000, Math.max(0, outer - bright)) });
+    const color = typeof (c.color ?? l.tintColor) === 'string' && /^#[0-9a-fA-F]{6}$/.test(c.color ?? l.tintColor) ? (c.color ?? l.tintColor) : null;
+    lights.push({ id: safeId(l._id, `l${lights.length}`), x, y, bright: Math.min(1000, bright), dim: Math.min(1000, Math.max(0, outer - bright)), color });
   }
   const darkness = Number(s.environment?.darknessLevel ?? s.darkness ?? 0) || 0;
   return {

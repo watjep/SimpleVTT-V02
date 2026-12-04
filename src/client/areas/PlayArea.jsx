@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { get, post } from '../api.js';
 import MapCanvas from '../components/MapCanvas.jsx';
 import Markdown from '../components/Markdown.jsx';
+import { touches } from '../../shared/areas.js';
 
 export default function PlayArea({ ruleSets, session, route, onSessionChanged }) {
   const gameId = Number(route[0]) || null;
@@ -72,8 +73,8 @@ function useTable(gameId) {
         listeners.current.forEach((f) => f(m));
         setState((st) => {
           switch (m.t) {
-            case 'hello': return { ...st, status: 'open', role: m.role, accountId: m.accountId, map: m.map, tokens: m.tokens, fight: m.fight, clock: m.clock, roundSeconds: m.roundSeconds, request: m.request, handouts: m.handouts ?? [], fog: m.fog, vision: m.vision, rolls: m.rolls, error: null };
-            case 'state': return { ...st, map: m.map, tokens: m.tokens, fight: m.fight, clock: m.clock, roundSeconds: m.roundSeconds, request: m.request, handouts: m.handouts ?? [], fog: m.fog, vision: m.vision, error: null };
+            case 'hello': return { ...st, status: 'open', role: m.role, accountId: m.accountId, map: m.map, tokens: m.tokens, fight: m.fight, clock: m.clock, roundSeconds: m.roundSeconds, request: m.request, handouts: m.handouts ?? [], fog: m.fog, vision: m.vision, areas: m.areas ?? [], weather: m.weather, rolls: m.rolls, error: null };
+            case 'state': return { ...st, map: m.map, tokens: m.tokens, fight: m.fight, clock: m.clock, roundSeconds: m.roundSeconds, request: m.request, handouts: m.handouts ?? [], fog: m.fog, vision: m.vision, areas: m.areas ?? [], weather: m.weather, error: null };
             case 'roll': return { ...st, rolls: [...st.rolls, m.roll].slice(-100) };
             case 'presence': return { ...st, who: m.who };
             case 'error': return { ...st, error: m.message };
@@ -101,6 +102,12 @@ function Table({ game, rs, session }) {
   const [spot, setSpot] = useState(null);
   const [gmImage, setGmImage] = useState(false);
   const [fogTool, setFogTool] = useState(null); // 'reveal' or 'hide' while the GM paints fog
+  const [areaDraft, setAreaDraft] = useState(null); // {shape, size, width, color, label, origin} while placing an area
+  useEffect(() => {
+    const key = (e) => { if (e.key === 'Escape') setAreaDraft(null); };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, []);
   const canvas = useRef(null);
   const gm = st.role === 'gm';
 
@@ -123,13 +130,30 @@ function Table({ game, rs, session }) {
   return (
     <div className="map-split play">
       <div className="map-host">
-        <MapCanvas ref={canvas} src={src} grid={map?.grid} tokens={tokens} hotspots={map?.hotspots ?? []} fog={fog} lighting={lighting} selected={selected}
+        <MapCanvas ref={canvas} src={src} grid={map?.grid} tokens={tokens} hotspots={map?.hotspots ?? []} fog={fog} lighting={lighting} areas={st.areas} areaDraft={areaDraft} weather={st.weather} selected={selected}
           onDoorClick={(w) => send({ t: 'door', id: w.id, open: !st.vision?.doors?.[w.id] })}
           onTokenDrop={(id, x, y) => send({ t: 'move', id, x, y })}
-          onTokenClick={(t) => setSelected(t.id)}
+          onTokenClick={(t, e) => {
+            // While placing an area, a click on a token counts as a click on its middle.
+            if (areaDraft && map) {
+              const g = map.grid, n = t.size ?? 1;
+              return canvas.current?.renderer?.handlers.onCellClick?.({ x: t.x, y: t.y }, e, { x: g.offsetX + (t.x + n / 2) * g.size, y: g.offsetY + (t.y + n / 2) * g.size });
+            }
+            setSelected(t.id);
+          }}
           onCellDrag={gm && fogTool ? (rect) => send({ t: 'fogArea', rect, hide: fogTool === 'hide' }) : undefined}
-          onCellClick={(cell, e) => {
+          onCellClick={(cell, e, p) => {
             if (e.shiftKey) return send({ t: 'ping', x: cell.x, y: cell.y });
+            if (areaDraft && p) {
+              // Circles and squares sit where you click; cones and lines take a second click to aim them.
+              const g = map.grid, h = g.size / 2;
+              const at = { x: Math.round((p.x - g.offsetX) / h) * h + g.offsetX, y: Math.round((p.y - g.offsetY) / h) * h + g.offsetY };
+              const { origin, label, ...a } = areaDraft;
+              if (a.shape === 'circle' || a.shape === 'square') { send({ t: 'placeArea', ...a, label, x: at.x, y: at.y, angle: 0 }); setAreaDraft(null); }
+              else if (!origin) setAreaDraft({ ...areaDraft, origin: at });
+              else { send({ t: 'placeArea', ...a, label, x: origin.x, y: origin.y, angle: Math.atan2(p.y - origin.y, p.x - origin.x) }); setAreaDraft(null); }
+              return;
+            }
             if (gm && fogTool) return send({ t: 'fogArea', rect: { x: cell.x, y: cell.y, w: 1, h: 1 }, hide: fogTool === 'hide' });
             const h = map?.hotspots.find((z) => cell.x >= z.x && cell.x < z.x + z.w && cell.y >= z.y && cell.y < z.y + z.h);
             setSpot(h ?? null);
@@ -167,6 +191,8 @@ function Table({ game, rs, session }) {
         {gm && <AskRoll rs={rs} send={send} tokens={st.tokens} />}
         <Handouts rs={rs} gm={gm} send={send} handouts={st.handouts ?? []} />
         {gm && <ShowMap rs={rs} send={send} map={map} fight={!!st.fight} />}
+        {map && <Areas rs={rs} gm={gm} send={send} areas={st.areas ?? []} tokens={st.tokens} grid={map.grid} accountId={st.accountId} draft={areaDraft} setDraft={setAreaDraft} />}
+        {gm && map && <Weather send={send} weather={st.weather} />}
         {gm && map && <Vision send={send} map={map} vision={st.vision} />}
         {gm && map && <Fog send={send} fog={st.fog} tool={fogTool} setTool={setFogTool} />}
         <AddToken rs={rs} gm={gm} session={session} send={send} />
@@ -367,6 +393,89 @@ function Handouts({ rs, gm, send, handouts }) {
             : <a href={shown.url} target="_blank" rel="noreferrer">Open {shown.title}</a>}
         </div>
       )}
+    </div>
+  );
+}
+
+const SHAPE_NAMES = { circle: 'Circle', cone: 'Cone', line: 'Line', square: 'Square' };
+
+/**
+ * Areas on the map (a spell's sphere, cone, line or cube): pick a shape and size, or take them from an entry
+ * whose kind has an area (a spell), then click the map. Each area lists the tokens in it.
+ */
+function Areas({ rs, gm, send, areas, tokens, grid, accountId, draft, setDraft }) {
+  const kinds = Object.keys(rs.kinds).filter((k) => rs.hasArea(k));
+  const [entries, setEntries] = useState([]);
+  const [form, setForm] = useState({ shape: 'circle', size: 20, width: 5, color: '#e85d3a', label: '' });
+  useEffect(() => {
+    Promise.all(kinds.map((k) => get(`/datasets/${encodeURIComponent(rs.id)}/${k}`).then((r) => r.entries)))
+      .then((all) => setEntries(all.flat())).catch(() => {});
+  }, [rs.id]);
+  const fromEntry = async (id) => {
+    if (!id) return;
+    const e = await get(`/datasets/${encodeURIComponent(rs.id)}/entry/${id}`);
+    const a = rs.areaOf(e.kind, e.data);
+    if (a) setForm({ ...form, ...a, label: e.title });
+    else setForm({ ...form, label: e.title });
+  };
+  const set = (k) => (e) => setForm({ ...form, [k]: k === 'size' || k === 'width' ? Math.max(1, Number(e.target.value) || 1) : e.target.value });
+  return (
+    <div className="card">
+      <h4>Areas</h4>
+      {entries.length > 0 && (
+        <select style={{ width: '100%', marginBottom: 6 }} value="" onChange={(e) => fromEntry(e.target.value)}>
+          <option value="">From a {kinds.map((k) => rs.kinds[k].label.toLowerCase()).join(' or ')}…</option>
+          {entries.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}
+        </select>
+      )}
+      <div className="row">
+        <select value={form.shape} onChange={set('shape')}>{Object.entries(SHAPE_NAMES).map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>
+        <label className="row" style={{ gap: 4 }} title={form.shape === 'circle' ? 'Radius' : form.shape === 'square' ? 'Side' : 'Length'}>
+          <input type="number" min={1} max={1000} style={{ width: 56 }} value={form.size} onChange={set('size')} /> ft.</label>
+        {form.shape === 'line' && <label className="row" style={{ gap: 4 }} title="Width"><input type="number" min={1} max={100} style={{ width: 48 }} value={form.width} onChange={set('width')} /> wide</label>}
+        <input type="color" value={form.color} onChange={set('color')} title="Color" />
+      </div>
+      <div className="row" style={{ marginTop: 6 }}>
+        <input className="grow" maxLength={60} placeholder="Label (optional)" value={form.label} onChange={set('label')} />
+        {draft ? <button className="btn small" onClick={() => setDraft(null)}>Cancel</button>
+          : <button className="btn primary small" onClick={() => setDraft({ ...form, origin: null })}>Place</button>}
+      </div>
+      {draft && <p className="muted" style={{ margin: '6px 0 0' }}>{draft.shape === 'cone' || draft.shape === 'line' ? (draft.origin ? 'Click where it points.' : 'Click where it starts.') : 'Click its center on the map.'} Esc cancels.</p>}
+      {areas.length > 0 && (
+        <ul className="handouts">
+          {areas.map((a) => {
+            const inside = tokens.filter((t) => touches(a, grid, t)).map((t) => t.name);
+            return (
+              <li key={a.id} className="row" style={{ alignItems: 'flex-start' }}>
+                <span className="swatch" style={{ background: a.color }} />
+                <span className="grow">{a.label || SHAPE_NAMES[a.shape]} <span className="muted">· {a.size} ft.{inside.length ? ` · ${inside.join(', ')}` : ' · nobody in it'}</span></span>
+                {(gm || a.owner === accountId) && <button className="btn small" title="Take it away" onClick={() => send({ t: 'removeArea', id: a.id })}>✕</button>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {gm && areas.length > 1 && <button className="btn small" onClick={() => send({ t: 'clearAreas' })}>Clear all areas</button>}
+    </div>
+  );
+}
+
+/** The GM sets the weather over the map. */
+function Weather({ send, weather }) {
+  const w = weather ?? { kind: 'none', strength: 2 };
+  return (
+    <div className="card">
+      <div className="row">
+        <h4 className="grow" style={{ margin: 0 }}>Weather</h4>
+        <select value={w.kind} onChange={(e) => send({ t: 'weather', kind: e.target.value, strength: w.strength })}>
+          {[['none', 'Clear'], ['rain', 'Rain'], ['snow', 'Snow'], ['fog', 'Fog'], ['ash', 'Ash and embers']].map(([id, n]) => <option key={id} value={id}>{n}</option>)}
+        </select>
+        {w.kind !== 'none' && (
+          <select value={w.strength} onChange={(e) => send({ t: 'weather', kind: w.kind, strength: Number(e.target.value) })}>
+            <option value={1}>Light</option><option value={2}>Steady</option><option value={3}>Heavy</option>
+          </select>
+        )}
+      </div>
     </div>
   );
 }

@@ -362,6 +362,10 @@ function MapEditor({ map, mod, rs, images, change, onDelete }) {
               <h3>Light</h3>
               <label className="row" style={{ gap: 6 }}>Bright (ft.) <input type="number" min={0} max={1000} value={light.bright} onChange={(e) => change((m) => { m.lights.find((l) => l.id === light.id).bright = Math.max(0, Number(e.target.value) || 0); return m; })} /></label>
               <label className="row" style={{ gap: 6 }}>Dim beyond (ft.) <input type="number" min={0} max={1000} value={light.dim} onChange={(e) => change((m) => { m.lights.find((l) => l.id === light.id).dim = Math.max(0, Number(e.target.value) || 0); return m; })} /></label>
+              <label className="row" style={{ gap: 6 }}>
+                <input type="checkbox" checked={!!light.color} onChange={(e) => change((m) => { m.lights.find((l) => l.id === light.id).color = e.target.checked ? '#ff9a3c' : null; return m; })} /> Colored
+                {light.color && <input type="color" value={light.color} onChange={(e) => change((m) => { m.lights.find((l) => l.id === light.id).color = e.target.value; return m; })} />}
+              </label>
               <button className="btn small" onClick={() => { change((m) => { m.lights = m.lights.filter((l) => l.id !== light.id); return m; }); setPicked(null); }}>Delete light</button>
             </div>
           )}

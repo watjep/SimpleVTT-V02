@@ -8,10 +8,12 @@
 // Fog of war covers the map for Players until the GM reveals cells, by hand or a hot spot at a time; Players are
 // not sent the tokens and hot spots under it (their own tokens always show). With vision on, Players see only
 // what their tokens see: walls block sight and movement, and on a dark map only lights and darkvision show.
+// Anyone can put areas on the map (a spell's sphere, cone, line or cube) for all to see; the GM sets the weather.
 import { randomUUID, randomInt } from 'node:crypto';
 import { Dice, parseDice, run, parse, ScriptError, display } from '../rules/script.js';
 import { ROLL_LOG_SIZE } from './db.js';
 import { blockers, scene, seesRect, crosses } from '../shared/vision.js';
+import { SHAPES } from '../shared/areas.js';
 
 const COLORS = ['#d8a24a', '#6aa8e8', '#6cc48a', '#c58ae0', '#ef6f6c', '#e0d36a', '#5fc9c0', '#e88fb8'];
 const MAX_TOKENS = 300;
@@ -52,6 +54,8 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
     return {
       map,
       fog: state.map && state.fog?.on ? { on: true, cells: state.fog.cells } : { on: false, cells: [] },
+      areas: state.areas ?? [],
+      weather: state.weather ?? { kind: 'none', strength: 2 },
       vision: state.map && state.vision?.on ? { on: true, doors: state.doors ?? {}, viewers: sight ? sight.from : [] } : { on: false, doors: state.doors ?? {}, viewers: [] },
       tokens: state.tokens.filter(shows).map((t) => {
         const mine = t.owner === member.accountId;
@@ -344,6 +348,35 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
   }
 
   const ops = {
+    /**
+     * Puts an area on the map: {shape, x, y (origin, map pixels), angle (radians), size and width (feet), color,
+     * label}. Anyone may; the GM or the one who placed it takes it away.
+     */
+    placeArea(member, state, { shape, x, y, angle, size, width, color, label }) {
+      if (!state.map) throw new Error('Show a map first.');
+      if (!SHAPES.includes(shape)) throw new Error('That is not a shape for an area.');
+      const n = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+      if (!n(x, -10000, 100000) || !n(y, -10000, 100000) || !n(size, 1, 1000) || !n(angle ?? 0, -10, 10) || !n(width ?? 5, 1, 100)) throw new Error('That area is off the map or the wrong size.');
+      const list = state.areas ?? [];
+      if (list.length >= 50) throw new Error('Take some areas away first (50 at most).');
+      state.areas = [...list, {
+        id: randomUUID(), shape, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, angle: Math.round((angle ?? 0) * 1000) / 1000, size, width: width ?? 5,
+        color: /^#[0-9a-fA-F]{6}$/.test(color ?? '') ? color : '#e85d3a', label: String(label ?? '').slice(0, 60), owner: member.accountId,
+      }];
+    },
+    removeArea(member, state, { id }) {
+      const a = (state.areas ?? []).find((x) => x.id === id);
+      if (!a) throw new Error('That area is gone.');
+      if (member.role !== 'gm' && a.owner !== member.accountId) throw new Error('Only the GM or whoever placed it can take an area away.');
+      state.areas = state.areas.filter((x) => x.id !== id);
+    },
+    clearAreas(member, state) { gmOnly(member); state.areas = []; },
+    /** The GM sets the weather over the map: {kind: none|rain|snow|fog|ash, strength: 1-3}. */
+    weather(member, state, { kind, strength }) {
+      gmOnly(member);
+      if (!['none', 'rain', 'snow', 'fog', 'ash'].includes(kind)) throw new Error('Unknown weather.');
+      state.weather = { kind, strength: [1, 2, 3].includes(strength) ? strength : 2 };
+    },
     /** The GM turns vision (walls, light and darkness) on or off for Players: {on}. */
     vision(member, state, { on }) {
       gmOnly(member);
@@ -574,6 +607,7 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
         dark: !!map.dark, walls: map.walls ?? [], lights: map.lights ?? [],
         width: a?.width || Math.max(far('x'), map.grid.size * 40), height: a?.height || Math.max(far('y'), map.grid.size * 30) };
       state.doors = {};
+      state.areas = [];
       state.vision = { on: !!map.dark || (map.walls ?? []).length > 0 };
       // Players' own tokens stay; everything from the last map goes.
       state.tokens = [...state.tokens.filter((t) => t.owner != null), ...tokensFor(map, g.ruleSetId)];

@@ -97,6 +97,9 @@ Every field is an object with a `type` and optional `label`, `default`, `help`, 
 - `vision` (token kinds): `{darkvision}`, a formula giving how far the token sees without light, in feet (5e:
   a character's Darkvision field; a monster's `numberAfter(senses, 'darkvision')`). With vision on at the table,
   a Player sees only what their tokens see: walls block sight, and on a dark map only lights and darkvision show.
+- `area` (any kind): a formula giving the area an entry covers on a map, `{shape, size, width}` with shape one of
+  `circle`, `cone`, `line`, `square` and sizes in feet (radius, length or side; a line's width), or null. At the
+  table, entries of such kinds (5e: spells with an area of effect) fill in the Areas card.
 - `players: true` lets players make and change their own entries of the kind; `shared: true` lets everyone read
   every entry of it (catalogs such as weapons and spells, so players can pick them).
 - A `ref` field (`{"type": "ref", "kind": "weapon"}`) holds the id of another entry. Derived values see the

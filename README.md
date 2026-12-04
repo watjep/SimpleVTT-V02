@@ -84,7 +84,12 @@ walls and closed doors block sight and moves, and on a dark map only lights and 
 show anything. Anyone can click a door they see to open or close it. Players are not sent tokens or hot spots
 their tokens can't see; the GM sees everything with walls, doors and lights drawn on top.
 
-Next: shadows and graphic effects (spell areas, auras, weather), P2.
+Areas, auras, weather and shadows: anyone at the table can put an area on the map (circle, cone, line or
+square, with a size in feet, a color and a label), or take one from a spell's area of effect; each area lists the
+tokens in it. Auras glow softly and stop at walls. Lights can be colored. Tokens cast a soft shadow. The GM sets
+the weather over the map: rain, snow, fog, or ash and embers, light to heavy.
+
+Next on the plan (P2): a second, small Rule Set to prove the core isn't 5e-shaped, and AI import.
 
 ## License of game content
 

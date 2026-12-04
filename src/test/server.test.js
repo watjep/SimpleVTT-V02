@@ -462,6 +462,38 @@ test('the table: walls, doors, light and vision', async () => {
   } finally { g.ws.close(); p.ws.close(); }
 });
 
+test('the table: areas and weather', async () => {
+  const g = await connect(gm);
+  const p = await connect(player);
+  try {
+    await g.next('hello');
+    await p.next('hello');
+    const stateOf = async (c, pred) => { for (;;) { const m = await c.next('state'); if (pred(m)) return m; } };
+    p.send({ t: 'placeArea', shape: 'cone', x: 100, y: 100, angle: 0.5, size: 15, color: '#3366ff', label: 'Burning Hands' });
+    let gs = await stateOf(g, (m) => m.areas.length === 1);
+    assert.equal(gs.areas[0].label, 'Burning Hands');
+    assert.equal(gs.areas[0].color, '#3366ff');
+    p.send({ t: 'placeArea', shape: 'blob', x: 1, y: 1, size: 5 });
+    assert.match((await p.next('error')).message, /not a shape/);
+    g.send({ t: 'placeArea', shape: 'circle', x: 300, y: 300, size: 20 });
+    const ps = await stateOf(p, (m) => m.areas.length === 2);
+    p.send({ t: 'removeArea', id: ps.areas[1].id });
+    assert.match((await p.next('error')).message, /Only the GM or whoever placed it/);
+    p.send({ t: 'removeArea', id: ps.areas[0].id });
+    await stateOf(p, (m) => m.areas.length === 1);
+    g.send({ t: 'clearAreas' });
+    await stateOf(p, (m) => m.areas.length === 0);
+    // Weather is the GM's.
+    p.send({ t: 'weather', kind: 'rain' });
+    assert.match((await p.next('error')).message, /Only the GM/);
+    g.send({ t: 'weather', kind: 'snow', strength: 3 });
+    const w = await stateOf(p, (m) => m.weather.kind === 'snow');
+    assert.equal(w.weather.strength, 3);
+    g.send({ t: 'weather', kind: 'none' });
+    await stateOf(p, (m) => m.weather.kind === 'none');
+  } finally { g.ws.close(); p.ws.close(); }
+});
+
 test('strangers cannot open the table', async () => {
   const s = client();
   await s.call('POST', '/api/register', { username: 'Stranger', password: 'password3' });

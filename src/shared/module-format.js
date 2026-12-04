@@ -116,6 +116,7 @@ export function cleanMap(x, what = 'A map') {
       x: num(l.x, -10000, 100000, 'A light position'), y: num(l.y, -10000, 100000, 'A light position'),
       bright: num(l.bright ?? 20, 0, 1000, 'A light\'s bright radius'),
       dim: num(l.dim ?? 20, 0, 1000, 'A light\'s dim radius'),
+      color: typeof l.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(l.color) ? l.color : null,
     })), 'lights'),
     tokens: unique(list(x.tokens, LIMITS.tokens, 'Tokens').map((t, i) => ({
       id: id(t?.id, `Token ${i + 1}`),

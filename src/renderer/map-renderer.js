@@ -10,6 +10,9 @@
 //   auras: [{radius (ft), color}], drawn as circles under it; and active: true, a gold ring for its turn)
 //   r.setHotspots([{ id: 'h', x: 3, y: 3, w: 2, h: 2, title: 'Pool', players: false }]);
 //   r.setLighting({ on, gm, dark, walls, lights, doors, viewers, edit }); // see setLighting
+//   r.setAreas([{ id, shape: 'cone', x, y, angle, size: 15, width: 5, color, label }]); // see shared/areas.js
+//   r.setAreaDraft({ shape, size, width, color, origin: {x, y} or null }); // an area being placed
+//   r.setWeather({ kind: 'rain' | 'snow' | 'fog' | 'ash' | 'none', strength: 1-3 });
 //   r.destroy();
 // Token and hot spot positions are in grid cells.
 
@@ -17,7 +20,8 @@ const DEFAULT_GRID = { size: 50, offsetX: 0, offsetY: 0, feet: 5, show: true, co
 const BLANK = { width: 30 * 50, height: 20 * 50 }; // the area drawn when a map has no image
 const PING_MS = 1600;
 
-import { scene, inside } from '../shared/vision.js';
+import { scene, inside, sight, blockers } from '../shared/vision.js';
+import { outline, circleOf } from '../shared/areas.js';
 
 export class MapRenderer {
   /** @param {HTMLCanvasElement} canvas */
@@ -33,7 +37,12 @@ export class MapRenderer {
     this.fogMask = null;
     this.lighting = null;
     this.lightMask = null;
-    this.hover = null; // the map point under the pointer, while a wall is being drawn
+    this.hover = null; // the map point under the pointer, while a wall or an area is being drawn
+    this.areas = [];
+    this.areaDraft = null;
+    this.weather = { kind: 'none', strength: 2 };
+    this.particles = [];
+    this.auraCache = new Map(); // "x,y,r" -> sight polygon, so auras stop at walls
     this.pings = [];
     this.selected = null;
     this.preview = null; // a rectangle being drawn {x, y, w, h} in cells
@@ -108,8 +117,12 @@ export class MapRenderer {
   setLighting(l) {
     this.lighting = l ?? null;
     this.lightMask = null;
+    this.auraCache.clear();
     this.invalidate();
   }
+  setAreas(areas) { this.areas = areas ?? []; this.invalidate(); }
+  setAreaDraft(d) { this.areaDraft = d ?? null; if (!d) this.hover = null; this.invalidate(); }
+  setWeather(w) { this.weather = w ?? { kind: 'none', strength: 2 }; this.particles = []; this.invalidate(); }
   setHotspots(hotspots) { this.hotspots = hotspots ?? []; this.invalidate(); }
   setSelected(id) { this.selected = id; this.invalidate(); }
   setPreview(rect) { this.preview = rect; this.invalidate(); }
@@ -178,7 +191,7 @@ export class MapRenderer {
   pointerMove(e) {
     const d = this.drag;
     if (!d) {
-      if (this.lighting?.edit?.draft && e.target === this.canvas) { this.hover = this.mapPoint(e); this.invalidate(); }
+      if ((this.lighting?.edit?.draft || this.areaDraft) && e.target === this.canvas) { this.hover = this.mapPoint(e); this.invalidate(); }
       return;
     }
     if (Math.abs(e.clientX - d.sx) + Math.abs(e.clientY - d.sy) > 4) d.moved = true;
@@ -238,7 +251,7 @@ export class MapRenderer {
 
   loop() {
     this.frame = requestAnimationFrame(() => this.loop());
-    if (this.pings.length) this.dirty = true;
+    if (this.pings.length || this.weather.kind !== 'none') this.dirty = true;
     if (!this.dirty) return;
     this.dirty = false;
     this.draw();
@@ -264,8 +277,10 @@ export class MapRenderer {
     this.drawFog(m);
     this.drawLighting(m, scale);
     this.drawHotspots(scale);
+    this.drawAreas(scale);
     this.drawTokens(scale);
     this.drawPings();
+    this.drawWeather(dpr);
   }
 
   drawGrid(pxScale, m) {
@@ -318,6 +333,91 @@ export class MapRenderer {
     ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = this.fog.gm ? 0.55 : 1;
     ctx.drawImage(this.fogMask.canvas, g.offsetX + x0 * g.size, g.offsetY + y0 * g.size, cols * g.size, rows * g.size);
+    ctx.restore();
+  }
+
+  polyPath(poly) {
+    const { ctx } = this;
+    ctx.beginPath();
+    for (let i = 0; i < poly.length; i += 2) (i ? ctx.lineTo : ctx.moveTo).call(ctx, poly[i], poly[i + 1]);
+    ctx.closePath();
+  }
+
+  /** Areas on the map, and the one being placed (aimed at the pointer). Labels sit at each area's origin. */
+  drawAreas(scale) {
+    const list = [...this.areas];
+    const d = this.areaDraft;
+    if (d && (d.origin || this.hover)) {
+      const o = d.origin ?? this.hover;
+      const to = this.hover ?? o;
+      list.push({ ...d, x: o.x, y: o.y, angle: d.origin ? Math.atan2(to.y - o.y, to.x - o.x) : 0, draft: true });
+    }
+    const { ctx } = this;
+    const px = 1 / scale;
+    for (const a of list) {
+      ctx.save();
+      const poly = outline(a, this.grid);
+      if (poly) this.polyPath(poly);
+      else { const c = circleOf(a, this.grid); ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2); }
+      ctx.fillStyle = hexA(a.color ?? '#e85d3a', a.draft ? 0.18 : 0.25);
+      ctx.fill();
+      ctx.strokeStyle = a.color ?? '#e85d3a';
+      ctx.lineWidth = 2 * px;
+      if (a.draft) ctx.setLineDash([6 * px, 4 * px]);
+      ctx.stroke();
+      if (a.label) {
+        ctx.font = `600 ${Math.max(9, this.grid.size * 0.24)}px system-ui, sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+        ctx.fillStyle = '#fff';
+        ctx.shadowColor = '#000'; ctx.shadowBlur = 4;
+        ctx.fillText(a.label, a.x, a.y - 4 * px);
+      }
+      ctx.restore();
+    }
+  }
+
+  /** Weather drawn over the whole view in screen space: rain streaks, snow flakes, drifting fog or ash. */
+  drawWeather(dpr) {
+    const w = this.weather;
+    if (!w || w.kind === 'none') return;
+    const { ctx, canvas } = this;
+    const W = canvas.width, H = canvas.height, k = w.strength ?? 2;
+    const want = { rain: 140, snow: 110, ash: 70, fog: 6 }[w.kind] * k;
+    const now = performance.now() / 1000;
+    const spawn = (anywhere) => ({
+      x: Math.random() * W, y: anywhere ? Math.random() * H : -20 * dpr, s: 0.5 + Math.random(), p: Math.random() * Math.PI * 2,
+    });
+    while (this.particles.length < want) this.particles.push(spawn(true));
+    if (this.particles.length > want) this.particles.length = want;
+    const dt = Math.min(0.05, now - (this.lastWeather ?? now));
+    this.lastWeather = now;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (w.kind === 'fog') {
+      for (const f of this.particles) {
+        f.x += (12 + 10 * f.s) * dt * dpr;
+        if (f.x > W + 300 * dpr) Object.assign(f, spawn(true), { x: -300 * dpr });
+        const r = (180 + 120 * f.s) * dpr;
+        const gr = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, r);
+        gr.addColorStop(0, `rgba(210, 215, 225, ${0.05 + 0.03 * k})`); gr.addColorStop(1, 'rgba(210, 215, 225, 0)');
+        ctx.fillStyle = gr;
+        ctx.fillRect(f.x - r, f.y - r, r * 2, r * 2);
+      }
+    } else {
+      for (const f of this.particles) {
+        if (w.kind === 'rain') { f.x += 120 * dt * dpr; f.y += (700 + 300 * f.s) * dt * dpr; }
+        else if (w.kind === 'snow') { f.x += Math.sin(now + f.p) * 25 * dt * dpr; f.y += (40 + 40 * f.s) * dt * dpr; }
+        else { f.x += (30 + Math.sin(now * 0.7 + f.p) * 20) * dt * dpr; f.y += (18 + 14 * f.s) * dt * dpr; }
+        if (f.y > H + 20 * dpr || f.x > W + 20 * dpr) Object.assign(f, spawn(false), { x: Math.random() * W * 1.2 - W * 0.2 });
+        if (w.kind === 'rain') {
+          ctx.strokeStyle = 'rgba(170, 195, 230, 0.45)'; ctx.lineWidth = dpr;
+          ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(f.x - 3 * dpr, f.y - 14 * dpr * f.s); ctx.stroke();
+        } else {
+          ctx.fillStyle = w.kind === 'snow' ? 'rgba(255, 255, 255, 0.85)' : `rgba(${f.p > 5 ? '255, 140, 60' : '120, 115, 110'}, 0.7)`;
+          ctx.beginPath(); ctx.arc(f.x, f.y, (w.kind === 'snow' ? 1.5 + 1.5 * f.s : 1 + f.s) * dpr, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }
     ctx.restore();
   }
 
@@ -400,6 +500,28 @@ export class MapRenderer {
       ctx.imageSmoothingEnabled = true;
       ctx.drawImage(this.lightMask.canvas, 0, 0, m.width, m.height);
       ctx.restore();
+      // Colored lights tint what they light (only what the Player's tokens see, in a Player's view).
+      const colored = sc.lights.filter((li) => li.color);
+      if (colored.length) {
+        const clips = playerView ? sc.viewers.map((v) => v.poly) : [null];
+        for (const clip of clips) {
+          ctx.save();
+          if (clip) { this.polyPath(clip); ctx.clip(); }
+          ctx.globalCompositeOperation = 'screen';
+          for (const li of colored) {
+            const r = li.bright + li.dim;
+            if (r <= 0) continue;
+            ctx.save();
+            this.polyPath(li.poly); ctx.clip();
+            const gr = ctx.createRadialGradient(li.x, li.y, 0, li.x, li.y, r);
+            gr.addColorStop(0, hexA(li.color, 0.45)); gr.addColorStop(1, hexA(li.color, 0));
+            ctx.fillStyle = gr;
+            ctx.beginPath(); ctx.arc(li.x, li.y, r, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+          }
+          ctx.restore();
+        }
+      }
     }
     // Walls, doors and lights.
     ctx.save();
@@ -498,9 +620,26 @@ export class MapRenderer {
       const cx = g.offsetX + (at.x + n / 2) * g.size, cy = g.offsetY + (at.y + n / 2) * g.size;
       for (const a of t.auras) {
         const r = (a.radius / (g.feet || 5) + n / 2) * g.size;
+        const color = a.color ?? '#7e57c2';
         ctx.save();
-        ctx.globalAlpha = t.hidden ? 0.08 : 0.14;
-        ctx.fillStyle = a.color ?? '#7e57c2';
+        // Walls stop an aura: clip it to what its token sees.
+        const walls = this.lighting?.walls;
+        if (walls?.length) {
+          const key = `${cx},${cy}`;
+          let poly = this.auraCache.get(key);
+          if (!poly) {
+            const m = this.size();
+            poly = sight(cx, cy, blockers({ walls, doors: this.lighting.doors ?? {}, width: m.width, height: m.height }));
+            if (this.auraCache.size > 200) this.auraCache.clear();
+            this.auraCache.set(key, poly);
+          }
+          this.polyPath(poly); ctx.clip();
+        }
+        const gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+        gr.addColorStop(0, hexA(color, t.hidden ? 0.05 : 0.10));
+        gr.addColorStop(0.75, hexA(color, t.hidden ? 0.08 : 0.18));
+        gr.addColorStop(1, hexA(color, t.hidden ? 0.12 : 0.28));
+        ctx.fillStyle = gr;
         ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
         ctx.globalAlpha = t.hidden ? 0.3 : 0.6;
         ctx.strokeStyle = a.color ?? '#7e57c2';
@@ -521,7 +660,12 @@ export class MapRenderer {
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.fillStyle = t.color ?? '#6aa8e8';
+      // A soft shadow under each token lifts it off the map.
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+      ctx.shadowBlur = g.size * 0.18 * scale;
+      ctx.shadowOffsetY = g.size * 0.06 * scale;
       ctx.fill();
+      ctx.shadowColor = 'transparent';
       ctx.lineWidth = (t.id === this.selected ? 4 : 2.5) / Math.min(1, scale);
       ctx.strokeStyle = t.id === this.selected ? '#ffffff' : '#111';
       ctx.stroke();
@@ -603,5 +747,11 @@ export class MapRenderer {
   }
 }
 
+/** A #rrggbb color with an alpha, as rgba(). */
+const hexA = (hex, a) => {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex ?? '');
+  const n = m ? parseInt(m[1], 16) : 0x7e57c2;
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+};
 const rectOf = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x) + 1, h: Math.abs(a.y - b.y) + 1 });
 const initials = (name = '') => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '';
