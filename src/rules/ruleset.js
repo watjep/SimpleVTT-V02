@@ -1,0 +1,405 @@
+// The Rule Set format and the engine that reads it.
+//
+// A Rule Set is one JSON document that describes a game system as data:
+//   enums      closed lists (abilities, skills, damage types), each value with a name and any extra facts
+//   tables     lookup data (XP by Challenge Rating, spell slots by level)
+//   functions  named VTT Script functions every formula can call (mod(score) = floor((score - 10) / 2))
+//   types      reusable field shapes (a block of six ability scores)
+//   kinds      the kinds of thing a Data Set holds (character, monster, weapon): stored fields, derived values
+//              worked out by formulas, and checks that must hold before an entry is saved
+//   rolls      named rolls (an ability check, a saving throw) whose formula gives the dice to roll
+// See docs/ruleset-format.md for the full description.
+
+import { parse, freeNames, run, call, builtins, Scope, Closure, Dice, parseDice, template, display, ScriptError, typeOf } from './script.js';
+
+export const FORMAT = 'simplevtt.ruleset/1';
+
+export class RuleSetError extends Error {
+  constructor(problems) {
+    super(`The Rule Set has ${problems.length} problem${problems.length === 1 ? '' : 's'}:\n- ${problems.join('\n- ')}`);
+    this.name = 'RuleSetError';
+    this.problems = problems;
+  }
+}
+
+const BASE_TYPES = new Set(['text', 'int', 'number', 'bool', 'enum', 'dice', 'list', 'object', 'record', 'ref', 'asset']);
+const NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const ID_RE = /^[a-z0-9][a-z0-9._-]*$/;
+const RESERVED = new Set(['enums', 'tables', 'self', 'kind']);
+
+/** Loads and checks a Rule Set. Throws RuleSetError listing every problem found. */
+export function loadRuleSet(json) {
+  const problems = [];
+  const p = (m) => problems.push(m);
+  if (!json || typeof json !== 'object') throw new RuleSetError(['A Rule Set must be a JSON object']);
+  if (json.format !== FORMAT) p(`format must be "${FORMAT}"`);
+  for (const k of ['id', 'name', 'version']) if (typeof json[k] !== 'string' || !json[k]) p(`${k} is required`);
+  if (json.id && !ID_RE.test(json.id)) p('id may use only lower-case letters, digits, ".", "_" and "-"');
+
+  const enums = json.enums ?? {};
+  const tables = json.tables ?? {};
+  const functions = json.functions ?? {};
+  const types = json.types ?? {};
+  const kinds = json.kinds ?? {};
+  const rolls = json.rolls ?? {};
+  const builtinNames = new Set(Object.keys(builtins()));
+
+  // Enums
+  for (const [id, e] of Object.entries(enums)) {
+    if (!NAME_RE.test(id)) p(`enum "${id}": its id must be a name (letters, digits, _)`);
+    if (!Array.isArray(e.values) || !e.values.length) { p(`enum "${id}" needs a list of values`); continue; }
+    const seen = new Set();
+    for (const v of e.values) {
+      if (typeof v?.id !== 'string' || !v.id) p(`enum "${id}": every value needs an id`);
+      else if (seen.has(v.id)) p(`enum "${id}": "${v.id}" appears twice`);
+      else seen.add(v.id);
+    }
+  }
+  for (const id of Object.keys(tables)) if (!NAME_RE.test(id)) p(`table "${id}": its id must be a name`);
+
+  // Fields: walk every spec, checking its type and references.
+  const checkSpec = (spec, where, stack = []) => {
+    if (!spec || typeof spec !== 'object') { p(`${where}: a field must be an object`); return; }
+    const t = spec.type;
+    if (types[t]) {
+      if (stack.includes(t)) { p(`${where}: type "${t}" refers to itself`); return; }
+      checkSpec(types[t], `type "${t}"`, [...stack, t]);
+      return;
+    }
+    if (!BASE_TYPES.has(t)) { p(`${where}: unknown field type "${t}"`); return; }
+    if (t === 'enum') {
+      if (spec.enum && !enums[spec.enum]) p(`${where}: unknown enum "${spec.enum}"`);
+      if (!spec.enum && !Array.isArray(spec.values)) p(`${where}: an enum field names an enum or lists values`);
+    }
+    if (t === 'record' && !enums[spec.keys]) p(`${where}: a record's keys must name an enum (got "${spec.keys}")`);
+    if (t === 'list' || t === 'record') checkSpec(spec.of, `${where}[]`, stack);
+    if (t === 'object') {
+      if (!spec.fields || typeof spec.fields !== 'object') p(`${where}: an object field needs fields`);
+      else for (const [k, f] of Object.entries(spec.fields)) checkSpec(f, `${where}.${k}`, stack);
+    }
+    if (t === 'ref' && spec.kind && !kinds[spec.kind]) p(`${where}: unknown kind "${spec.kind}"`);
+  };
+  for (const [id, spec] of Object.entries(types)) {
+    if (BASE_TYPES.has(id)) p(`type "${id}" has the name of a built-in type`);
+  }
+
+  // Global names: functions, enums, tables.
+  const globalNames = new Set([...builtinNames, 'enums', 'tables', ...Object.keys(functions)]);
+  const compiled = { functions: {}, kinds: {}, rolls: {} };
+  const compile = (src, where, known) => {
+    try {
+      const tree = parse(src);
+      for (const n of freeNames(tree)) if (!known.has(n)) p(`${where}: unknown name "${n}"`);
+      return tree;
+    } catch (e) {
+      p(`${where}: ${e.message}`);
+      return null;
+    }
+  };
+
+  for (const [name, f] of Object.entries(functions)) {
+    if (!NAME_RE.test(name)) p(`function "${name}": its name must be a name`);
+    if (builtinNames.has(name) || RESERVED.has(name)) p(`function "${name}" has the name of a built-in`);
+    const params = f.params ?? [];
+    if (!Array.isArray(params) || params.some((x) => !NAME_RE.test(x))) { p(`function "${name}": params must be a list of names`); continue; }
+    const tree = compile(f.body, `function "${name}"`, new Set([...globalNames, ...params]));
+    if (tree) compiled.functions[name] = { params, tree };
+  }
+
+  for (const [id, k] of Object.entries(kinds)) {
+    const where = `kind "${id}"`;
+    if (!ID_RE.test(id)) p(`${where}: its id must be lower-case letters, digits, "-" or "_"`);
+    if (!k.fields || typeof k.fields !== 'object') { p(`${where} needs fields`); continue; }
+    for (const [f, spec] of Object.entries(k.fields)) {
+      if (!NAME_RE.test(f)) p(`${where}: field "${f}" must be a name`);
+      if (globalNames.has(f) || RESERVED.has(f)) p(`${where}: field "${f}" has the name of a function or built-in`);
+      checkSpec(spec, `${where} field "${f}"`);
+    }
+    const derived = k.derived ?? {};
+    for (const d of Object.keys(derived)) {
+      if (Object.hasOwn(k.fields, d)) p(`${where}: derived "${d}" has the same name as a field`);
+      if (globalNames.has(d) || RESERVED.has(d)) p(`${where}: derived "${d}" has the name of a function or built-in`);
+    }
+    const known = new Set([...globalNames, 'self', ...Object.keys(k.fields), ...Object.keys(derived)]);
+    const c = { derived: {}, checks: [] };
+    for (const [d, spec] of Object.entries(derived)) {
+      const tree = compile(spec.formula, `${where} derived "${d}"`, known);
+      if (tree) c.derived[d] = tree;
+    }
+    (k.checks ?? []).forEach((chk, i) => {
+      const w = `${where} check ${i + 1}`;
+      if (!chk.require || !chk.message) { p(`${w}: a check needs require and message`); return; }
+      c.checks.push({
+        when: chk.when ? compile(chk.when, `${w} (when)`, known) : null,
+        require: compile(chk.require, `${w} (require)`, known),
+        message: chk.message,
+        path: chk.path ?? null,
+      });
+    });
+    if (k.title && !Object.hasOwn(k.fields, k.title)) p(`${where}: title "${k.title}" is not one of its fields`);
+    compiled.kinds[id] = c;
+  }
+
+  for (const [id, r] of Object.entries(rolls)) {
+    const where = `roll "${id}"`;
+    const rk = r.kinds ?? [];
+    if (!Array.isArray(rk)) { p(`${where}: kinds must be a list`); continue; }
+    for (const k of rk) if (!kinds[k]) p(`${where}: unknown kind "${k}"`);
+    const params = r.params ?? {};
+    for (const [n, spec] of Object.entries(params)) checkSpec(spec, `${where} param "${n}"`);
+    // A roll may only read names that every one of its kinds has.
+    const entryNames = rk.filter((k) => kinds[k]).map((k) => new Set([...Object.keys(kinds[k].fields ?? {}), ...Object.keys(kinds[k].derived ?? {})]));
+    const shared = entryNames.length ? [...entryNames[0]].filter((n) => entryNames.every((s) => s.has(n))) : [];
+    const known = new Set([...globalNames, ...Object.keys(params), ...shared, ...(rk.length ? ['self'] : [])]);
+    const tree = compile(r.formula, where, known);
+    if (tree) compiled.rolls[id] = tree;
+  }
+
+  if (problems.length) throw new RuleSetError(problems);
+  return new RuleSet(json, compiled);
+}
+
+/** A loaded Rule Set. Build one with loadRuleSet. */
+export class RuleSet {
+  constructor(json, compiled) {
+    this.json = json;
+    this.id = json.id;
+    this.name = json.name;
+    this.version = json.version;
+    this.license = json.license ?? null;
+    this.compiled = compiled;
+    this.enums = Object.fromEntries(Object.entries(json.enums ?? {}).map(([id, e]) => [id, e]));
+    this.kinds = json.kinds ?? {};
+    this.rolls = json.rolls ?? {};
+    this.functions = json.functions ?? {};
+    this.tables = json.tables ?? {};
+    this.types = json.types ?? {};
+    this._global = null;
+  }
+
+  /** The scope every formula starts from: builtins, then enums, tables and the Rule Set's functions. */
+  globalScope(opts = {}) {
+    if (this._global && !opts.rng) return this._global;
+    const vars = Object.create(null);
+    vars.enums = Object.fromEntries(Object.entries(this.enums).map(([id, e]) => [id,
+      Object.fromEntries(e.values.map((v) => [v.id, v]))]));
+    vars.tables = Object.fromEntries(Object.entries(this.tables).map(([id, t]) => [id, t.data]));
+    const scope = new Scope(builtins(opts)).child(vars);
+    for (const [name, f] of Object.entries(this.compiled.functions)) vars[name] = new Closure(f.params, f.tree, scope, name);
+    if (!opts.rng) this._global = scope;
+    return scope;
+  }
+
+  /** A field spec with named types expanded (one level; nested specs expand as they are walked). */
+  resolve(spec) {
+    let s = spec;
+    const seen = new Set();
+    while (s && this.types[s.type] && !seen.has(s.type)) {
+      seen.add(s.type);
+      const { type, ...over } = s;
+      s = { ...this.types[type], ...over, type: this.types[type].type };
+    }
+    return s;
+  }
+
+  /** The values an enum field may take: [{id, name}]. */
+  enumValues(spec) {
+    const s = this.resolve(spec);
+    if (s.enum) return this.enums[s.enum].values;
+    return (s.values ?? []).map((v) => (typeof v === 'object' ? v : { id: v, name: String(v) }));
+  }
+
+  /** A new value for a field spec. */
+  defaultOf(spec) {
+    const s = this.resolve(spec);
+    if (s.default !== undefined) return structuredClone(s.default);
+    if (s.optional) return null;
+    switch (s.type) {
+      case 'text': case 'dice': return '';
+      case 'int': case 'number': return s.min != null && s.min > 0 ? s.min : 0;
+      case 'bool': return false;
+      case 'enum': return this.enumValues(s)[0]?.id ?? null;
+      case 'list': return [];
+      case 'object': return Object.fromEntries(Object.entries(s.fields).map(([k, f]) => [k, this.defaultOf(f)]));
+      case 'record': return Object.fromEntries(this.enums[s.keys].values.map((v) => [v.id, this.defaultOf(s.of)]));
+      default: return null;
+    }
+  }
+
+  /** A new, empty entry of a kind. */
+  defaults(kindId) {
+    const k = this.kind(kindId);
+    return Object.fromEntries(Object.entries(k.fields).map(([f, spec]) => [f, this.defaultOf(spec)]));
+  }
+
+  kind(kindId) {
+    const k = this.kinds[kindId];
+    if (!k) throw new Error(`Unknown kind "${kindId}"`);
+    return k;
+  }
+
+  /**
+   * Coerces data to a kind's fields. Unknown keys are dropped, missing ones filled with defaults.
+   * Returns {value, errors: [{path, message}]}.
+   */
+  clean(kindId, data) {
+    const k = this.kind(kindId);
+    const errors = [];
+    const value = this.cleanFields(k.fields, data ?? {}, '', errors);
+    return { value, errors };
+  }
+
+  cleanFields(fields, data, prefix, errors) {
+    const src = data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+    return Object.fromEntries(Object.entries(fields).map(([f, spec]) => [f, this.cleanValue(spec, src[f], prefix + f, errors)]));
+  }
+
+  cleanValue(spec, v, path, errors) {
+    const s = this.resolve(spec);
+    const label = s.label ?? path;
+    const err = (message) => { errors.push({ path, message }); return this.defaultOf(s); };
+    if (v === undefined) return this.defaultOf(s);
+    if (v === null) return s.optional || s.type === 'ref' || s.type === 'asset' ? null : err(`${label} is required`);
+    switch (s.type) {
+      case 'text': {
+        if (typeof v !== 'string') v = String(v);
+        if (s.max != null && v.length > s.max) return err(`${label} is longer than ${s.max} characters`);
+        if (s.required && !v.trim()) return err(`${label} is required`);
+        return v;
+      }
+      case 'int': case 'number': {
+        const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
+        if (!Number.isFinite(n)) return err(`${label} must be a number`);
+        if (s.type === 'int' && !Number.isInteger(n)) return err(`${label} must be a whole number`);
+        if (s.min != null && n < s.min) return err(`${label} must be at least ${s.min}`);
+        if (s.max != null && n > s.max) return err(`${label} must be at most ${s.max}`);
+        return n;
+      }
+      case 'bool': return typeof v === 'boolean' ? v : err(`${label} must be yes or no`);
+      case 'enum': {
+        if (!this.enumValues(s).some((x) => x.id === v)) return err(`${label}: "${v}" is not one of the choices`);
+        return v;
+      }
+      case 'dice': {
+        if (typeof v !== 'string') return err(`${label} must be dice such as 1d8+2`);
+        if (!v.trim()) return s.required ? err(`${label} is required`) : '';
+        return parseDice(v) ? v.trim() : err(`${label}: "${v}" is not dice such as 1d8+2`);
+      }
+      case 'list': {
+        if (!Array.isArray(v)) return err(`${label} must be a list`);
+        if (s.max != null && v.length > s.max) return err(`${label} has more than ${s.max} entries`);
+        return v.map((x, i) => this.cleanValue(s.of, x, `${path}.${i}`, errors));
+      }
+      case 'object': return this.cleanFields(s.fields, v, `${path}.`, errors);
+      case 'record': {
+        const src = v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+        return Object.fromEntries(this.enums[s.keys].values.map((e) => [e.id,
+          this.cleanValue({ ...s.of, label: `${label}: ${e.name ?? e.id}` }, src[e.id], `${path}.${e.id}`, errors)]));
+      }
+      case 'ref': case 'asset': return typeof v === 'string' && v ? v : err(`${label} must be an id`);
+    }
+    return err(`${label}: unknown type`);
+  }
+
+  /** The scope a kind's formulas run in: the entry's fields, then its derived values (worked out on first use). */
+  entryScope(kindId, value, opts = {}) {
+    const k = this.kind(kindId);
+    const trees = this.compiled.kinds[kindId].derived;
+    const memo = new Map();
+    const busy = new Set();
+    const state = { steps: 0, depth: 0 };
+    const global = this.globalScope(opts);
+    let scope;
+    const lookup = (name) => {
+      if (name === 'self') return { value };
+      if (Object.hasOwn(k.fields, name)) return { value: value[name] ?? null };
+      if (Object.hasOwn(trees, name)) {
+        if (memo.has(name)) return memo.get(name);
+        if (busy.has(name)) throw new ScriptError(`"${name}" depends on itself`);
+        busy.add(name);
+        try {
+          const hit = { value: run(trees[name], scope, state) };
+          memo.set(name, hit);
+          return hit;
+        } finally { busy.delete(name); }
+      }
+      return undefined;
+    };
+    scope = global.child(lookup);
+    return scope;
+  }
+
+  /** Every derived value of an entry: {values: {name: value}, errors: {name: message}}. */
+  derive(kindId, value, opts = {}) {
+    const scope = this.entryScope(kindId, value, opts);
+    const values = {}, errors = {};
+    for (const name of Object.keys(this.compiled.kinds[kindId].derived)) {
+      try { values[name] = scope.lookup(name).value; } catch (e) { errors[name] = e.message; }
+    }
+    return { values, errors };
+  }
+
+  /** The kind's checks on a cleaned value: [{path, message}]. */
+  check(kindId, value) {
+    const scope = this.entryScope(kindId, value);
+    const out = [];
+    for (const c of this.compiled.kinds[kindId].checks) {
+      try {
+        if (c.when && !truthyVal(run(c.when, scope))) continue;
+        if (!truthyVal(run(c.require, scope))) out.push({ path: c.path, message: template(c.message, scope) });
+      } catch (e) {
+        out.push({ path: c.path, message: `A check could not run: ${e.message}` });
+      }
+    }
+    return out;
+  }
+
+  /** Clean, then check. {ok, value, errors}. */
+  validate(kindId, data) {
+    const { value, errors } = this.clean(kindId, data);
+    const all = [...errors, ...(errors.length ? [] : this.check(kindId, value))];
+    return { ok: all.length === 0, value, errors: all };
+  }
+
+  /** The rolls an entry of this kind can make: [[id, roll]]. */
+  rollsFor(kindId) {
+    return Object.entries(this.rolls).filter(([, r]) => (r.kinds ?? []).includes(kindId));
+  }
+
+  /** The dice a named roll makes for an entry of a kind (kindId null for a roll with no kinds): a Dice value. */
+  rollDice(rollId, kindId, value, params = {}, opts = {}) {
+    const r = this.rolls[rollId];
+    if (!r) throw new Error(`Unknown roll "${rollId}"`);
+    const rk = r.kinds ?? [];
+    if (rk.length && !rk.includes(kindId)) throw new Error(`Roll "${rollId}" is not made by a ${kindId}`);
+    const base = rk.length ? this.entryScope(kindId, value, opts) : this.globalScope(opts);
+    const p = Object.fromEntries(Object.entries(r.params ?? {}).map(([n, spec]) => [n, params[n] ?? this.defaultOf(spec)]));
+    const out = run(this.compiled.rolls[rollId], base.child(p));
+    if (out instanceof Dice) return out;
+    if (typeof out === 'number') return new Dice([], out);
+    if (typeof out === 'string' && parseDice(out)) return parseDice(out);
+    throw new ScriptError(`Roll "${rollId}" gave ${typeOf(out)}, not dice`);
+  }
+
+  /** Makes a named roll. {dice, total, parts}. */
+  roll(rollId, kindId, value, params = {}, opts = {}) {
+    return this.rollDice(rollId, kindId, value, params, opts).roll(opts.rng);
+  }
+
+  /** Runs a script in the Rule Set (and an entry's scope when kind and value are given). For the console. */
+  evaluate(src, { kind = null, value = null, vars = {} } = {}) {
+    const base = kind ? this.entryScope(kind, value ?? this.defaults(kind)) : this.globalScope();
+    return run(parse(src), base.child(vars));
+  }
+
+  /** The title of an entry (its kind's title field), or a fallback. */
+  titleOf(kindId, value) {
+    const k = this.kind(kindId);
+    const t = k.title ? value?.[k.title] : null;
+    return t ? String(t) : `Untitled ${k.label ?? kindId}`;
+  }
+}
+
+const truthyVal = (v) => !(v === false || v === null || v === undefined || v === 0 || v === '');
+
+export { display };

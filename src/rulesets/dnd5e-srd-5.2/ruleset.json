@@ -1,0 +1,788 @@
+{
+  "format": "simplevtt.ruleset/1",
+  "id": "dnd5e-srd-5.2",
+  "name": "5e (SRD 5.2)",
+  "version": "0.1.0",
+  "description": "The fifth edition rules from the System Reference Document 5.2: abilities, skills, proficiency, armor, spell slots, Challenge Ratings, and the characters, monsters, weapons, armor, spells, items and classes a Data Set holds.",
+  "license": {
+    "name": "CC-BY-4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/legalcode",
+    "source": "https://www.dndbeyond.com/srd",
+    "attribution": "This work includes material from the System Reference Document 5.2 (\"SRD 5.2\") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode."
+  },
+
+  "enums": {
+    "ability": {
+      "label": "Ability",
+      "values": [
+        { "id": "str", "name": "Strength", "abbr": "STR" },
+        { "id": "dex", "name": "Dexterity", "abbr": "DEX" },
+        { "id": "con", "name": "Constitution", "abbr": "CON" },
+        { "id": "int", "name": "Intelligence", "abbr": "INT" },
+        { "id": "wis", "name": "Wisdom", "abbr": "WIS" },
+        { "id": "cha", "name": "Charisma", "abbr": "CHA" }
+      ]
+    },
+    "skill": {
+      "label": "Skill",
+      "values": [
+        { "id": "acrobatics", "name": "Acrobatics", "ability": "dex" },
+        { "id": "animalHandling", "name": "Animal Handling", "ability": "wis" },
+        { "id": "arcana", "name": "Arcana", "ability": "int" },
+        { "id": "athletics", "name": "Athletics", "ability": "str" },
+        { "id": "deception", "name": "Deception", "ability": "cha" },
+        { "id": "history", "name": "History", "ability": "int" },
+        { "id": "insight", "name": "Insight", "ability": "wis" },
+        { "id": "intimidation", "name": "Intimidation", "ability": "cha" },
+        { "id": "investigation", "name": "Investigation", "ability": "int" },
+        { "id": "medicine", "name": "Medicine", "ability": "wis" },
+        { "id": "nature", "name": "Nature", "ability": "int" },
+        { "id": "perception", "name": "Perception", "ability": "wis" },
+        { "id": "performance", "name": "Performance", "ability": "cha" },
+        { "id": "persuasion", "name": "Persuasion", "ability": "cha" },
+        { "id": "religion", "name": "Religion", "ability": "int" },
+        { "id": "sleightOfHand", "name": "Sleight of Hand", "ability": "dex" },
+        { "id": "stealth", "name": "Stealth", "ability": "dex" },
+        { "id": "survival", "name": "Survival", "ability": "wis" }
+      ]
+    },
+    "proficiency": {
+      "label": "Proficiency",
+      "values": [
+        { "id": "none", "name": "None", "multiplier": 0 },
+        { "id": "proficient", "name": "Proficient", "multiplier": 1 },
+        { "id": "expertise", "name": "Expertise", "multiplier": 2 }
+      ]
+    },
+    "rollMode": {
+      "label": "Roll mode",
+      "values": [
+        { "id": "normal", "name": "Normal" },
+        { "id": "advantage", "name": "Advantage" },
+        { "id": "disadvantage", "name": "Disadvantage" }
+      ]
+    },
+    "size": {
+      "label": "Size",
+      "values": [
+        { "id": "tiny", "name": "Tiny", "space": 2.5 },
+        { "id": "small", "name": "Small", "space": 5 },
+        { "id": "medium", "name": "Medium", "space": 5 },
+        { "id": "large", "name": "Large", "space": 10 },
+        { "id": "huge", "name": "Huge", "space": 15 },
+        { "id": "gargantuan", "name": "Gargantuan", "space": 20 }
+      ]
+    },
+    "creatureType": {
+      "label": "Creature type",
+      "values": [
+        { "id": "aberration", "name": "Aberration" }, { "id": "beast", "name": "Beast" },
+        { "id": "celestial", "name": "Celestial" }, { "id": "construct", "name": "Construct" },
+        { "id": "dragon", "name": "Dragon" }, { "id": "elemental", "name": "Elemental" },
+        { "id": "fey", "name": "Fey" }, { "id": "fiend", "name": "Fiend" },
+        { "id": "giant", "name": "Giant" }, { "id": "humanoid", "name": "Humanoid" },
+        { "id": "monstrosity", "name": "Monstrosity" }, { "id": "ooze", "name": "Ooze" },
+        { "id": "plant", "name": "Plant" }, { "id": "undead", "name": "Undead" }
+      ]
+    },
+    "damageType": {
+      "label": "Damage type",
+      "values": [
+        { "id": "acid", "name": "Acid" }, { "id": "bludgeoning", "name": "Bludgeoning" },
+        { "id": "cold", "name": "Cold" }, { "id": "fire", "name": "Fire" },
+        { "id": "force", "name": "Force" }, { "id": "lightning", "name": "Lightning" },
+        { "id": "necrotic", "name": "Necrotic" }, { "id": "piercing", "name": "Piercing" },
+        { "id": "poison", "name": "Poison" }, { "id": "psychic", "name": "Psychic" },
+        { "id": "radiant", "name": "Radiant" }, { "id": "slashing", "name": "Slashing" },
+        { "id": "thunder", "name": "Thunder" }
+      ]
+    },
+    "condition": {
+      "label": "Condition",
+      "values": [
+        { "id": "blinded", "name": "Blinded", "summary": "Can't see; fails checks that need sight. Attack rolls against it have Advantage; its attack rolls have Disadvantage." },
+        { "id": "charmed", "name": "Charmed", "summary": "Can't attack or target the charmer with damaging abilities or magic. The charmer has Advantage on ability checks to interact with it socially." },
+        { "id": "deafened", "name": "Deafened", "summary": "Can't hear; fails checks that need hearing." },
+        { "id": "exhaustion", "name": "Exhaustion", "summary": "Cumulative levels 1 to 6. D20 Tests are reduced by 2 times the level and Speed by 5 times the level in feet. Level 6 is death. A Long Rest removes one level." },
+        { "id": "frightened", "name": "Frightened", "summary": "Disadvantage on ability checks and attack rolls while the source of fear is in sight; can't willingly move closer to it." },
+        { "id": "grappled", "name": "Grappled", "summary": "Speed 0. Disadvantage on attack rolls against any target other than the grappler. The grappler can drag or carry it." },
+        { "id": "incapacitated", "name": "Incapacitated", "summary": "Can't take actions, Bonus Actions or Reactions; loses Concentration; can't speak; has Disadvantage on Initiative." },
+        { "id": "invisible", "name": "Invisible", "summary": "Advantage on Initiative; concealed from anything that can't see it; attack rolls against it have Disadvantage and its attack rolls have Advantage." },
+        { "id": "paralyzed", "name": "Paralyzed", "summary": "Incapacitated, Speed 0, fails Strength and Dexterity saves. Attacks against it have Advantage, and hits from within 5 feet are critical hits." },
+        { "id": "petrified", "name": "Petrified", "summary": "Turned to an inanimate substance: Incapacitated, Speed 0, Resistance to all damage, Immunity to Poisoned, fails Strength and Dexterity saves." },
+        { "id": "poisoned", "name": "Poisoned", "summary": "Disadvantage on attack rolls and ability checks." },
+        { "id": "prone", "name": "Prone", "summary": "Can only crawl or spend half its Speed to stand. Disadvantage on attack rolls. Attacks against it have Advantage within 5 feet, Disadvantage otherwise." },
+        { "id": "restrained", "name": "Restrained", "summary": "Speed 0. Attack rolls against it have Advantage; its attack rolls and Dexterity saves have Disadvantage." },
+        { "id": "stunned", "name": "Stunned", "summary": "Incapacitated, fails Strength and Dexterity saves; attack rolls against it have Advantage." },
+        { "id": "unconscious", "name": "Unconscious", "summary": "Incapacitated and Prone, drops what it holds, fails Strength and Dexterity saves. Attacks against it have Advantage, and hits from within 5 feet are critical hits." }
+      ]
+    },
+    "cr": {
+      "label": "Challenge Rating",
+      "values": [
+        {"id":"0","name":"0","value":0,"xp":10,"pb":2},
+        {"id":"1/8","name":"1/8","value":0.125,"xp":25,"pb":2},
+        {"id":"1/4","name":"1/4","value":0.25,"xp":50,"pb":2},
+        {"id":"1/2","name":"1/2","value":0.5,"xp":100,"pb":2},
+        {"id":"1","name":"1","value":1,"xp":200,"pb":2},
+        {"id":"2","name":"2","value":2,"xp":450,"pb":2},
+        {"id":"3","name":"3","value":3,"xp":700,"pb":2},
+        {"id":"4","name":"4","value":4,"xp":1100,"pb":2},
+        {"id":"5","name":"5","value":5,"xp":1800,"pb":3},
+        {"id":"6","name":"6","value":6,"xp":2300,"pb":3},
+        {"id":"7","name":"7","value":7,"xp":2900,"pb":3},
+        {"id":"8","name":"8","value":8,"xp":3900,"pb":3},
+        {"id":"9","name":"9","value":9,"xp":5000,"pb":4},
+        {"id":"10","name":"10","value":10,"xp":5900,"pb":4},
+        {"id":"11","name":"11","value":11,"xp":7200,"pb":4},
+        {"id":"12","name":"12","value":12,"xp":8400,"pb":4},
+        {"id":"13","name":"13","value":13,"xp":10000,"pb":5},
+        {"id":"14","name":"14","value":14,"xp":11500,"pb":5},
+        {"id":"15","name":"15","value":15,"xp":13000,"pb":5},
+        {"id":"16","name":"16","value":16,"xp":15000,"pb":5},
+        {"id":"17","name":"17","value":17,"xp":18000,"pb":6},
+        {"id":"18","name":"18","value":18,"xp":20000,"pb":6},
+        {"id":"19","name":"19","value":19,"xp":22000,"pb":6},
+        {"id":"20","name":"20","value":20,"xp":25000,"pb":6},
+        {"id":"21","name":"21","value":21,"xp":33000,"pb":7},
+        {"id":"22","name":"22","value":22,"xp":41000,"pb":7},
+        {"id":"23","name":"23","value":23,"xp":50000,"pb":7},
+        {"id":"24","name":"24","value":24,"xp":62000,"pb":7},
+        {"id":"25","name":"25","value":25,"xp":75000,"pb":8},
+        {"id":"26","name":"26","value":26,"xp":90000,"pb":8},
+        {"id":"27","name":"27","value":27,"xp":105000,"pb":8},
+        {"id":"28","name":"28","value":28,"xp":120000,"pb":8},
+        {"id":"29","name":"29","value":29,"xp":135000,"pb":9},
+        {"id":"30","name":"30","value":30,"xp":155000,"pb":9}
+      ]
+    },
+    "hitDie": {
+      "label": "Hit die",
+      "values": [
+        { "id": "d12", "name": "d12", "sides": 12 },
+        { "id": "d10", "name": "d10", "sides": 10 },
+        { "id": "d8", "name": "d8", "sides": 8 },
+        { "id": "d6", "name": "d6", "sides": 6 }
+      ]
+    },
+    "casterProgression": {
+      "label": "Spellcasting progression",
+      "values": [
+        { "id": "none", "name": "None" },
+        { "id": "full", "name": "Full caster" },
+        { "id": "half", "name": "Half caster" },
+        { "id": "pact", "name": "Pact Magic" }
+      ]
+    },
+    "spellLevel": {
+      "label": "Spell slot level",
+      "values": [
+        { "id": "1", "name": "1st", "level": 1 }, { "id": "2", "name": "2nd", "level": 2 },
+        { "id": "3", "name": "3rd", "level": 3 }, { "id": "4", "name": "4th", "level": 4 },
+        { "id": "5", "name": "5th", "level": 5 }, { "id": "6", "name": "6th", "level": 6 },
+        { "id": "7", "name": "7th", "level": 7 }, { "id": "8", "name": "8th", "level": 8 },
+        { "id": "9", "name": "9th", "level": 9 }
+      ]
+    },
+    "armorWorn": {
+      "label": "Armor worn",
+      "values": [
+        { "id": "none", "name": "No armor" },
+        { "id": "light", "name": "Light armor" },
+        { "id": "medium", "name": "Medium armor" },
+        { "id": "heavy", "name": "Heavy armor" }
+      ]
+    },
+    "unarmoredDefense": {
+      "label": "Unarmored Defense",
+      "values": [
+        { "id": "none", "name": "None (10 + Dex)" },
+        { "id": "barbarian", "name": "Barbarian (10 + Dex + Con)" },
+        { "id": "monk", "name": "Monk (10 + Dex + Wis, no Shield)" }
+      ]
+    },
+    "armorType": {
+      "label": "Armor type",
+      "values": [
+        { "id": "light", "name": "Light" }, { "id": "medium", "name": "Medium" },
+        { "id": "heavy", "name": "Heavy" }, { "id": "shield", "name": "Shield" }
+      ]
+    },
+    "armorDex": {
+      "label": "Dexterity to AC",
+      "values": [
+        { "id": "full", "name": "All" }, { "id": "max2", "name": "At most +2" }, { "id": "none", "name": "None" }
+      ]
+    },
+    "weaponCategory": {
+      "label": "Weapon category",
+      "values": [ { "id": "simple", "name": "Simple" }, { "id": "martial", "name": "Martial" } ]
+    },
+    "weaponType": {
+      "label": "Weapon type",
+      "values": [ { "id": "melee", "name": "Melee" }, { "id": "ranged", "name": "Ranged" } ]
+    },
+    "weaponProperty": {
+      "label": "Weapon property",
+      "values": [
+        { "id": "ammunition", "name": "Ammunition" }, { "id": "finesse", "name": "Finesse" },
+        { "id": "heavy", "name": "Heavy" }, { "id": "light", "name": "Light" },
+        { "id": "loading", "name": "Loading" }, { "id": "reach", "name": "Reach" },
+        { "id": "thrown", "name": "Thrown" }, { "id": "twoHanded", "name": "Two-Handed" },
+        { "id": "versatile", "name": "Versatile" }
+      ]
+    },
+    "mastery": {
+      "label": "Mastery property",
+      "values": [
+        { "id": "none", "name": "None" }, { "id": "cleave", "name": "Cleave" }, { "id": "graze", "name": "Graze" },
+        { "id": "nick", "name": "Nick" }, { "id": "push", "name": "Push" }, { "id": "sap", "name": "Sap" },
+        { "id": "slow", "name": "Slow" }, { "id": "topple", "name": "Topple" }, { "id": "vex", "name": "Vex" }
+      ]
+    },
+    "spellSchool": {
+      "label": "School of magic",
+      "values": [
+        { "id": "abjuration", "name": "Abjuration" }, { "id": "conjuration", "name": "Conjuration" },
+        { "id": "divination", "name": "Divination" }, { "id": "enchantment", "name": "Enchantment" },
+        { "id": "evocation", "name": "Evocation" }, { "id": "illusion", "name": "Illusion" },
+        { "id": "necromancy", "name": "Necromancy" }, { "id": "transmutation", "name": "Transmutation" }
+      ]
+    },
+    "spellList": {
+      "label": "Spell list",
+      "values": [
+        { "id": "bard", "name": "Bard" }, { "id": "cleric", "name": "Cleric" }, { "id": "druid", "name": "Druid" },
+        { "id": "paladin", "name": "Paladin" }, { "id": "ranger", "name": "Ranger" }, { "id": "sorcerer", "name": "Sorcerer" },
+        { "id": "warlock", "name": "Warlock" }, { "id": "wizard", "name": "Wizard" }
+      ]
+    },
+    "spellAttack": {
+      "label": "Spell attack",
+      "values": [ { "id": "none", "name": "None" }, { "id": "melee", "name": "Melee" }, { "id": "ranged", "name": "Ranged" } ]
+    },
+    "coin": {
+      "label": "Coin",
+      "values": [
+        { "id": "cp", "name": "Copper (cp)", "cp": 1 }, { "id": "sp", "name": "Silver (sp)", "cp": 10 },
+        { "id": "ep", "name": "Electrum (ep)", "cp": 50 }, { "id": "gp", "name": "Gold (gp)", "cp": 100 },
+        { "id": "pp", "name": "Platinum (pp)", "cp": 1000 }
+      ]
+    },
+    "itemCategory": {
+      "label": "Item category",
+      "values": [
+        { "id": "weapon", "name": "Weapon" }, { "id": "armor", "name": "Armor" }, { "id": "potion", "name": "Potion" },
+        { "id": "ring", "name": "Ring" }, { "id": "rod", "name": "Rod" }, { "id": "scroll", "name": "Scroll" },
+        { "id": "staff", "name": "Staff" }, { "id": "wand", "name": "Wand" }, { "id": "wondrous", "name": "Wondrous Item" },
+        { "id": "gear", "name": "Adventuring Gear" }, { "id": "tool", "name": "Tool" }, { "id": "other", "name": "Other" }
+      ]
+    },
+    "rarity": {
+      "label": "Rarity",
+      "values": [
+        { "id": "none", "name": "Mundane" }, { "id": "common", "name": "Common" }, { "id": "uncommon", "name": "Uncommon" },
+        { "id": "rare", "name": "Rare" }, { "id": "veryRare", "name": "Very Rare" }, { "id": "legendary", "name": "Legendary" },
+        { "id": "artifact", "name": "Artifact" }
+      ]
+    }
+  },
+
+  "tables": {
+    "xpThresholds": {
+      "label": "Character advancement: XP needed for each level 1 to 20",
+      "data": [0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000, 85000, 100000, 120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000]
+    },
+    "spellSlots": {
+      "label": "Spell slots of levels 1 to 9 by spellcaster level 1 to 20 (full casters, and the multiclass Spellcaster table)",
+      "data": [
+        [2,0,0,0,0,0,0,0,0], [3,0,0,0,0,0,0,0,0], [4,2,0,0,0,0,0,0,0], [4,3,0,0,0,0,0,0,0],
+        [4,3,2,0,0,0,0,0,0], [4,3,3,0,0,0,0,0,0], [4,3,3,1,0,0,0,0,0], [4,3,3,2,0,0,0,0,0],
+        [4,3,3,3,1,0,0,0,0], [4,3,3,3,2,0,0,0,0], [4,3,3,3,2,1,0,0,0], [4,3,3,3,2,1,0,0,0],
+        [4,3,3,3,2,1,1,0,0], [4,3,3,3,2,1,1,0,0], [4,3,3,3,2,1,1,1,0], [4,3,3,3,2,1,1,1,0],
+        [4,3,3,3,2,1,1,1,1], [4,3,3,3,3,1,1,1,1], [4,3,3,3,3,2,1,1,1], [4,3,3,3,3,2,2,1,1]
+      ]
+    },
+    "pactMagic": {
+      "label": "Warlock Pact Magic by Warlock level 1 to 20: [slots, slot level]",
+      "data": [
+        [1,1], [2,1], [2,2], [2,2], [2,3], [2,3], [2,4], [2,4], [2,5], [2,5],
+        [3,5], [3,5], [3,5], [3,5], [3,5], [3,5], [4,5], [4,5], [4,5], [4,5]
+      ]
+    }
+  },
+
+  "functions": {
+    "mod": {
+      "params": ["score"],
+      "description": "The ability modifier of an ability score.",
+      "body": "floor((score - 10) / 2)"
+    },
+    "pbForLevel": {
+      "params": ["level"],
+      "description": "Proficiency Bonus for a character level.",
+      "body": "ceil(clamp(level, 1, 20) / 4) + 1"
+    },
+    "levelForXp": {
+      "params": ["xp"],
+      "description": "The character level a total of XP reaches.",
+      "body": "max(1, count(tables.xpThresholds, t => xp >= t))"
+    },
+    "d20": {
+      "params": ["mode"],
+      "description": "The d20 of a D20 Test: two dice keeping the higher with Advantage, the lower with Disadvantage.",
+      "body": "if mode == 'advantage' then 2d20kh1 else if mode == 'disadvantage' then 2d20kl1 else 1d20"
+    },
+    "checkBonus": {
+      "params": ["score", "proficiency", "pb"],
+      "description": "An ability check or skill bonus: the modifier plus Proficiency Bonus times 0, 1 (proficient) or 2 (expertise).",
+      "body": "mod(score) + enums.proficiency[proficiency].multiplier * pb"
+    },
+    "costInGp": {
+      "params": ["cost"],
+      "description": "A cost {amount, coin} in gold pieces.",
+      "body": "cost.amount * enums.coin[cost.coin].cp / 100"
+    },
+    "armorClass": {
+      "params": ["armor", "mods"],
+      "description": "Armor Class from what a character wears: armor (or Unarmored Defense), Shield and magic bonus.",
+      "body": "let body = if armor.worn == 'none' then (if armor.unarmored == 'barbarian' then 10 + mods.dex + mods.con else if armor.unarmored == 'monk' and not armor.shield then 10 + mods.dex + mods.wis else 10 + mods.dex) else armor.base + (if armor.worn == 'light' then mods.dex else if armor.worn == 'medium' then min(mods.dex, 2) else 0); body + (if armor.shield then 2 else 0) + armor.magicBonus"
+    }
+  },
+
+  "types": {
+    "abilityScores": {
+      "type": "record", "keys": "ability", "label": "Ability scores",
+      "of": { "type": "int", "min": 1, "max": 30, "default": 10 }
+    },
+    "saveProficiencies": {
+      "type": "record", "keys": "ability", "label": "Saving throw proficiencies",
+      "of": { "type": "bool" }
+    },
+    "skillProficiencies": {
+      "type": "record", "keys": "skill", "label": "Skill proficiencies",
+      "of": { "type": "enum", "enum": "proficiency" }
+    },
+    "cost": {
+      "type": "object", "label": "Cost",
+      "fields": {
+        "amount": { "type": "number", "label": "Amount", "min": 0, "max": 1000000000 },
+        "coin": { "type": "enum", "enum": "coin", "label": "Coin", "default": "gp" }
+      }
+    },
+    "feature": {
+      "type": "object", "label": "Feature",
+      "fields": {
+        "name": { "type": "text", "label": "Name", "max": 80 },
+        "text": { "type": "text", "label": "Text", "long": true, "max": 4000 }
+      }
+    }
+  },
+
+  "kinds": {
+    "character": {
+      "label": "Character",
+      "plural": "Characters",
+      "token": true,
+      "title": "name",
+      "fields": {
+        "name": { "type": "text", "label": "Name", "max": 80, "required": true },
+        "player": { "type": "text", "label": "Player", "max": 60 },
+        "species": { "type": "text", "label": "Species", "max": 60 },
+        "background": { "type": "text", "label": "Background", "max": 60 },
+        "alignment": { "type": "text", "label": "Alignment", "max": 40 },
+        "xp": { "type": "int", "label": "Experience points", "min": 0, "max": 1000000 },
+        "classes": {
+          "type": "list", "label": "Classes", "max": 12,
+          "default": [ { "name": "Fighter", "subclass": "", "level": 1, "hitDie": "d10", "progression": "none" } ],
+          "of": {
+            "type": "object", "label": "Class",
+            "fields": {
+              "name": { "type": "text", "label": "Class", "max": 40 },
+              "subclass": { "type": "text", "label": "Subclass", "max": 60 },
+              "level": { "type": "int", "label": "Level", "min": 1, "max": 20, "default": 1 },
+              "hitDie": { "type": "enum", "enum": "hitDie", "label": "Hit die", "default": "d8" },
+              "progression": { "type": "enum", "enum": "casterProgression", "label": "Spellcasting" }
+            }
+          }
+        },
+        "abilities": { "type": "abilityScores" },
+        "saveProficiencies": { "type": "saveProficiencies" },
+        "skills": { "type": "skillProficiencies" },
+        "hp": {
+          "type": "object", "label": "Hit points",
+          "fields": {
+            "max": { "type": "int", "label": "Max HP", "min": 1, "max": 10000, "default": 10 },
+            "current": { "type": "int", "label": "Current HP", "min": 0, "max": 10000, "default": 10 },
+            "temp": { "type": "int", "label": "Temp HP", "min": 0, "max": 1000 }
+          }
+        },
+        "armor": {
+          "type": "object", "label": "Armor",
+          "fields": {
+            "worn": { "type": "enum", "enum": "armorWorn", "label": "Armor worn" },
+            "base": { "type": "int", "label": "Armor's base AC", "min": 0, "max": 30, "default": 10 },
+            "shield": { "type": "bool", "label": "Shield" },
+            "magicBonus": { "type": "int", "label": "Magic and other AC bonus", "min": -10, "max": 10 },
+            "unarmored": { "type": "enum", "enum": "unarmoredDefense", "label": "Unarmored Defense" }
+          }
+        },
+        "speed": { "type": "int", "label": "Speed (ft.)", "min": 0, "max": 1000, "default": 30 },
+        "initiativeBonus": { "type": "int", "label": "Extra Initiative bonus", "min": -20, "max": 20 },
+        "spellcastingAbility": { "type": "enum", "enum": "ability", "label": "Spellcasting ability", "optional": true },
+        "slotsUsed": {
+          "type": "record", "keys": "spellLevel", "label": "Spell slots used",
+          "of": { "type": "int", "min": 0, "max": 9 }
+        },
+        "conditions": { "type": "list", "label": "Conditions", "max": 15, "of": { "type": "enum", "enum": "condition" } },
+        "exhaustion": { "type": "int", "label": "Exhaustion level", "min": 0, "max": 6 },
+        "features": { "type": "list", "label": "Features and feats", "max": 100, "of": { "type": "feature" } },
+        "portrait": { "type": "asset", "label": "Portrait", "accept": "image" },
+        "token": { "type": "asset", "label": "Token", "accept": "image" },
+        "notes": { "type": "text", "label": "Notes", "long": true, "max": 20000 }
+      },
+      "derived": {
+        "level": { "label": "Level", "formula": "sum(classes, c => c.level)" },
+        "pb": { "label": "Proficiency Bonus", "format": "signed", "formula": "pbForLevel(level)" },
+        "mods": { "label": "Ability modifiers", "format": "signed", "formula": "mapValues(abilities, s => mod(s))" },
+        "saves": { "label": "Saving throws", "format": "signed", "formula": "mapValues(saveProficiencies, (p, a) => mods[a] + (if p then pb else 0))" },
+        "skillBonus": { "label": "Skills", "format": "signed", "formula": "mapValues(skills, (p, s) => checkBonus(abilities[enums.skill[s].ability], p, pb))" },
+        "initiative": { "label": "Initiative", "format": "signed", "formula": "mods.dex + initiativeBonus" },
+        "passivePerception": { "label": "Passive Perception", "formula": "10 + skillBonus.perception" },
+        "ac": { "label": "Armor Class", "formula": "armorClass(armor, mods)" },
+        "speedNow": { "label": "Speed now (ft.)", "formula": "max(0, speed - 5 * exhaustion)" },
+        "d20Penalty": { "label": "Exhaustion penalty to D20 Tests", "formula": "-2 * exhaustion" },
+        "hitDice": {
+          "label": "Hit dice",
+          "formula": "join(filter(map(keys(enums.hitDie), d => let n = sum(filter(classes, c => c.hitDie == d), c => c.level); if n > 0 then text(n) + d else ''), x => x != ''), ' + ')"
+        },
+        "levelFromXp": { "label": "Level the XP reaches", "formula": "levelForXp(xp)" },
+        "casterLevel": {
+          "label": "Spellcaster level",
+          "formula": "sum(classes, c => if c.progression == 'full' then c.level else if c.progression == 'half' then ceil(c.level / 2) else 0)"
+        },
+        "spellSlots": { "label": "Spell slots (levels 1 to 9)", "formula": "if casterLevel > 0 then tables.spellSlots[min(casterLevel, 20) - 1] else [0, 0, 0, 0, 0, 0, 0, 0, 0]" },
+        "pactMagic": {
+          "label": "Pact Magic",
+          "formula": "let w = sum(filter(classes, c => c.progression == 'pact'), c => c.level); if w > 0 then { slots: tables.pactMagic[min(w, 20) - 1][0], level: tables.pactMagic[min(w, 20) - 1][1] } else null"
+        },
+        "spellSaveDc": { "label": "Spell save DC", "formula": "if spellcastingAbility == null then null else 8 + pb + mods[spellcastingAbility]" },
+        "spellAttackBonus": { "label": "Spell attack bonus", "format": "signed", "formula": "if spellcastingAbility == null then null else pb + mods[spellcastingAbility]" },
+        "carryingCapacity": { "label": "Carrying capacity (lb.)", "formula": "abilities.str * 15" }
+      },
+      "checks": [
+        { "require": "level >= 1 and level <= 20", "message": "Total class level must be 1 to 20 (it is {level}).", "path": "classes" },
+        { "require": "hp.current <= hp.max", "message": "Current HP ({hp.current}) can't be above max HP ({hp.max}).", "path": "hp.current" },
+        { "require": "all(keys(slotsUsed), l => slotsUsed[l] <= spellSlots[number(l) - 1] + (if pactMagic != null and pactMagic.level == number(l) then pactMagic.slots else 0))", "message": "More spell slots are used than the character has.", "path": "slotsUsed" },
+        { "when": "armor.worn == 'none'", "require": "armor.base == 10", "message": "With no armor worn, leave the armor's base AC at 10.", "path": "armor.base" },
+        { "require": "len(filter(classes, c => c.progression == 'pact')) <= 1", "message": "Only one class row can use Pact Magic.", "path": "classes" }
+      ]
+    },
+
+    "monster": {
+      "label": "Monster",
+      "plural": "Monsters",
+      "token": true,
+      "title": "name",
+      "fields": {
+        "name": { "type": "text", "label": "Name", "max": 80, "required": true },
+        "size": { "type": "enum", "enum": "size", "label": "Size", "default": "medium" },
+        "creatureType": { "type": "enum", "enum": "creatureType", "label": "Creature type", "default": "humanoid" },
+        "tags": { "type": "text", "label": "Tags", "max": 80 },
+        "alignment": { "type": "text", "label": "Alignment", "max": 40, "default": "Unaligned" },
+        "ac": { "type": "int", "label": "AC", "min": 0, "max": 50, "default": 10 },
+        "acNote": { "type": "text", "label": "AC note", "max": 80 },
+        "hp": { "type": "int", "label": "HP", "min": 1, "max": 10000, "default": 1 },
+        "hitDice": { "type": "dice", "label": "Hit dice" },
+        "initiativeOverride": { "type": "int", "label": "Initiative bonus (if not the Dex modifier)", "min": -20, "max": 30, "optional": true },
+        "speed": {
+          "type": "object", "label": "Speed (ft.)",
+          "fields": {
+            "walk": { "type": "int", "label": "Walk", "min": 0, "max": 1000, "default": 30 },
+            "burrow": { "type": "int", "label": "Burrow", "min": 0, "max": 1000 },
+            "climb": { "type": "int", "label": "Climb", "min": 0, "max": 1000 },
+            "fly": { "type": "int", "label": "Fly", "min": 0, "max": 1000 },
+            "swim": { "type": "int", "label": "Swim", "min": 0, "max": 1000 },
+            "hover": { "type": "bool", "label": "Hover" }
+          }
+        },
+        "abilities": { "type": "abilityScores" },
+        "saveProficiencies": { "type": "saveProficiencies" },
+        "skills": { "type": "skillProficiencies" },
+        "vulnerabilities": { "type": "list", "label": "Vulnerabilities", "max": 13, "of": { "type": "enum", "enum": "damageType" } },
+        "resistances": { "type": "list", "label": "Resistances", "max": 13, "of": { "type": "enum", "enum": "damageType" } },
+        "immunities": { "type": "list", "label": "Damage immunities", "max": 13, "of": { "type": "enum", "enum": "damageType" } },
+        "conditionImmunities": { "type": "list", "label": "Condition immunities", "max": 15, "of": { "type": "enum", "enum": "condition" } },
+        "senses": { "type": "text", "label": "Senses", "max": 200 },
+        "languages": { "type": "text", "label": "Languages", "max": 200 },
+        "cr": { "type": "enum", "enum": "cr", "label": "Challenge Rating", "default": "1" },
+        "traits": { "type": "list", "label": "Traits", "max": 50, "of": { "type": "feature" } },
+        "actions": { "type": "list", "label": "Actions", "max": 50, "of": { "type": "feature" } },
+        "bonusActions": { "type": "list", "label": "Bonus Actions", "max": 50, "of": { "type": "feature" } },
+        "reactions": { "type": "list", "label": "Reactions", "max": 50, "of": { "type": "feature" } },
+        "legendaryUses": { "type": "int", "label": "Legendary Action uses", "min": 0, "max": 10 },
+        "legendaryActions": { "type": "list", "label": "Legendary Actions", "max": 50, "of": { "type": "feature" } },
+        "portrait": { "type": "asset", "label": "Portrait", "accept": "image" },
+        "token": { "type": "asset", "label": "Token", "accept": "image" },
+        "notes": { "type": "text", "label": "Notes", "long": true, "max": 20000 }
+      },
+      "derived": {
+        "pb": { "label": "Proficiency Bonus", "format": "signed", "formula": "enums.cr[cr].pb" },
+        "xp": { "label": "XP", "formula": "if cr == '0' and len(actions) == 0 then 0 else enums.cr[cr].xp" },
+        "mods": { "label": "Ability modifiers", "format": "signed", "formula": "mapValues(abilities, s => mod(s))" },
+        "saves": { "label": "Saving throws", "format": "signed", "formula": "mapValues(saveProficiencies, (p, a) => mods[a] + (if p then pb else 0))" },
+        "skillBonus": { "label": "Skills", "format": "signed", "formula": "mapValues(skills, (p, s) => checkBonus(abilities[enums.skill[s].ability], p, pb))" },
+        "initiative": { "label": "Initiative", "format": "signed", "formula": "initiativeOverride ?? mods.dex" },
+        "passivePerception": { "label": "Passive Perception", "formula": "10 + skillBonus.perception" },
+        "averageHp": { "label": "Average HP of its hit dice", "formula": "if hitDice == '' then null else floor(average(hitDice))" },
+        "space": { "label": "Space (ft.)", "formula": "enums.size[size].space" }
+      },
+      "checks": [
+        { "when": "hitDice != ''", "require": "hp >= lowest(hitDice) and hp <= highest(hitDice)", "message": "HP {hp} can't be rolled on {hitDice} ({lowest(hitDice)} to {highest(hitDice)}).", "path": "hp" },
+        { "when": "len(legendaryActions) > 0", "require": "legendaryUses > 0", "message": "A monster with Legendary Actions needs at least one use.", "path": "legendaryUses" },
+        { "require": "all(conditionImmunities, c => count(conditionImmunities, d => d == c) == 1)", "message": "A condition immunity is listed twice.", "path": "conditionImmunities" }
+      ]
+    },
+
+    "weapon": {
+      "label": "Weapon",
+      "plural": "Weapons",
+      "title": "name",
+      "fields": {
+        "name": { "type": "text", "label": "Name", "max": 60, "required": true },
+        "category": { "type": "enum", "enum": "weaponCategory", "label": "Category" },
+        "type": { "type": "enum", "enum": "weaponType", "label": "Type" },
+        "damage": { "type": "dice", "label": "Damage", "default": "1d4", "required": true },
+        "damageType": { "type": "enum", "enum": "damageType", "label": "Damage type", "default": "bludgeoning" },
+        "versatile": { "type": "dice", "label": "Versatile damage" },
+        "properties": { "type": "list", "label": "Properties", "max": 9, "of": { "type": "enum", "enum": "weaponProperty" } },
+        "range": {
+          "type": "object", "label": "Range (ft.)",
+          "fields": {
+            "normal": { "type": "int", "label": "Normal", "min": 0, "max": 1000 },
+            "long": { "type": "int", "label": "Long", "min": 0, "max": 1000 }
+          }
+        },
+        "ammunition": { "type": "text", "label": "Ammunition", "max": 20 },
+        "mastery": { "type": "enum", "enum": "mastery", "label": "Mastery" },
+        "magicBonus": { "type": "int", "label": "Magic bonus", "min": 0, "max": 3 },
+        "cost": { "type": "cost" },
+        "weight": { "type": "number", "label": "Weight (lb.)", "min": 0, "max": 100000 }
+      },
+      "derived": {
+        "averageDamage": { "label": "Average damage", "formula": "average(damage) + magicBonus" },
+        "costGp": { "label": "Cost (gp)", "formula": "costInGp(cost)" },
+        "ranged": { "label": "Has a range", "formula": "type == 'ranged' or has(properties, 'thrown')" }
+      },
+      "checks": [
+        { "require": "has(properties, 'versatile') == (versatile != '')", "message": "A Versatile weapon has versatile damage, and only a Versatile weapon does.", "path": "versatile" },
+        { "when": "ranged", "require": "range.normal >= 5 and range.long >= range.normal", "message": "A thrown or ranged weapon needs a normal range of at least 5 ft. and a long range no shorter.", "path": "range" },
+        { "when": "not ranged", "require": "range.normal == 0 and range.long == 0", "message": "Only a thrown or ranged weapon has a range.", "path": "range" },
+        { "when": "has(properties, 'ammunition')", "require": "ammunition != ''", "message": "An Ammunition weapon names its ammunition.", "path": "ammunition" },
+        { "require": "not (has(properties, 'light') and has(properties, 'heavy'))", "message": "A weapon can't be both Light and Heavy.", "path": "properties" }
+      ]
+    },
+
+    "armor": {
+      "label": "Armor",
+      "plural": "Armor",
+      "title": "name",
+      "fields": {
+        "name": { "type": "text", "label": "Name", "max": 60, "required": true },
+        "type": { "type": "enum", "enum": "armorType", "label": "Type" },
+        "ac": { "type": "int", "label": "Base AC (a Shield: its bonus)", "min": 0, "max": 30, "default": 11 },
+        "dex": { "type": "enum", "enum": "armorDex", "label": "Dexterity" },
+        "strength": { "type": "int", "label": "Strength needed", "min": 0, "max": 30 },
+        "stealthDisadvantage": { "type": "bool", "label": "Stealth Disadvantage" },
+        "magicBonus": { "type": "int", "label": "Magic bonus", "min": 0, "max": 3 },
+        "cost": { "type": "cost" },
+        "weight": { "type": "number", "label": "Weight (lb.)", "min": 0, "max": 100000 }
+      },
+      "derived": {
+        "acText": { "label": "Armor Class", "formula": "if type == 'shield' then signed(ac + magicBonus) else text(ac + magicBonus) + (if dex == 'full' then ' + Dex modifier' else if dex == 'max2' then ' + Dex modifier (max 2)' else '')" },
+        "costGp": { "label": "Cost (gp)", "formula": "costInGp(cost)" }
+      },
+      "checks": [
+        { "when": "type == 'shield'", "require": "dex == 'none'", "message": "A Shield adds no Dexterity.", "path": "dex" },
+        { "when": "type == 'heavy'", "require": "dex == 'none'", "message": "Heavy armor adds no Dexterity.", "path": "dex" },
+        { "when": "type == 'medium'", "require": "dex == 'max2'", "message": "Medium armor adds at most +2 Dexterity.", "path": "dex" },
+        { "when": "type == 'light'", "require": "dex == 'full'", "message": "Light armor adds all of the Dexterity modifier.", "path": "dex" }
+      ]
+    },
+
+    "spell": {
+      "label": "Spell",
+      "plural": "Spells",
+      "title": "name",
+      "fields": {
+        "name": { "type": "text", "label": "Name", "max": 80, "required": true },
+        "level": { "type": "int", "label": "Level (0 = cantrip)", "min": 0, "max": 9 },
+        "school": { "type": "enum", "enum": "spellSchool", "label": "School" },
+        "lists": { "type": "list", "label": "Spell lists", "max": 8, "of": { "type": "enum", "enum": "spellList" } },
+        "castingTime": { "type": "text", "label": "Casting time", "max": 80, "default": "Action" },
+        "range": { "type": "text", "label": "Range", "max": 80 },
+        "components": {
+          "type": "object", "label": "Components",
+          "fields": {
+            "verbal": { "type": "bool", "label": "Verbal" },
+            "somatic": { "type": "bool", "label": "Somatic" },
+            "material": { "type": "bool", "label": "Material" },
+            "materials": { "type": "text", "label": "Materials", "max": 300 }
+          }
+        },
+        "duration": { "type": "text", "label": "Duration", "max": 80, "default": "Instantaneous" },
+        "concentration": { "type": "bool", "label": "Concentration" },
+        "ritual": { "type": "bool", "label": "Ritual" },
+        "attack": { "type": "enum", "enum": "spellAttack", "label": "Spell attack" },
+        "save": { "type": "enum", "enum": "ability", "label": "Saving throw", "optional": true },
+        "damage": {
+          "type": "list", "label": "Damage", "max": 3,
+          "of": {
+            "type": "object", "label": "Damage part",
+            "fields": {
+              "dice": { "type": "dice", "label": "Dice", "required": true, "default": "1d6" },
+              "type": { "type": "enum", "enum": "damageType", "label": "Type", "default": "fire" }
+            }
+          }
+        },
+        "description": { "type": "text", "label": "Description", "long": true, "max": 6000 },
+        "higherLevels": { "type": "text", "label": "Using a higher-level slot / cantrip upgrade", "long": true, "max": 1000 }
+      },
+      "derived": {
+        "levelText": { "label": "Level and school", "formula": "if level == 0 then enums.spellSchool[school].name + ' Cantrip' else 'Level ' + text(level) + ' ' + enums.spellSchool[school].name" },
+        "averageDamage": { "label": "Average damage", "formula": "sum(damage, d => average(d.dice))" },
+        "componentsText": { "label": "Components", "formula": "join(filter([if components.verbal then 'V' else '', if components.somatic then 'S' else '', if components.material then 'M' + (if components.materials != '' then ' (' + components.materials + ')' else '') else ''], c => c != ''), ', ')" }
+      },
+      "checks": [
+        { "require": "attack == 'none' or save == null", "message": "A spell makes a spell attack or asks for a saving throw, not both.", "path": "save" },
+        { "when": "components.materials != ''", "require": "components.material", "message": "Materials are listed, so the spell needs the Material component.", "path": "components.material" },
+        { "when": "level == 0", "require": "not ritual", "message": "A cantrip can't be a Ritual.", "path": "ritual" }
+      ]
+    },
+
+    "item": {
+      "label": "Item",
+      "plural": "Items",
+      "title": "name",
+      "fields": {
+        "name": { "type": "text", "label": "Name", "max": 80, "required": true },
+        "category": { "type": "enum", "enum": "itemCategory", "label": "Category", "default": "gear" },
+        "rarity": { "type": "enum", "enum": "rarity", "label": "Rarity" },
+        "attunement": { "type": "bool", "label": "Requires Attunement" },
+        "attunementNote": { "type": "text", "label": "Attunement note", "max": 80 },
+        "cost": { "type": "cost" },
+        "weight": { "type": "number", "label": "Weight (lb.)", "min": 0, "max": 100000 },
+        "charges": { "type": "int", "label": "Charges", "min": 0, "max": 100 },
+        "description": { "type": "text", "label": "Description", "long": true, "max": 10000 },
+        "image": { "type": "asset", "label": "Image", "accept": "image" }
+      },
+      "derived": {
+        "costGp": { "label": "Cost (gp)", "formula": "costInGp(cost)" },
+        "magic": { "label": "Magic item", "formula": "rarity != 'none'" }
+      },
+      "checks": [
+        { "when": "attunementNote != ''", "require": "attunement", "message": "An attunement note needs Requires Attunement.", "path": "attunement" },
+        { "when": "attunement", "require": "rarity != 'none'", "message": "Only a magic item needs Attunement.", "path": "attunement" }
+      ]
+    },
+
+    "class": {
+      "label": "Class",
+      "plural": "Classes",
+      "title": "name",
+      "fields": {
+        "name": { "type": "text", "label": "Name", "max": 40, "required": true },
+        "hitDie": { "type": "enum", "enum": "hitDie", "label": "Hit die", "default": "d8" },
+        "primary": { "type": "list", "label": "Primary abilities", "max": 6, "of": { "type": "enum", "enum": "ability" } },
+        "saves": { "type": "list", "label": "Saving throw proficiencies", "max": 2, "of": { "type": "enum", "enum": "ability" } },
+        "skillChoices": { "type": "int", "label": "Skills to choose", "min": 0, "max": 18, "default": 2 },
+        "skillsFrom": { "type": "list", "label": "Skills chosen from", "max": 18, "of": { "type": "enum", "enum": "skill" } },
+        "progression": { "type": "enum", "enum": "casterProgression", "label": "Spellcasting" },
+        "spellAbility": { "type": "enum", "enum": "ability", "label": "Spellcasting ability", "optional": true },
+        "features": {
+          "type": "list", "label": "Features", "max": 100,
+          "of": {
+            "type": "object", "label": "Feature",
+            "fields": {
+              "level": { "type": "int", "label": "Level", "min": 1, "max": 20, "default": 1 },
+              "name": { "type": "text", "label": "Name", "max": 80 },
+              "text": { "type": "text", "label": "Text", "long": true, "max": 4000 }
+            }
+          }
+        },
+        "description": { "type": "text", "label": "Description", "long": true, "max": 12000 }
+      },
+      "derived": {
+        "hpAtFirstLevel": { "label": "HP at level 1", "formula": "enums.hitDie[hitDie].sides + ' + Con modifier'" },
+        "hpPerLevel": { "label": "HP per later level", "formula": "text(enums.hitDie[hitDie].sides / 2 + 1) + ' + Con modifier (or roll 1' + hitDie + ')'" }
+      },
+      "checks": [
+        { "require": "len(saves) == 2 and saves[0] != saves[1]", "message": "A class gives proficiency in two different saving throws.", "path": "saves" },
+        { "when": "progression != 'none'", "require": "spellAbility != null", "message": "A spellcasting class needs a spellcasting ability.", "path": "spellAbility" },
+        { "require": "skillChoices <= len(skillsFrom)", "message": "There are fewer skills to choose from than the class lets a character choose.", "path": "skillChoices" }
+      ]
+    }
+  },
+
+  "rolls": {
+    "abilityCheck": {
+      "label": "Ability check",
+      "kinds": ["character", "monster"],
+      "params": {
+        "ability": { "type": "enum", "enum": "ability", "label": "Ability" },
+        "mode": { "type": "enum", "enum": "rollMode", "label": "Roll" }
+      },
+      "formula": "d20(mode) + mods[ability] + (if has(keys(self), 'exhaustion') then -2 * self.exhaustion else 0)"
+    },
+    "savingThrow": {
+      "label": "Saving throw",
+      "kinds": ["character", "monster"],
+      "params": {
+        "ability": { "type": "enum", "enum": "ability", "label": "Ability" },
+        "mode": { "type": "enum", "enum": "rollMode", "label": "Roll" }
+      },
+      "formula": "d20(mode) + saves[ability] + (if has(keys(self), 'exhaustion') then -2 * self.exhaustion else 0)"
+    },
+    "skillCheck": {
+      "label": "Skill check",
+      "kinds": ["character", "monster"],
+      "params": {
+        "skill": { "type": "enum", "enum": "skill", "label": "Skill" },
+        "mode": { "type": "enum", "enum": "rollMode", "label": "Roll" }
+      },
+      "formula": "d20(mode) + skillBonus[skill] + (if has(keys(self), 'exhaustion') then -2 * self.exhaustion else 0)"
+    },
+    "initiative": {
+      "label": "Initiative",
+      "kinds": ["character", "monster"],
+      "params": { "mode": { "type": "enum", "enum": "rollMode", "label": "Roll" } },
+      "formula": "d20(mode) + initiative"
+    },
+    "deathSave": {
+      "label": "Death saving throw",
+      "kinds": ["character"],
+      "params": { "mode": { "type": "enum", "enum": "rollMode", "label": "Roll" } },
+      "formula": "d20(mode) + d20Penalty"
+    },
+    "monsterHp": {
+      "label": "Roll hit points",
+      "kinds": ["monster"],
+      "formula": "if hitDice == '' then hp else asDice(hitDice)"
+    },
+    "weaponDamage": {
+      "label": "Damage",
+      "kinds": ["weapon"],
+      "params": {
+        "twoHanded": { "type": "bool", "label": "Two hands (Versatile)" },
+        "critical": { "type": "bool", "label": "Critical hit" }
+      },
+      "formula": "let d = asDice(if twoHanded and versatile != '' then versatile else damage); (if critical then d * 2 else d) + magicBonus"
+    },
+    "spellDamage": {
+      "label": "Damage",
+      "kinds": ["spell"],
+      "params": { "critical": { "type": "bool", "label": "Critical hit" } },
+      "formula": "if len(damage) == 0 then 0 else let d = asDice(join(map(damage, p => p.dice), '+')); if critical then d * 2 else d"
+    }
+  }
+}
