@@ -412,6 +412,21 @@
       "params": ["d"],
       "description": "A Foundry dnd5e v4 damage part ({number, denomination}) as dice text.",
       "body": "if typeOf(d) == 'record' and d.number != null and d.denomination != null then text(d.number) + 'd' + text(d.denomination) else null"
+    },
+    "natural": {
+      "params": ["r"],
+      "description": "The number on the kept d20 of a roll (for natural 1s and 20s).",
+      "body": "r.parts[0].rolls[r.parts[0].kept[0]]"
+    },
+    "hurt": {
+      "params": ["t", "amount", "type"],
+      "description": "A token's state after it takes damage: immunity, resistance and vulnerability, then Temporary Hit Points first.",
+      "body": "let n = if has(t.immunities ?? [], type) then 0 else if has(t.resistances ?? [], type) then floor(amount / 2) else if has(t.vulnerabilities ?? [], type) then amount * 2 else amount; let temp = min(t.state.tempHp ?? 0, n); {tempHp: (t.state.tempHp ?? 0) - temp, hp: max(0, t.state.hp - (n - temp))}"
+    },
+    "damageText": {
+      "params": ["amount", "type"],
+      "description": "How much damage of what type, for the log.",
+      "body": "text(amount) + (if type == null then '' else ' ' + enums.damageType[type].name) + ' damage'"
     }
   },
 
@@ -439,7 +454,12 @@
       "type": "object", "label": "Feature",
       "fields": {
         "name": { "type": "text", "label": "Name", "max": 80 },
-        "text": { "type": "text", "label": "Text", "long": true, "max": 4000 }
+        "text": { "type": "text", "label": "Text", "long": true, "max": 4000 },
+        "toHit": { "type": "int", "label": "Attack bonus", "min": -20, "max": 30, "optional": true },
+        "saveDc": { "type": "int", "label": "Save DC", "min": 1, "max": 40, "optional": true },
+        "saveAbility": { "type": "enum", "enum": "ability", "label": "Saving throw", "optional": true },
+        "damage": { "type": "dice", "label": "Damage" },
+        "damageType": { "type": "enum", "enum": "damageType", "label": "Damage type", "optional": true }
       }
     }
   },
@@ -493,6 +513,10 @@
             "unarmored": { "type": "enum", "enum": "unarmoredDefense", "label": "Unarmored Defense" }
           }
         },
+        "weapons": { "type": "list", "label": "Weapons", "max": 20, "of": { "type": "object", "label": "Weapon", "fields": {
+          "weapon": { "type": "ref", "kind": "weapon", "label": "Weapon" },
+          "proficient": { "type": "bool", "label": "Proficient", "default": true }
+        } } },
         "speed": { "type": "int", "label": "Speed (ft.)", "min": 0, "max": 1000, "default": 30 },
         "initiativeBonus": { "type": "int", "label": "Extra Initiative bonus", "min": -20, "max": 20 },
         "spellcastingAbility": { "type": "enum", "enum": "ability", "label": "Spellcasting ability", "optional": true },
@@ -534,7 +558,13 @@
         },
         "spellSaveDc": { "label": "Spell save DC", "formula": "if spellcastingAbility == null then null else 8 + pb + mods[spellcastingAbility]" },
         "spellAttackBonus": { "label": "Spell attack bonus", "format": "signed", "formula": "if spellcastingAbility == null then null else pb + mods[spellcastingAbility]" },
-        "carryingCapacity": { "label": "Carrying capacity (lb.)", "formula": "abilities.str * 15" }
+        "carryingCapacity": { "label": "Carrying capacity (lb.)", "formula": "abilities.str * 15" },
+        "attacks": { "label": "Weapon attacks", "formula": "map(filter(weapons, w => typeOf(w.weapon) == 'record'), w => let wp = w.weapon; let ab = if wp.type == 'ranged' then 'dex' else if has(wp.properties, 'finesse') and mods.dex > mods.str then 'dex' else 'str'; {name: wp.name, toHit: mods[ab] + (if w.proficient then pb else 0) + wp.magicBonus, damage: text(asDice(wp.damage) + mods[ab] + wp.magicBonus), damageType: wp.damageType})" }
+      },
+      "state": {
+        "hp": { "type": "int", "label": "HP", "min": 0, "initial": "hp.current", "cap": "hp.max", "bar": true },
+        "tempHp": { "type": "int", "label": "Temp HP", "min": 0, "max": 1000, "initial": "hp.temp" },
+        "conditions": { "type": "list", "label": "Conditions", "max": 15, "of": { "type": "enum", "enum": "condition" }, "initial": "conditions" }
       },
       "checks": [
         { "require": "level >= 1 and level <= 20", "message": "Total class level must be 1 to 20 (it is {level}).", "path": "classes" },
@@ -601,7 +631,14 @@
         "initiative": { "label": "Initiative", "format": "signed", "formula": "initiativeOverride ?? mods.dex" },
         "passivePerception": { "label": "Passive Perception", "formula": "10 + skillBonus.perception" },
         "averageHp": { "label": "Average HP of its hit dice", "formula": "if hitDice == '' then null else floor(average(hitDice))" },
-        "space": { "label": "Space (ft.)", "formula": "enums.size[size].space" }
+        "space": { "label": "Space (ft.)", "formula": "enums.size[size].space" },
+        "attacks": { "label": "Attacks", "formula": "map(filter(actions + bonusActions + reactions + legendaryActions, a => a.toHit != null), a => {name: a.name, toHit: a.toHit, damage: a.damage, damageType: a.damageType})" },
+        "saveEffects": { "label": "Saving throws it forces", "formula": "map(filter(traits + actions + bonusActions + reactions + legendaryActions, a => a.saveDc != null and a.saveAbility != null), a => {name: a.name, dc: a.saveDc, ability: a.saveAbility, damage: a.damage, damageType: a.damageType})" }
+      },
+      "state": {
+        "hp": { "type": "int", "label": "HP", "min": 0, "initial": "hp", "cap": "hp", "bar": true },
+        "tempHp": { "type": "int", "label": "Temp HP", "min": 0, "max": 1000, "initial": "0" },
+        "conditions": { "type": "list", "label": "Conditions", "max": 15, "of": { "type": "enum", "enum": "condition" }, "initial": "[]" }
       },
       "checks": [
         { "when": "hitDice != ''", "require": "hp >= lowest(hitDice) and hp <= highest(hitDice)", "message": "HP {hp} can't be rolled on {hitDice} ({lowest(hitDice)} to {highest(hitDice)}).", "path": "hp" },
@@ -612,6 +649,7 @@
 
     "weapon": {
       "label": "Weapon",
+      "shared": true,
       "plural": "Weapons",
       "title": "name",
       "fields": {
@@ -651,6 +689,7 @@
 
     "armor": {
       "label": "Armor",
+      "shared": true,
       "plural": "Armor",
       "title": "name",
       "fields": {
@@ -678,6 +717,7 @@
 
     "spell": {
       "label": "Spell",
+      "shared": true,
       "plural": "Spells",
       "title": "name",
       "fields": {
@@ -728,6 +768,7 @@
 
     "item": {
       "label": "Item",
+      "shared": true,
       "plural": "Items",
       "title": "name",
       "fields": {
@@ -754,6 +795,7 @@
 
     "class": {
       "label": "Class",
+      "shared": true,
       "plural": "Classes",
       "title": "name",
       "fields": {
@@ -849,6 +891,108 @@
       "kinds": ["spell"],
       "params": { "critical": { "type": "bool", "label": "Critical hit" } },
       "formula": "if len(damage) == 0 then 0 else let d = asDice(join(map(damage, p => p.dice), '+')); if critical then d * 2 else d"
+    }
+  },
+  "actions": {
+    "attack": {
+      "label": "Attack",
+      "kinds": [
+        "character",
+        "monster"
+      ],
+      "target": true,
+      "description": "An attack roll against the target's AC; on a hit, damage (dice doubled on a natural 20) after its resistances and Temporary Hit Points.",
+      "params": {
+        "attack": {
+          "type": "choice",
+          "label": "Attack",
+          "options": "map(actor.attacks, a => a.name)"
+        },
+        "mode": {
+          "type": "enum",
+          "enum": "rollMode",
+          "label": "Roll"
+        }
+      },
+      "formula": "let a = find(actor.attacks, x => x.name == attack); let hit = roll(d20(mode) + a.toHit); let nat = natural(hit); let crit = nat == 20; let hits = crit or (nat != 1 and hit.total >= target.ac); let dmg = if hits and (a.damage ?? '') != '' then roll(if crit then asDice(a.damage) * 2 else asDice(a.damage)) else null; let after = if dmg == null then null else hurt(target, max(0, dmg.total), a.damageType); let dealt = if after == null then 0 else target.state.hp + target.state.tempHp - after.hp - after.tempHp; {text: actor.name + ' attacks ' + target.name + ' with ' + a.name + ': ' + (if crit then 'a critical hit' else if hits then 'a hit' else 'a miss') + (if dmg == null then '' else ', ' + damageText(dealt, a.damageType)) + (if after != null and after.hp == 0 then '. ' + target.name + ' is at 0 HP' else '') + '.', rolls: filter([{label: 'Attack against AC ' + text(target.ac), roll: hit}, if dmg == null then null else {label: 'Damage', roll: dmg}], x => x != null), changes: if after == null then [] else [{to: 'target', set: after}]}"
+    },
+    "forceSave": {
+      "label": "Force a saving throw",
+      "kinds": [
+        "monster"
+      ],
+      "target": true,
+      "description": "The target makes a saving throw against one of this monster's effects and takes its damage, or half on a success.",
+      "params": {
+        "effect": {
+          "type": "choice",
+          "label": "Effect",
+          "options": "map(actor.saveEffects, e => e.name)"
+        },
+        "half": {
+          "type": "bool",
+          "label": "Half damage on a success",
+          "default": true
+        }
+      },
+      "formula": "let e = find(actor.saveEffects, x => x.name == effect); let sv = roll(1d20 + target.saves[e.ability]); let ok = sv.total >= e.dc; let dmg = if (e.damage ?? '') != '' then roll(asDice(e.damage)) else null; let amount = if dmg == null then 0 else if ok then (if half then floor(dmg.total / 2) else 0) else dmg.total; let after = if dmg == null then null else hurt(target, amount, e.damageType); let dealt = if after == null then 0 else target.state.hp + target.state.tempHp - after.hp - after.tempHp; {text: target.name + ' makes a DC ' + text(e.dc) + ' ' + enums.ability[e.ability].name + ' saving throw against ' + actor.name + '\\'s ' + e.name + ': ' + (if ok then 'success' else 'failure') + (if dmg == null then '' else ', ' + damageText(dealt, e.damageType)) + (if after != null and after.hp == 0 then '. ' + target.name + ' is at 0 HP' else '') + '.', rolls: filter([{label: target.name + '\\'s save', roll: sv}, if dmg == null then null else {label: 'Damage', roll: dmg}], x => x != null), changes: if after == null or dealt == 0 then [] else [{to: 'target', set: after}]}"
+    },
+    "takeDamage": {
+      "label": "Take damage",
+      "kinds": [
+        "character",
+        "monster"
+      ],
+      "params": {
+        "amount": {
+          "type": "int",
+          "label": "Damage",
+          "min": 0,
+          "max": 1000,
+          "default": 1
+        },
+        "damageType": {
+          "type": "enum",
+          "enum": "damageType",
+          "label": "Type",
+          "optional": true
+        }
+      },
+      "formula": "let after = hurt(actor, amount, damageType); {text: actor.name + ' takes ' + damageText(actor.state.tempHp + actor.state.hp - after.tempHp - after.hp, damageType) + (if after.hp == 0 then ' and is at 0 HP' else '') + '.', changes: [{to: 'actor', set: after}]}"
+    },
+    "heal": {
+      "label": "Heal",
+      "kinds": [
+        "character",
+        "monster"
+      ],
+      "params": {
+        "amount": {
+          "type": "int",
+          "label": "Hit points",
+          "min": 0,
+          "max": 1000,
+          "default": 1
+        }
+      },
+      "formula": "let hp = min(actor.max.hp ?? (actor.state.hp + amount), actor.state.hp + amount); {text: actor.name + ' regains ' + text(hp - actor.state.hp) + ' HP.', changes: [{to: 'actor', set: {hp: hp}}]}"
+    },
+    "tempHp": {
+      "label": "Gain Temporary Hit Points",
+      "kinds": [
+        "character",
+        "monster"
+      ],
+      "params": {
+        "amount": {
+          "type": "int",
+          "label": "Temporary HP",
+          "min": 0,
+          "max": 1000,
+          "default": 1
+        }
+      },
+      "formula": "{text: actor.name + (if amount > actor.state.tempHp then ' gains ' + text(amount) + ' Temporary Hit Points.' else ' keeps its ' + text(actor.state.tempHp) + ' Temporary Hit Points (they do not add up).'), changes: [{to: 'actor', set: {tempHp: max(amount, actor.state.tempHp)}}]}"
     }
   },
   "imports": {

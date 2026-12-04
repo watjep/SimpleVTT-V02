@@ -176,7 +176,7 @@ export function createApp({ dbPath, assetDir, staticDir = null, log = console.er
       const rsId = p[1];
       if (req.method === 'GET' && p.length === 2) return send(res, 200, { counts: dataSets.counts(user, rsId) });
       if (p[2] === 'entry' && p.length === 4) {
-        if (req.method === 'GET') return send(res, 200, dataSets.read(user, rsId, p[3]));
+        if (req.method === 'GET') return send(res, 200, qs('refs') ? dataSets.readWithRefs(user, rsId, p[3]) : dataSets.read(user, rsId, p[3]));
         if (req.method === 'PUT') { const b = await readJson(req, { max: MAX_ENTRY }); return send(res, 200, dataSets.update(user, rsId, p[3], b.data, b.version)); }
         if (req.method === 'DELETE') { dataSets.remove(user, rsId, p[3]); return send(res, 204); }
       }

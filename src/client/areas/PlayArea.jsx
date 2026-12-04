@@ -104,7 +104,11 @@ function Table({ game, rs, session }) {
 
   useEffect(() => listen((m) => { if (m.t === 'ping') canvas.current?.renderer?.ping(m.x, m.y); }), []);
 
-  const tokens = useMemo(() => st.tokens.map((t) => ({ ...t, movable: gm || t.mine })), [st.tokens, gm]);
+  // A token's bar (hit points in 5e): the Rule Set's state field marked `bar`, shown when its state is sent to us.
+  const tokens = useMemo(() => st.tokens.map((t) => {
+    const bar = t.entry && t.state && Object.entries(rs.stateSpec(t.entry.kind)).find(([, s]) => s.bar)?.[0];
+    return { ...t, movable: gm || t.mine, bar: bar && typeof t.max?.[bar] === 'number' ? { value: t.state[bar], max: t.max[bar] } : null };
+  }), [st.tokens, gm, rs]);
   const sel = st.tokens.find((t) => t.id === selected);
   const map = st.map;
   const which = gmImage && map?.gm ? 'gm' : 'player';
@@ -144,7 +148,7 @@ function Table({ game, rs, session }) {
         </div>
         {gm && <ShowMap rs={rs} send={send} map={map} />}
         <AddToken rs={rs} gm={gm} session={session} send={send} />
-        {sel && <TokenPanel key={sel.id} t={sel} rs={rs} gm={gm} send={send} onClose={() => setSelected(null)} />}
+        {sel && <TokenPanel key={sel.id} t={sel} rs={rs} gm={gm} send={send} tokens={st.tokens} onClose={() => setSelected(null)} />}
         <Dice gm={gm} send={send} rolls={st.rolls} />
       </aside>
     </div>
@@ -198,12 +202,27 @@ function AddToken({ rs, gm, session, send }) {
   );
 }
 
-function ParamInputs({ rs, roll, params, setParams }) {
+function ParamInputs({ rs, roll, params, setParams, choices = {} }) {
   return Object.entries(roll.params ?? {}).map(([n, spec]) => {
+    if (spec.type === 'choice') {
+      const opts = choices[n] ?? [];
+      return (
+        <select key={n} value={params[n] ?? opts[0]?.id ?? ''} title={spec.label} onChange={(e) => setParams({ ...params, [n]: e.target.value })}>
+          {opts.length === 0 && <option value="">No {(spec.label ?? n).toLowerCase()}</option>}
+          {opts.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+        </select>
+      );
+    }
     const s = rs.resolve(spec);
     const v = params[n] ?? rs.defaultOf(spec);
+    if (s.type === 'int' || s.type === 'number') return (
+      <label key={n} className="row" style={{ gap: 4 }}>{s.label}
+        <input type="number" style={{ width: 64 }} min={s.min} max={s.max} value={v ?? ''} onChange={(e) => setParams({ ...params, [n]: e.target.value === '' ? null : Number(e.target.value) })} />
+      </label>
+    );
     if (s.type === 'enum') return (
-      <select key={n} value={v} title={s.label} onChange={(e) => setParams({ ...params, [n]: e.target.value })}>
+      <select key={n} value={v ?? ''} title={s.label} onChange={(e) => setParams({ ...params, [n]: e.target.value || null })}>
+        {s.optional && <option value="">{s.label}: none</option>}
         {rs.enumValues(s).map((x) => <option key={x.id} value={x.id}>{x.name ?? x.id}</option>)}
       </select>
     );
@@ -212,31 +231,123 @@ function ParamInputs({ rs, roll, params, setParams }) {
   });
 }
 
-function TokenPanel({ t, rs, gm, send, onClose }) {
-  const rolls = t.entry ? rs.rollsFor(t.entry.kind) : [];
+function TokenPanel({ t, rs, gm, send, tokens, onClose }) {
+  const mayAct = gm || t.mine;
+  const kind = t.entry?.kind;
+  const rolls = kind ? rs.rollsFor(kind) : [];
   const [rollId, setRollId] = useState(rolls[0]?.[0] ?? '');
   const [params, setParams] = useState({});
   const roll = rs.rolls[rollId];
   return (
     <div className="card">
       <div className="row"><h4 className="grow" style={{ margin: 0 }}>{t.name}</h4><button className="btn small" onClick={onClose}>✕</button></div>
-      {t.entry && <div className="muted" style={{ margin: '4px 0 8px' }}>{rs.kinds[t.entry.kind]?.label}{t.hidden ? ' · hidden from Players' : ''}</div>}
-      {roll && (gm || t.mine) && (
+      {kind && <div className="muted" style={{ margin: '4px 0 8px' }}>{rs.kinds[kind]?.label}{t.hidden ? ' · hidden from Players' : ''}</div>}
+      {t.state && <TokenState t={t} rs={rs} gm={gm} send={send} />}
+      {mayAct && kind && <Actions t={t} rs={rs} send={send} tokens={tokens} />}
+      {roll && mayAct && (
         <div className="row" style={{ marginBottom: 8 }}>
           <select value={rollId} onChange={(e) => { setRollId(e.target.value); setParams({}); }}>
             {rolls.map(([id, r]) => <option key={id} value={id}>{r.label}</option>)}
           </select>
           <ParamInputs rs={rs} roll={roll} params={params} setParams={setParams} />
-          <button className="btn primary" onClick={() => send({ t: 'roll', roll: rollId, token: t.id, params })}>Roll</button>
+          <button className="btn" onClick={() => send({ t: 'roll', roll: rollId, token: t.id, params })}>Roll</button>
         </div>
       )}
-      {(gm || t.mine) && (
+      {mayAct && (
         <div className="row">
           {gm && <button className="btn small" onClick={() => send({ t: 'edit', id: t.id, patch: { hidden: !t.hidden } })}>{t.hidden ? 'Show to Players' : 'Hide from Players'}</button>}
           {gm && <label className="row" style={{ gap: 4 }}>Size <input type="number" min={1} max={10} value={t.size} onChange={(e) => send({ t: 'edit', id: t.id, patch: { size: Number(e.target.value) } })} /></label>}
           <button className="btn small" onClick={() => { send({ t: 'remove', id: t.id }); onClose(); }}>Remove</button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** A token's live state, as its Rule Set kind describes it: numbers to type in, lists of choices to toggle. */
+function TokenState({ t, rs, gm, send }) {
+  const spec = rs.stateSpec(t.entry.kind);
+  const set = (f, v) => send({ t: 'setState', id: t.id, set: { [f]: v } });
+  return (
+    <div className="token-state">
+      {Object.entries(spec).map(([f, { spec: s, bar, label }]) => {
+        const r = rs.resolve(s);
+        const v = t.state[f];
+        if (r.type === 'int' || r.type === 'number') return (
+          <label key={f} className="row" style={{ gap: 6 }}>
+            <span className="grow">{label}</span>
+            <input type="number" style={{ width: 70 }} value={v ?? 0} onChange={(e) => set(f, Number(e.target.value))} />
+            {typeof t.max?.[f] === 'number' && <span className="muted">/ {t.max[f]}</span>}
+            {bar && typeof t.max?.[f] === 'number' && <span className="state-bar"><span style={{ width: `${Math.max(0, Math.min(100, (100 * v) / t.max[f]))}%` }} /></span>}
+          </label>
+        );
+        if (r.type === 'list' && rs.resolve(r.of).type === 'enum') {
+          const all = rs.enumValues(r.of);
+          const on = Array.isArray(v) ? v : [];
+          return (
+            <div key={f} style={{ margin: '4px 0' }}>
+              <div className="muted">{label}</div>
+              <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
+                {on.map((id) => <button key={id} className="pill pill-on" title="Remove" onClick={() => set(f, on.filter((x) => x !== id))}>{all.find((x) => x.id === id)?.name ?? id} ✕</button>)}
+                <select value="" onChange={(e) => e.target.value && set(f, [...on, e.target.value])}>
+                  <option value="">+ Add</option>
+                  {all.filter((x) => !on.includes(x.id)).map((x) => <option key={x.id} value={x.id}>{x.name ?? x.id}</option>)}
+                </select>
+              </div>
+            </div>
+          );
+        }
+        return null;
+      })}
+      {gm && <button className="btn small" style={{ marginTop: 4 }} title="Start again from the Data Set entry" onClick={() => send({ t: 'resetState', id: t.id })}>Reset from sheet</button>}
+    </div>
+  );
+}
+
+/** The Rule Set's actions for this token: pick one, its options and a target, and the server does the rest. */
+function Actions({ t, rs, send, tokens }) {
+  const list = rs.actionsFor(t.entry.kind);
+  const [id, setId] = useState(list[0]?.[0] ?? '');
+  const [params, setParams] = useState({});
+  const [target, setTarget] = useState('');
+  const [actor, setActor] = useState(null);
+  const a = rs.actions[id];
+  // Choices (which weapon, which effect) come from the token's entry, with the entries it refers to.
+  useEffect(() => {
+    let live = true;
+    get(`/datasets/${encodeURIComponent(rs.id)}/entry/${t.entry.id}?refs=1`).then((e) => {
+      const value = rs.withRefs(e.kind, e.data, (k, rid) => e.refs?.[rid] ?? null);
+      if (live) setActor(rs.actorRecord(e.kind, value, { name: t.name, state: t.state ?? {}, max: t.max ?? {} }));
+    }).catch(() => live && setActor(null));
+    return () => { live = false; };
+  }, [t.entry.id, rs]);
+  if (!list.length) return null;
+  const choices = actor && a ? Object.fromEntries(Object.entries(a.params ?? {}).filter(([, s]) => s.type === 'choice').map(([n]) => [n, rs.actionOptions(id, n, actor)])) : {};
+  const others = tokens.filter((x) => x.id !== t.id && x.entry);
+  const tgt = target || others[0]?.id || '';
+  return (
+    <div className="action-box">
+      <div className="row" style={{ gap: 6 }}>
+        <select value={id} onChange={(e) => { setId(e.target.value); setParams({}); }}>
+          {list.map(([aid, x]) => <option key={aid} value={aid}>{x.label}</option>)}
+        </select>
+        {a?.target && (
+          <select value={tgt} onChange={(e) => setTarget(e.target.value)} title="Target">
+            {others.length === 0 && <option value="">No other tokens</option>}
+            {others.map((x) => <option key={x.id} value={x.id}>→ {x.name}</option>)}
+          </select>
+        )}
+      </div>
+      {a && (
+        <div className="row" style={{ gap: 6, marginTop: 6 }}>
+          <ParamInputs rs={rs} roll={a} params={params} setParams={setParams} choices={choices} />
+          <button className="btn primary" disabled={a.target && !tgt}
+            onClick={() => send({ t: 'act', action: id, token: t.id, target: a.target ? tgt : null, params: { ...Object.fromEntries(Object.entries(choices).map(([n, o]) => [n, o[0]?.id])), ...params } })}>
+            {a.label}
+          </button>
+        </div>
+      )}
+      {a?.description && <div className="muted" style={{ marginTop: 4, fontSize: 12 }}>{a.description}</div>}
     </div>
   );
 }
@@ -263,6 +374,9 @@ function Dice({ gm, send, rolls }) {
         {rolls.map((r) => (
           <div className="roll-entry" key={r.id}>
             <div className="row"><span className="grow"><strong>{r.by}</strong> {r.label}{r.secret && <span className="pill" style={{ marginLeft: 6 }}>secret</span>}</span><span className="roll-total">{r.total}</span></div>
+            {r.rolls ? r.rolls.map((x, k) => (
+              <div className="muted mono" key={k}>{x.label}: {x.dice} <DiceParts parts={x.parts} mod={x.mod} /> = {x.total}</div>
+            )) : (
             <div className="muted mono">
               {r.parts.map((pt, i) => (
                 <span key={i}>{i > 0 && ' + '}{pt.count}d{pt.sides} [{pt.rolls.map((x, j) => (
@@ -270,9 +384,22 @@ function Dice({ gm, send, rolls }) {
               ))}
               {r.mod ? ` ${r.mod > 0 ? '+' : '−'} ${Math.abs(r.mod)}` : ''}
             </div>
+            )}
           </div>
         ))}
       </div>
     </div>
+  );
+}
+
+function DiceParts({ parts, mod }) {
+  return (
+    <>
+      {parts.map((pt, i) => (
+        <span key={i}>{i > 0 && ' + '}[{pt.rolls.map((x, j) => (
+          <span key={j} className={pt.kept.includes(j) ? '' : 'die-dropped'}>{j > 0 && ', '}{x}</span>))}]</span>
+      ))}
+      {mod ? ` ${mod > 0 ? '+' : '−'} ${Math.abs(mod)}` : ''}
+    </>
   );
 }

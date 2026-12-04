@@ -1,6 +1,7 @@
 // A game's table: the map on show, its tokens, the dice log, and everyone connected. The server holds the one
 // true state; each change is checked here and then sent to every connection, filtered for its role (Players
-// never receive hidden tokens, GM-only hot spots or the GM image).
+// never receive hidden tokens, GM-only hot spots or the GM image, or the live state of tokens that are not theirs).
+// Actions (an attack, healing) are Rule Set formulas run here; their changes go into tokens' live state.
 import { randomUUID, randomInt } from 'node:crypto';
 import { Dice, parseDice, run, parse, ScriptError, display } from '../rules/script.js';
 import { ROLL_LOG_SIZE } from './db.js';
@@ -33,7 +34,12 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
     };
     return {
       map,
-      tokens: state.tokens.filter((t) => gm || !t.hidden).map((t) => ({ ...t, mine: t.owner === member.accountId })),
+      tokens: state.tokens.filter((t) => gm || !t.hidden).map((t) => {
+        const mine = t.owner === member.accountId;
+        if (gm || mine) return { ...t, mine };
+        const { state: _s, max: _m, ...rest } = t;
+        return { ...rest, mine };
+      }),
     };
   }
 
@@ -52,12 +58,24 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
   }
   const sendState = (gameId, state) => broadcast(gameId, (m) => ({ t: 'state', ...view(state, m) }));
 
+  /** Resolves ref fields (a character's weapons) from the Data Set. */
+  const refLookup = (ruleSetId) => (kind, id) => {
+    const e = dataSets.get(ruleSetId, String(id));
+    return e && (!kind || e.kind === kind) ? e : null;
+  };
+  /** A token's live state ({state, max}) started from its entry, or nothing for kinds without state. */
+  function freshState(rs, e) {
+    if (!e || !Object.keys(rs.stateSpec(e.kind)).length) return {};
+    try { return rs.initialState(e.kind, rs.withRefs(e.kind, e.data, refLookup(rs.id))); } catch { return {}; }
+  }
+
   /** Tokens for a module map's placements, titled from their Data Set entries. */
   function tokensFor(map, ruleSetId) {
+    const rs = ruleSets.get(ruleSetId);
     return map.tokens.map((t, i) => {
       const e = t.entry ? dataSets.get(ruleSetId, t.entry.id) : null;
       return { id: randomUUID(), name: t.name || e?.title || 'Token', entry: e ? { kind: e.kind, id: e.id } : null, owner: null,
-        x: t.x, y: t.y, size: t.size, hidden: t.hidden, color: COLORS[i % COLORS.length] };
+        x: t.x, y: t.y, size: t.size, hidden: t.hidden, color: COLORS[i % COLORS.length], ...freshState(rs, e) };
     });
   }
 
@@ -84,7 +102,7 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       if (!gm && e.ownerId !== member.accountId) throw new Error('You can only place your own characters.');
       const at = { x: cell(x) ?? 1, y: cell(y) ?? 1 };
       state.tokens.push({ id: randomUUID(), name: e.title, entry: { kind: e.kind, id: e.id }, owner: gm ? null : member.accountId,
-        ...at, size: 1, hidden: false, color: COLORS[state.tokens.length % COLORS.length] });
+        ...at, size: 1, hidden: false, color: COLORS[state.tokens.length % COLORS.length], ...freshState(rs, e) });
     },
     move(member, state, { id, x, y }) {
       const t = token(state, id, member);
@@ -99,6 +117,23 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       if ('size' in patch && Number.isInteger(patch.size) && patch.size >= 1 && patch.size <= 10) t.size = patch.size;
       if ('name' in patch && typeof patch.name === 'string') t.name = patch.name.trim().slice(0, 80) || t.name;
       if ('owner' in patch) t.owner = patch.owner == null ? null : Number(patch.owner);
+    },
+    /** Sets fields of a token's live state by hand (the GM, or a player for their own token). */
+    setState(member, state, { id, set }) {
+      const t = token(state, id, member);
+      if (member.role !== 'gm' && t.owner !== member.accountId) throw new Error('That token is not yours.');
+      if (!t.entry || !t.state) throw new Error('That token keeps no state.');
+      const rs = ruleSets.get(game(member.gameId).ruleSetId);
+      t.state = rs.applyState(t.entry.kind, t.state, typeof set === 'object' && set ? set : {}, t.max ?? {});
+    },
+    /** Starts a token's live state again from its Data Set entry (after a rest, or when the entry changed). */
+    resetState(member, state, { id }) {
+      gmOnly(member);
+      const t = token(state, id, member);
+      const g = game(member.gameId);
+      const e = t.entry && dataSets.get(g.ruleSetId, t.entry.id);
+      if (!e) throw new Error('That token has no Data Set entry.');
+      Object.assign(t, freshState(ruleSets.get(g.ruleSetId), e));
     },
     remove(member, state, { id }) {
       const t = token(state, id, member);
@@ -153,12 +188,48 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
     }
     const result = dice.roll(rng);
     const secret = member.role === 'gm' && !!msg.secret;
+    logRow(member, { label, result: { dice: result.dice, parts: result.parts, mod: result.mod }, total: result.total, secret });
+  }
+
+  function logRow(member, { label, result, total, secret }) {
     const id = Number(db.q('INSERT INTO rolls (game_id, account_id, username, label, result, total, secret, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(member.gameId, member.accountId, member.username, label, JSON.stringify({ dice: result.dice, parts: result.parts, mod: result.mod }),
-        Math.round(result.total), secret ? 1 : 0, Date.now()).lastInsertRowid);
+      .run(member.gameId, member.accountId, member.username, label, JSON.stringify(result), Math.round(total), secret ? 1 : 0, Date.now()).lastInsertRowid);
     db.q('DELETE FROM rolls WHERE game_id = ? AND id <= ?').run(member.gameId, id - ROLL_LOG_SIZE);
     const row = rollRow(db.q('SELECT * FROM rolls WHERE id = ?').get(id));
     broadcast(member.gameId, (m) => (!secret || m.role === 'gm' || m.accountId === member.accountId ? { t: 'roll', roll: row } : null));
+  }
+
+  /**
+   * An action: {action, token, target, params}. The Rule Set's formula rolls the dice and says how tokens' state
+   * changes; the server applies that, stores it and logs it. Actions with a hidden token are logged for the GM only.
+   */
+  function act(member, msg) {
+    const g = game(member.gameId);
+    const rs = ruleSets.get(g.ruleSetId);
+    const state = load(member.gameId);
+    const a = rs.actions[msg.action];
+    if (!a) throw new Error('Unknown action.');
+    const t = token(state, msg.token, member);
+    if (member.role !== 'gm' && t.owner !== member.accountId) throw new Error('You can only act for your own tokens.');
+    const record = (tok) => {
+      const e = tok.entry && dataSets.get(g.ruleSetId, tok.entry.id);
+      if (!e) throw new Error(`${tok.name} has no Data Set entry.`);
+      if (!tok.state) Object.assign(tok, freshState(rs, e));
+      return rs.actorRecord(e.kind, rs.withRefs(e.kind, e.data, refLookup(rs.id)), { name: tok.name, state: tok.state ?? {}, max: tok.max ?? {} });
+    };
+    const target = a.target ? token(state, msg.target, member) : null;
+    let out;
+    try {
+      out = rs.runAction(msg.action, record(t), target && record(target), typeof msg.params === 'object' && msg.params ? msg.params : {}, { rng });
+    } catch (e) { throw new Error(e.message); }
+    for (const c of out.changes) {
+      const tok = c.to === 'actor' ? t : target;
+      tok.state = rs.applyState(tok.entry.kind, tok.state ?? {}, c.set, tok.max ?? {});
+    }
+    store(member.gameId, state);
+    sendState(member.gameId, state);
+    const last = out.rolls[out.rolls.length - 1];
+    logRow(member, { label: out.text, result: { action: msg.action, rolls: out.rolls }, total: last?.total ?? 0, secret: t.hidden || !!target?.hidden });
   }
 
   /** A new connection from a member of a game. */
@@ -176,6 +247,7 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       try { msg = JSON.parse(text); } catch { return; }
       try {
         if (msg.t === 'roll') return roll(member, msg);
+        if (msg.t === 'act') return act(member, msg);
         if (msg.t === 'ping') {
           if (cell(msg.x) == null || cell(msg.y) == null) return;
           return broadcast(member.gameId, () => ({ t: 'ping', x: msg.x, y: msg.y, by: member.username }));

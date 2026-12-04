@@ -165,3 +165,10 @@ table.grid code { white-space: pre-wrap; word-break: break-word; }
 .map-side { border-right: 0; border-left: 1px solid var(--line); padding: 14px; }
 .markdown h2, .markdown h3, .markdown h4 { margin: 12px 0 6px; }
 .markdown p, .markdown ul { margin: 0 0 8px; }
+
+/* Play: token state and actions */
+.token-state { border-top: 1px solid var(--border, #2a2e36); padding: 8px 0; margin-bottom: 8px; display: grid; gap: 6px; }
+.state-bar { display: inline-block; width: 60px; height: 6px; background: #2a2e36; border-radius: 3px; overflow: hidden; }
+.state-bar > span { display: block; height: 100%; background: #5fbf6a; }
+.pill-on { cursor: pointer; border: none; }
+.action-box { border-top: 1px solid var(--border, #2a2e36); padding: 8px 0; margin-bottom: 8px; }

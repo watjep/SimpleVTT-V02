@@ -52,6 +52,11 @@ Data Set entries through the Rule Set's `imports.foundry` rules (5e maps the dnd
 weapons, armor, spells and gear). Images go into a new Assets folder. Walls, lights, roll tables, playlists and
 macros are not imported yet.
 
+Actions as data: tokens keep live state (hit points, temporary HP, conditions) that the Rule Set describes, with
+an HP bar on the map. Pick a token and the Rule Set's actions appear: attack a target with a weapon the
+character holds, force a save with a monster's effect, take damage (resistances and temporary HP apply), heal.
+The server rolls, applies the result and logs every roll. Data Set forms pick linked entries and assets from lists.
+
 Next: fog of war and lighting in the Map Renderer, and encounters with initiative.
 
 ## License of game content

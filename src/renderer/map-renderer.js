@@ -6,6 +6,7 @@
 //   const r = new MapRenderer(canvas, { onTokenDrop: (id, x, y) => …, onCellClick: (cell, e) => … });
 //   r.setMap({ src: url, grid: { size: 50, offsetX: 0, offsetY: 0, feet: 5 } });
 //   r.setTokens([{ id: 'a', x: 10, y: 4, size: 1, name: 'Haku', color: '#d8a24a', hidden: false, movable: true }]);
+//   (a token may also carry bar: {value, max}, drawn as a bar above it)
 //   r.setHotspots([{ id: 'h', x: 3, y: 3, w: 2, h: 2, title: 'Pool', players: false }]);
 //   r.destroy();
 // Token and hot spot positions are in grid cells.
@@ -314,6 +315,16 @@ export class MapRenderer {
         ctx.fillRect(cx - tw / 2 - 4, ty - 1, tw + 8, g.size * 0.22 + 5);
         ctx.fillStyle = '#fff';
         ctx.fillText(t.name, cx, ty + 1);
+      }
+      // A bar over the token, {value, max} (hit points in 5e); the Rule Set says which state field it is.
+      if (t.bar && t.bar.max > 0) {
+        const frac = Math.max(0, Math.min(1, t.bar.value / t.bar.max));
+        const bw = n * g.size * 0.8, bh = Math.max(4, g.size * 0.09);
+        const bx = cx - bw / 2, by = cy - r - bh - 2;
+        ctx.fillStyle = 'rgba(0,0,0,0.75)';
+        ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+        ctx.fillStyle = frac > 0.5 ? '#5fbf6a' : frac > 0.25 ? '#e0b040' : '#e05a4a';
+        ctx.fillRect(bx, by, bw * frac, bh);
       }
       ctx.restore();
     }

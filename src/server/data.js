@@ -52,13 +52,15 @@ export function createRuleSets({ db, bundled }) {
 
 /**
  * Data Sets: GMs read and write every entry. Players read and write only their own entries, and only of kinds the
- * Rule Set marks `"players": true` (characters in 5e).
+ * Rule Set marks `"players": true` (characters in 5e). Everyone may read entries of kinds marked `"shared": true`
+ * (catalogs such as weapons and spells), so players can pick from them.
  */
 export function createDataSets({ db, ruleSets }) {
   const row = (r) => r && { id: r.id, kind: r.kind, title: r.title, ownerId: r.ownerId, owner: r.owner, version: r.version, updatedAt: r.updatedAt, data: JSON.parse(r.data) };
   const COLS = 'e.id, e.kind, e.title, e.owner_id AS ownerId, u.username AS owner, e.version, e.updated_at AS updatedAt, e.data';
   const get = (rsId, id) => row(db.q(`SELECT ${COLS} FROM entries e LEFT JOIN accounts u ON u.id = e.owner_id WHERE e.ruleset_id = ? AND e.id = ?`).get(rsId, id));
-  const canSee = (user, e) => user.gm || e.ownerId === user.id;
+  const sharedKind = (rsId, kind) => { try { return !!ruleSets.get(rsId).kinds[kind]?.shared; } catch { return false; } };
+  const canSee = (user, e, rsId) => user.gm || e.ownerId === user.id || sharedKind(rsId, e.kind);
   const kindOf = (rs, kind) => {
     if (!rs.kinds[kind]) throw new HttpError(404, `The Rule Set has no kind "${kind}".`);
     return rs.kinds[kind];
@@ -77,18 +79,30 @@ export function createDataSets({ db, ruleSets }) {
     counts(user, rsId) {
       const rows = db.q('SELECT kind, owner_id AS ownerId FROM entries WHERE ruleset_id = ?').all(rsId);
       const out = {};
-      for (const r of rows) if (canSee(user, r)) out[r.kind] = (out[r.kind] ?? 0) + 1;
+      for (const r of rows) if (canSee(user, r, rsId)) out[r.kind] = (out[r.kind] ?? 0) + 1;
       return out;
     },
     list(user, rsId, kind) {
       ruleSets.get(rsId);
       return db.q(`SELECT ${COLS} FROM entries e LEFT JOIN accounts u ON u.id = e.owner_id WHERE e.ruleset_id = ? AND e.kind = ? ORDER BY e.title COLLATE NOCASE`)
-        .all(rsId, kind).map(row).filter((e) => canSee(user, e)).map(({ data, ...e }) => e);
+        .all(rsId, kind).map(row).filter((e) => canSee(user, e, rsId)).map(({ data, ...e }) => e);
     },
     read(user, rsId, id) {
       const e = get(rsId, id);
-      if (!e || !canSee(user, e)) throw notFound();
+      if (!e || !canSee(user, e, rsId)) throw notFound();
       return e;
+    },
+    /** An entry plus the entries its ref fields name (a character's weapons): {...entry, refs: {id: entry}}. */
+    readWithRefs(user, rsId, id) {
+      const e = this.read(user, rsId, id);
+      const rs = ruleSets.get(rsId);
+      const refs = {};
+      rs.withRefs(e.kind, e.data, (kind, rid) => {
+        const r = get(rsId, rid);
+        if (r && (!kind || r.kind === kind)) refs[rid] = r;
+        return r;
+      });
+      return { ...e, refs };
     },
     create(user, rsId, kind, data) {
       const rs = ruleSets.get(rsId);
@@ -117,7 +131,7 @@ export function createDataSets({ db, ruleSets }) {
     update(user, rsId, id, data, version) {
       const rs = ruleSets.get(rsId);
       const e = get(rsId, id);
-      if (!e || !canSee(user, e)) throw notFound();
+      if (!e || !canSee(user, e, rsId) || (!user.gm && e.ownerId !== user.id)) throw notFound();
       mayWrite(user, rs, e.kind);
       if (version != null && version !== e.version) throw new HttpError(409, 'Someone else changed this entry. Reload it first.', {}, { version: e.version });
       const value = checked(rs, e.kind, data);
@@ -128,7 +142,7 @@ export function createDataSets({ db, ruleSets }) {
     remove(user, rsId, id) {
       const rs = ruleSets.get(rsId);
       const e = get(rsId, id);
-      if (!e || !canSee(user, e)) throw notFound();
+      if (!e || !canSee(user, e, rsId) || (!user.gm && e.ownerId !== user.id)) throw notFound();
       mayWrite(user, rs, e.kind);
       db.q('DELETE FROM entries WHERE id = ?').run(id);
     },

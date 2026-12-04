@@ -1,5 +1,36 @@
 // A form built from a Rule Set kind's field specs. Nothing here knows about any game system.
+import { useEffect, useState } from 'react';
 import { parseDice } from '../../rules/script.js';
+import { get } from '../api.js';
+
+// Pickers for ref fields (other Data Set entries) and asset fields (files in the Assets area). Lists are loaded
+// once per page and shared by every picker.
+const lists = new Map();
+function useList(url) {
+  const [items, setItems] = useState(lists.get(url)?.items ?? null);
+  useEffect(() => {
+    let p = lists.get(url);
+    if (!p) { p = { promise: get(url).then((r) => (p.items = r.entries ?? r.assets ?? [])).catch(() => (p.items = [])) }; lists.set(url, p); }
+    let live = true;
+    p.promise.then((x) => live && setItems(x));
+    return () => { live = false; };
+  }, [url]);
+  return items;
+}
+/** Call after entries or assets change so pickers load again. */
+export const forgetPickerLists = () => lists.clear();
+
+function Picker({ cls, url, value, onChange, label, none }) {
+  const items = useList(url);
+  const known = items?.some((x) => String(x.id) === String(value));
+  return (
+    <select className={cls} value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
+      <option value="">{items == null ? 'Loading…' : none}</option>
+      {value && items && !known && <option value={value}>(missing: {value})</option>}
+      {items?.map((x) => <option key={x.id} value={String(x.id)}>{label(x)}</option>)}
+    </select>
+  );
+}
 
 /** Errors keyed by path, for the fields to show under themselves. */
 export function errorsByPath(errors) {
@@ -121,9 +152,14 @@ function Input({ ruleSet, spec: s, path, value, onChange, errs, invalid }) {
         </div>
       );
     }
-    case 'ref': case 'asset':
-      return <input className={cls} value={value ?? ''} placeholder={s.type === 'asset' ? 'Asset id (the Assets area comes next)' : `${s.kind ?? 'Entry'} id`}
-        onChange={(e) => onChange(e.target.value || null)} />;
+    case 'ref':
+      return s.kind
+        ? <Picker cls={cls} url={`/datasets/${encodeURIComponent(ruleSet.id)}/${s.kind}`} value={value} onChange={onChange}
+            none={`No ${(ruleSet.kinds[s.kind]?.label ?? s.kind).toLowerCase()}`} label={(x) => x.title} />
+        : <input className={cls} value={value ?? ''} placeholder="Entry id" onChange={(e) => onChange(e.target.value || null)} />;
+    case 'asset':
+      return <Picker cls={cls} url={`/library/all${s.accept ? `?kind=${s.accept}` : ''}`} value={value} onChange={onChange}
+        none="None" label={(x) => x.name} />;
     default:
       return <span className="bad">Unknown field type {s.type}</span>;
   }

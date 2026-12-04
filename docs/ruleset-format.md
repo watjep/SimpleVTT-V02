@@ -21,6 +21,7 @@ parse and use only names it can see. All problems are listed at once (`RuleSetEr
 | `types` | Reusable field shapes |
 | `kinds` | The kinds of thing a Data Set holds |
 | `rolls` | Named rolls and the dice they make |
+| `actions` | What tokens do at the table: attack, force a save, take damage, heal |
 | `imports` | How outside formats map onto kinds (`imports.foundry` for Foundry VTT modules) |
 
 ## Enums
@@ -86,6 +87,25 @@ Every field is an object with a `type` and optional `label`, `default`, `help`, 
 - `checks` must hold before an entry is saved. `when` (optional) limits a check to some entries; `message` may
   hold `{formula}` placeholders; `path` names the field the message belongs to.
 - `title` names the field used as the entry's name; `token: true` marks kinds that can stand on a map.
+- `players: true` lets players make and change their own entries of the kind; `shared: true` lets everyone read
+  every entry of it (catalogs such as weapons and spells, so players can pick them).
+- A `ref` field (`{"type": "ref", "kind": "weapon"}`) holds the id of another entry. Derived values see the
+  entry it names (its fields plus `id` and `title`), so a character's attacks come from the weapons it holds.
+
+### Live state
+
+`state` lists what changes on a token during play, apart from the Data Set entry (which stays as written):
+
+```json
+"state": {
+  "hp":         { "type": "int", "label": "HP", "min": 0, "initial": "hp.current", "cap": "hp.max", "bar": true },
+  "conditions": { "type": "list", "of": { "type": "enum", "enum": "condition" }, "initial": "conditions" }
+}
+```
+
+Each field is a field spec plus `initial` (a formula over the entry, giving the value when the token is placed or
+reset) and `cap` (optional, a formula giving the most it can be). `bar: true` marks the field drawn as a bar over the
+token. Numbers are clamped to `min` and the cap. The GM sees every token's state; players see their own tokens'.
 
 ## Rolls
 
@@ -98,6 +118,27 @@ Every field is an object with a `type` and optional `label`, `default`, `help`, 
 ```
 
 The formula gives dice (or a number). It sees the params, and the names that every kind in `kinds` has.
+
+## Actions
+
+```json
+"attack": {
+  "label": "Attack", "kinds": ["character", "monster"], "target": true,
+  "params": {
+    "attack": { "type": "choice", "label": "Attack", "options": "map(actor.attacks, a => a.name)" },
+    "mode":   { "type": "enum", "enum": "rollMode" }
+  },
+  "formula": "let a = ...; let hit = roll(d20(mode) + a.toHit); { text: ..., rolls: [{label: 'Attack', roll: hit}], changes: [{to: 'target', set: {hp: ...}}] }"
+}
+```
+
+An action is what a token does at the table. Its formula sees `actor` and, when `target` is true, `target`: each is
+the token's entry (refs resolved) with its derived values, plus `name`, `state` and `max`. It also sees its params.
+A `choice` param offers the values its `options` formula gives for the actor (a list of names, or of `{id, name}`).
+
+The formula gives `{text, rolls, changes}`: `text` for the roll log, `rolls` as `[{label, roll}]` with each dice
+roll, and `changes` as `[{to: "actor" | "target", set: {field: value}}]`. The server applies the changes to the
+tokens' state (clamped as above) and logs the action. An action with a hidden token is logged for the GM only.
 
 ## Imports
 

@@ -8,6 +8,8 @@
 //   kinds      the kinds of thing a Data Set holds (character, monster, weapon): stored fields, derived values
 //              worked out by formulas, and checks that must hold before an entry is saved
 //   rolls      named rolls (an ability check, a saving throw) whose formula gives the dice to roll
+//   actions    things a token does at the table (an attack, a saving throw it forces, healing): a formula that
+//              rolls dice and says how the live state of tokens changes (each kind's `state`, such as hit points)
 //   imports    how outside formats map onto kinds (imports.foundry: Foundry VTT Actors and Items -> entries)
 // See docs/ruleset-format.md for the full description.
 
@@ -31,6 +33,7 @@ const BASE_TYPES = new Set(['text', 'int', 'number', 'bool', 'enum', 'dice', 'li
 const NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const ID_RE = /^[a-z0-9][a-z0-9._-]*$/;
 const RESERVED = new Set(['enums', 'tables', 'self', 'kind']);
+const ACTION_NAMES = new Set(['actor', 'target']);
 
 /** Loads and checks a Rule Set. Throws RuleSetError listing every problem found. */
 export function loadRuleSet(json) {
@@ -47,6 +50,7 @@ export function loadRuleSet(json) {
   const types = json.types ?? {};
   const kinds = json.kinds ?? {};
   const rolls = json.rolls ?? {};
+  const actions = json.actions ?? {};
   const builtinNames = new Set(Object.keys(builtins()));
 
   // Enums
@@ -142,6 +146,17 @@ export function loadRuleSet(json) {
       });
     });
     if (k.title && !Object.hasOwn(k.fields, k.title)) p(`${where}: title "${k.title}" is not one of its fields`);
+    // Live state: fields a token keeps at the table (hit points, conditions), started from the entry by `initial`
+    // and capped by `cap`, both formulas in the entry's scope.
+    c.state = {};
+    for (const [f, spec] of Object.entries(k.state ?? {})) {
+      const w = `${where} state "${f}"`;
+      if (!NAME_RE.test(f)) p(`${w}: its name must be a name`);
+      const { initial, cap, bar, ...fieldSpec } = spec ?? {};
+      checkSpec(fieldSpec, w);
+      if (typeof initial !== 'string') { p(`${w} needs an initial formula`); continue; }
+      c.state[f] = { spec: fieldSpec, initial: compile(initial, `${w} (initial)`, known), max: cap ? compile(cap, `${w} (cap)`, known) : null, bar: !!bar };
+    }
     compiled.kinds[id] = c;
   }
 
@@ -158,6 +173,29 @@ export function loadRuleSet(json) {
     const known = new Set([...globalNames, ...Object.keys(params), ...shared, ...(rk.length ? ['self'] : [])]);
     const tree = compile(r.formula, where, known);
     if (tree) compiled.rolls[id] = tree;
+  }
+
+  // Actions: a formula that sees the acting token (`actor`), its target (`target`, when the action has one) and
+  // its params, rolls dice with roll(), and gives {text, rolls: [{label, roll}], changes: [{to, set}]}.
+  compiled.actions = {};
+  for (const [id, a] of Object.entries(actions)) {
+    const where = `action "${id}"`;
+    if (!NAME_RE.test(id)) p(`${where}: its id must be a name`);
+    const ak = a.kinds ?? [];
+    if (!Array.isArray(ak) || !ak.length) { p(`${where}: kinds must list the kinds that can do it`); continue; }
+    for (const k of ak) if (!kinds[k]) p(`${where}: unknown kind "${k}"`);
+    const params = a.params ?? {};
+    const options = {};
+    for (const [n, spec] of Object.entries(params)) {
+      if (!NAME_RE.test(n) || RESERVED.has(n) || ACTION_NAMES.has(n) || globalNames.has(n)) p(`${where} param "${n}" needs a name of its own`);
+      if (spec?.type === 'choice') {
+        if (typeof spec.options !== 'string') { p(`${where} param "${n}": a choice needs an options formula`); continue; }
+        options[n] = compile(spec.options, `${where} param "${n}" (options)`, new Set([...globalNames, 'actor']));
+      } else checkSpec(spec, `${where} param "${n}"`);
+    }
+    const known = new Set([...globalNames, ...Object.keys(params), 'actor', ...(a.target ? ['target'] : [])]);
+    const tree = typeof a.formula === 'string' ? compile(a.formula, where, known) : (p(`${where} needs a formula`), null);
+    if (tree) compiled.actions[id] = { tree, options };
   }
 
   // Imports: per outside format, a list of rules {from, when, kind, fields: {field: formula}}; the first rule
@@ -197,6 +235,7 @@ export class RuleSet {
     this.enums = Object.fromEntries(Object.entries(json.enums ?? {}).map(([id, e]) => [id, e]));
     this.kinds = json.kinds ?? {};
     this.rolls = json.rolls ?? {};
+    this.actions = json.actions ?? {};
     this.functions = json.functions ?? {};
     this.tables = json.tables ?? {};
     this.types = json.types ?? {};
@@ -387,6 +426,117 @@ export class RuleSet {
     return { ok: all.length === 0, value, errors: all };
   }
 
+  /** The actions a token of this kind can take: [[id, action]]. */
+  actionsFor(kindId) {
+    return Object.entries(this.actions).filter(([, a]) => (a.kinds ?? []).includes(kindId));
+  }
+
+  /** The live state a kind keeps on a token: {field: {spec, bar}}. */
+  stateSpec(kindId) {
+    return Object.fromEntries(Object.entries(this.compiled.kinds[kindId]?.state ?? {}).map(([f, s]) => [f, { spec: s.spec, bar: s.bar, label: s.spec.label ?? f }]));
+  }
+
+  /** A token's starting state and its caps, from its entry: {state, max}. */
+  initialState(kindId, value, opts = {}) {
+    const st = this.compiled.kinds[kindId]?.state ?? {};
+    const scope = this.entryScope(kindId, value, opts);
+    const state = {}, max = {};
+    for (const [f, s] of Object.entries(st)) {
+      try { if (s.max) max[f] = run(s.max, scope); } catch { /* no cap */ }
+      let v;
+      try { v = run(s.initial, scope); } catch { v = undefined; }
+      state[f] = this.cleanStateValue(s.spec, v, max[f]);
+    }
+    return { state, max };
+  }
+
+  cleanStateValue(spec, v, max) {
+    const errors = [];
+    let out = this.cleanValue(spec, v, 'state', errors);
+    if (typeof out === 'number' && typeof max === 'number') out = Math.min(out, max);
+    if (typeof out === 'number' && spec.min != null) out = Math.max(out, spec.min);
+    return out;
+  }
+
+  /** Applies `set` ({field: value}) to a token's state: unknown fields are refused, values cleaned and capped. */
+  applyState(kindId, state, set, max = {}) {
+    const st = this.compiled.kinds[kindId]?.state ?? {};
+    const next = { ...state };
+    for (const [f, v] of Object.entries(set ?? {})) {
+      if (!st[f]) throw new ScriptError(`A ${this.kinds[kindId]?.label ?? kindId} has no state "${f}"`);
+      // Out-of-range numbers are clamped rather than refused: damage takes hit points to 0, healing stops at max.
+      const s = st[f].spec;
+      const n = typeof v === 'number' && (this.resolve(s).type === 'int' || this.resolve(s).type === 'number') ? clampNum(v, s, max[f]) : v;
+      next[f] = this.cleanStateValue(s, n, max[f]);
+    }
+    return next;
+  }
+
+  /**
+   * Replaces ref fields (ids of other entries) with those entries, one level deep, for formulas that need them
+   * (a character's weapons). `lookup(kind, id)` gives {id, title, data} or null. Never store the result.
+   */
+  withRefs(kindId, value, lookup) {
+    const walk = (spec, v) => {
+      const s = this.resolve(spec);
+      if (v == null) return v;
+      if (s.type === 'ref') { const e = typeof v === 'string' ? lookup(s.kind, v) : null; return e ? { ...e.data, id: e.id, title: e.title } : null; }
+      if (s.type === 'list' && Array.isArray(v)) return v.map((x) => walk(s.of, x));
+      if (s.type === 'object' && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, s.fields[k] ? walk(s.fields[k], x) : x]));
+      if (s.type === 'record' && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(s.of, x)]));
+      return v;
+    };
+    const k = this.kind(kindId);
+    return Object.fromEntries(Object.entries(value ?? {}).map(([f, v]) => [f, k.fields[f] ? walk(k.fields[f], v) : v]));
+  }
+
+  /** A token as actions see it: its entry's fields and derived values, plus name, kind and live state. */
+  actorRecord(kindId, value, { name = '', state = {}, max = {} } = {}) {
+    const { values } = this.derive(kindId, value);
+    return { ...value, ...values, kind: kindId, name, state, max };
+  }
+
+  /** The choices a choice param offers this actor: [{id, name}]. */
+  actionOptions(actionId, param, actor) {
+    const tree = this.compiled.actions[actionId]?.options[param];
+    if (!tree) return [];
+    let out;
+    try { out = run(tree, this.globalScope().child({ actor })); } catch { return []; }
+    return (Array.isArray(out) ? out : []).map((o) => (o && typeof o === 'object' ? { id: String(o.id ?? o.name), name: String(o.name ?? o.id) } : { id: String(o), name: String(o) }));
+  }
+
+  /**
+   * Runs an action. Returns {text, rolls: [{label, dice, total, parts, mod}], changes: [{to: 'actor'|'target', set}]}.
+   * Throws ScriptError with a message for the player when it cannot be done.
+   */
+  runAction(actionId, actor, target, params = {}, opts = {}) {
+    const a = this.actions[actionId];
+    const c = this.compiled.actions[actionId];
+    if (!a || !c) throw new ScriptError(`Unknown action "${actionId}"`);
+    if (!(a.kinds ?? []).includes(actor.kind)) throw new ScriptError(`A ${this.kinds[actor.kind]?.label ?? actor.kind} cannot ${a.label}`);
+    if (a.target && !target) throw new ScriptError(`${a.label} needs a target`);
+    const p = {};
+    for (const [n, spec] of Object.entries(a.params ?? {})) {
+      if (spec.type === 'choice') {
+        const opts2 = this.actionOptions(actionId, n, actor);
+        const v = params[n] ?? opts2[0]?.id;
+        if (!opts2.some((o) => o.id === String(v))) throw new ScriptError(`Choose the ${(spec.label ?? n).toLowerCase()} first`);
+        p[n] = String(v);
+      } else {
+        const errors = [];
+        p[n] = params[n] === undefined ? this.defaultOf(spec) : this.cleanValue(spec, params[n], n, errors);
+        if (errors.length) throw new ScriptError(errors[0].message);
+      }
+    }
+    const out = run(c.tree, this.globalScope(opts).child({ ...p, actor, target: a.target ? target : null }));
+    if (typeOf(out) !== 'record') throw new ScriptError(`Action "${actionId}" gave ${typeOf(out)}, not a result`);
+    const rolls = (Array.isArray(out.rolls) ? out.rolls : []).filter((r) => r && typeOf(r.roll) === 'record' && typeof r.roll.total === 'number')
+      .map((r) => ({ label: display(r.label ?? ''), dice: r.roll.dice, total: r.roll.total, parts: r.roll.parts, mod: r.roll.mod }));
+    const changes = (Array.isArray(out.changes) ? out.changes : []).filter((x) => x && (x.to === 'actor' || x.to === 'target') && typeOf(x.set) === 'record')
+      .map((x) => ({ to: x.to, set: x.set }));
+    return { text: display(out.text ?? a.label), rolls, changes };
+  }
+
   /** The rolls an entry of this kind can make: [[id, roll]]. */
   rollsFor(kindId) {
     return Object.entries(this.rolls).filter(([, r]) => (r.kinds ?? []).includes(kindId));
@@ -474,6 +624,14 @@ export class RuleSet {
     return t ? String(t) : `Untitled ${k.label ?? kindId}`;
   }
 }
+
+const clampNum = (v, spec, max) => {
+  let n = v;
+  if (spec.min != null) n = Math.max(n, spec.min);
+  if (spec.max != null) n = Math.min(n, spec.max);
+  if (typeof max === 'number') n = Math.min(n, max);
+  return spec.type === 'int' ? Math.round(n) : n;
+};
 
 const truthyVal = (v) => !(v === false || v === null || v === undefined || v === 0 || v === '');
 

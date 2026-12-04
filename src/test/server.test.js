@@ -175,6 +175,62 @@ test('the table: maps, hidden tokens, moves, rolls', async () => {
   g.ws.close(); p.ws.close();
 });
 
+test('the table: token state and Rule Set actions', async () => {
+  // A weapon is a shared catalog entry: the GM makes it, the player can read it and pick it for their character.
+  const sword = await gm.call('POST', `/api/datasets/${RS}/weapon`, { data: { name: 'Longsword', category: 'martial', type: 'melee', damage: '1d8', damageType: 'slashing' } });
+  assert.equal(sword.status, 201, JSON.stringify(sword.body));
+  assert.equal((await player.call('GET', `/api/datasets/${RS}/weapon`)).body.entries.length, 1);
+  assert.equal((await player.call('PUT', `/api/datasets/${RS}/entry/${sword.body.id}`, { data: { name: 'Mine' } })).status, 404);
+  const pc = await player.call('PUT', `/api/datasets/${RS}/entry/${playerCharId}`, { data: { name: 'Haku', weapons: [{ weapon: sword.body.id }] }, version: 2 });
+  assert.equal(pc.status, 200, JSON.stringify(pc.body));
+  const withRefs = await player.call('GET', `/api/datasets/${RS}/entry/${playerCharId}?refs=1`);
+  assert.equal(withRefs.body.refs[sword.body.id].title, 'Longsword');
+
+  const g = await connect(gm);
+  const p = await connect(player);
+  try {
+    const gs = await g.next('hello');
+    const goblin = gs.tokens.find((t) => !t.mine && t.entry?.kind === 'monster');
+    assert.equal(goblin.state.hp, 7);
+    assert.equal(goblin.max.hp, 7);
+    const mine = (await p.next('hello')).tokens.find((t) => t.mine);
+    assert.equal(typeof mine.state.hp, 'number');
+    // The GM shows the goblin; the player sees it but not its hit points.
+    g.send({ t: 'edit', id: goblin.id, patch: { hidden: false } });
+    const seen = (await p.next('state')).tokens.find((t) => t.id === goblin.id);
+    assert.equal(seen.state, undefined);
+    await g.next('state');
+    // The player attacks it with the longsword they picked: the Rule Set rolls and says what happens to its HP.
+    p.send({ t: 'act', action: 'attack', token: mine.id, target: goblin.id, params: { attack: 'Longsword', mode: 'normal' } });
+    const roll = (await g.next('roll')).roll;
+    assert.equal(roll.action, 'attack');
+    assert.ok(roll.rolls.length >= 1);
+    assert.match(roll.label + roll.rolls[0].label, /Longsword/, JSON.stringify(roll));
+    const after = (await g.next('state')).tokens.find((t) => t.id === goblin.id);
+    const dealt = roll.rolls.length > 1 ? roll.rolls[1].total : 0;
+    assert.equal(after.state.hp, Math.max(0, 7 - dealt));
+    // Players can't act for tokens that aren't theirs; a missing choice is refused.
+    p.send({ t: 'act', action: 'heal', token: goblin.id, params: { amount: 3 } });
+    assert.match((await p.next('error')).message, /your own/);
+    p.send({ t: 'act', action: 'attack', token: mine.id, target: goblin.id, params: { attack: 'Spoon' } });
+    assert.match((await p.next('error')).message, /Choose the attack/);
+    // Healing never goes past the cap; damage types go through the Rule Set's resistances.
+    g.send({ t: 'act', action: 'heal', token: goblin.id, params: { amount: 100 } });
+    assert.equal((await g.next('state')).tokens.find((t) => t.id === goblin.id).state.hp, 7);
+    g.send({ t: 'act', action: 'takeDamage', token: goblin.id, params: { amount: 5, damageType: 'fire' } });
+    assert.equal((await g.next('state')).tokens.find((t) => t.id === goblin.id).state.hp, 2);
+    // The GM or the owner sets state directly; the GM can start again from the sheet.
+    p.send({ t: 'setState', id: mine.id, set: { conditions: ['poisoned'] } });
+    // The player may still have states from the GM's actions queued: wait for the one with the change.
+    for (let st; !(st = (await p.next('state')).tokens.find((t) => t.id === mine.id).state).conditions.length;);
+    p.send({ t: 'setState', id: goblin.id, set: { hp: 99 } });
+    assert.ok(await p.next('error'));
+    g.msgs.length = 0;
+    g.send({ t: 'resetState', id: goblin.id });
+    for (let st; (st = (await g.next('state')).tokens.find((t) => t.id === goblin.id).state).hp !== 7;);
+  } finally { g.ws.close(); p.ws.close(); }
+});
+
 test('strangers cannot open the table', async () => {
   const s = client();
   await s.call('POST', '/api/register', { username: 'Stranger', password: 'password3' });
