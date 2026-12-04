@@ -1,0 +1,1245 @@
+{
+ "name": "SRD 5.2 weapons and armor",
+ "description": "The 38 weapons and 13 armors (with the Shield) of the System Reference Document 5.2. Entries already in the Data Set (by name) are left as they are.",
+ "license": "System Reference Document 5.2 by Wizards of the Coast LLC, CC-BY-4.0 (see ATTRIBUTION.md).",
+ "entries": [
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Club",
+    "category": "simple",
+    "type": "melee",
+    "damage": "1d4",
+    "damageType": "bludgeoning",
+    "versatile": "",
+    "properties": [
+     "light"
+    ],
+    "range": {
+     "normal": 0,
+     "long": 0
+    },
+    "ammunition": "",
+    "mastery": "slow",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 1,
+     "coin": "sp"
+    },
+    "weight": 2
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Dagger",
+    "category": "simple",
+    "type": "melee",
+    "damage": "1d4",
+    "damageType": "piercing",
+    "versatile": "",
+    "properties": [
+     "finesse",
+     "light",
+     "thrown"
+    ],
+    "range": {
+     "normal": 20,
+     "long": 60
+    },
+    "ammunition": "",
+    "mastery": "nick",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 2,
+     "coin": "gp"
+    },
+    "weight": 1
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Greatclub",
+    "category": "simple",
+    "type": "melee",
+    "damage": "1d8",
+    "damageType": "bludgeoning",
+    "versatile": "",
+    "properties": [
+     "twoHanded"
+    ],
+    "range": {
+     "normal": 0,
+     "long": 0
+    },
+    "ammunition": "",
+    "mastery": "push",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 2,
+     "coin": "sp"
+    },
+    "weight": 10
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Handaxe",
+    "category": "simple",
+    "type": "melee",
+    "damage": "1d6",
+    "damageType": "slashing",
+    "versatile": "",
+    "properties": [
+     "light",
+     "thrown"
+    ],
+    "range": {
+     "normal": 20,
+     "long": 60
+    },
+    "ammunition": "",
+    "mastery": "vex",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 5,
+     "coin": "gp"
+    },
+    "weight": 2
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Javelin",
+    "category": "simple",
+    "type": "melee",
+    "damage": "1d6",
+    "damageType": "piercing",
+    "versatile": "",
+    "properties": [
+     "thrown"
+    ],
+    "range": {
+     "normal": 30,
+     "long": 120
+    },
+    "ammunition": "",
+    "mastery": "slow",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 5,
+     "coin": "sp"
+    },
+    "weight": 2
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Light Hammer",
+    "category": "simple",
+    "type": "melee",
+    "damage": "1d4",
+    "damageType": "bludgeoning",
+    "versatile": "",
+    "properties": [
+     "light",
+     "thrown"
+    ],
+    "range": {
+     "normal": 20,
+     "long": 60
+    },
+    "ammunition": "",
+    "mastery": "nick",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 2,
+     "coin": "gp"
+    },
+    "weight": 2
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Mace",
+    "category": "simple",
+    "type": "melee",
+    "damage": "1d6",
+    "damageType": "bludgeoning",
+    "versatile": "",
+    "properties": [],
+    "range": {
+     "normal": 0,
+     "long": 0
+    },
+    "ammunition": "",
+    "mastery": "sap",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 5,
+     "coin": "gp"
+    },
+    "weight": 4
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Quarterstaff",
+    "category": "simple",
+    "type": "melee",
+    "damage": "1d6",
+    "damageType": "bludgeoning",
+    "versatile": "1d8",
+    "properties": [
+     "versatile"
+    ],
+    "range": {
+     "normal": 0,
+     "long": 0
+    },
+    "ammunition": "",
+    "mastery": "topple",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 2,
+     "coin": "sp"
+    },
+    "weight": 4
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Sickle",
+    "category": "simple",
+    "type": "melee",
+    "damage": "1d4",
+    "damageType": "slashing",
+    "versatile": "",
+    "properties": [
+     "light"
+    ],
+    "range": {
+     "normal": 0,
+     "long": 0
+    },
+    "ammunition": "",
+    "mastery": "nick",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 1,
+     "coin": "gp"
+    },
+    "weight": 2
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Spear",
+    "category": "simple",
+    "type": "melee",
+    "damage": "1d6",
+    "damageType": "piercing",
+    "versatile": "1d8",
+    "properties": [
+     "thrown",
+     "versatile"
+    ],
+    "range": {
+     "normal": 20,
+     "long": 60
+    },
+    "ammunition": "",
+    "mastery": "sap",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 1,
+     "coin": "gp"
+    },
+    "weight": 3
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Dart",
+    "category": "simple",
+    "type": "ranged",
+    "damage": "1d4",
+    "damageType": "piercing",
+    "versatile": "",
+    "properties": [
+     "finesse",
+     "thrown"
+    ],
+    "range": {
+     "normal": 20,
+     "long": 60
+    },
+    "ammunition": "",
+    "mastery": "vex",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 5,
+     "coin": "cp"
+    },
+    "weight": 0.25
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Light Crossbow",
+    "category": "simple",
+    "type": "ranged",
+    "damage": "1d8",
+    "damageType": "piercing",
+    "versatile": "",
+    "properties": [
+     "ammunition",
+     "loading",
+     "twoHanded"
+    ],
+    "range": {
+     "normal": 80,
+     "long": 320
+    },
+    "ammunition": "Bolt",
+    "mastery": "slow",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 25,
+     "coin": "gp"
+    },
+    "weight": 5
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Shortbow",
+    "category": "simple",
+    "type": "ranged",
+    "damage": "1d6",
+    "damageType": "piercing",
+    "versatile": "",
+    "properties": [
+     "ammunition",
+     "twoHanded"
+    ],
+    "range": {
+     "normal": 80,
+     "long": 320
+    },
+    "ammunition": "Arrow",
+    "mastery": "vex",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 25,
+     "coin": "gp"
+    },
+    "weight": 2
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Sling",
+    "category": "simple",
+    "type": "ranged",
+    "damage": "1d4",
+    "damageType": "bludgeoning",
+    "versatile": "",
+    "properties": [
+     "ammunition"
+    ],
+    "range": {
+     "normal": 30,
+     "long": 120
+    },
+    "ammunition": "Bullet",
+    "mastery": "slow",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 1,
+     "coin": "sp"
+    },
+    "weight": 0
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Battleaxe",
+    "category": "martial",
+    "type": "melee",
+    "damage": "1d8",
+    "damageType": "slashing",
+    "versatile": "1d10",
+    "properties": [
+     "versatile"
+    ],
+    "range": {
+     "normal": 0,
+     "long": 0
+    },
+    "ammunition": "",
+    "mastery": "topple",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 10,
+     "coin": "gp"
+    },
+    "weight": 4
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Flail",
+    "category": "martial",
+    "type": "melee",
+    "damage": "1d8",
+    "damageType": "bludgeoning",
+    "versatile": "",
+    "properties": [],
+    "range": {
+     "normal": 0,
+     "long": 0
+    },
+    "ammunition": "",
+    "mastery": "sap",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 10,
+     "coin": "gp"
+    },
+    "weight": 2
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Glaive",
+    "category": "martial",
+    "type": "melee",
+    "damage": "1d10",
+    "damageType": "slashing",
+    "versatile": "",
+    "properties": [
+     "heavy",
+     "reach",
+     "twoHanded"
+    ],
+    "range": {
+     "normal": 0,
+     "long": 0
+    },
+    "ammunition": "",
+    "mastery": "graze",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 20,
+     "coin": "gp"
+    },
+    "weight": 6
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Greataxe",
+    "category": "martial",
+    "type": "melee",
+    "damage": "1d12",
+    "damageType": "slashing",
+    "versatile": "",
+    "properties": [
+     "heavy",
+     "twoHanded"
+    ],
+    "range": {
+     "normal": 0,
+     "long": 0
+    },
+    "ammunition": "",
+    "mastery": "cleave",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 30,
+     "coin": "gp"
+    },
+    "weight": 7
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Greatsword",
+    "category": "martial",
+    "type": "melee",
+    "damage": "2d6",
+    "damageType": "slashing",
+    "versatile": "",
+    "properties": [
+     "heavy",
+     "twoHanded"
+    ],
+    "range": {
+     "normal": 0,
+     "long": 0
+    },
+    "ammunition": "",
+    "mastery": "graze",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 50,
+     "coin": "gp"
+    },
+    "weight": 6
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Halberd",
+    "category": "martial",
+    "type": "melee",
+    "damage": "1d10",
+    "damageType": "slashing",
+    "versatile": "",
+    "properties": [
+     "heavy",
+     "reach",
+     "twoHanded"
+    ],
+    "range": {
+     "normal": 0,
+     "long": 0
+    },
+    "ammunition": "",
+    "mastery": "cleave",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 20,
+     "coin": "gp"
+    },
+    "weight": 6
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Lance",
+    "category": "martial",
+    "type": "melee",
+    "damage": "1d10",
+    "damageType": "piercing",
+    "versatile": "",
+    "properties": [
+     "heavy",
+     "reach",
+     "twoHanded"
+    ],
+    "range": {
+     "normal": 0,
+     "long": 0
+    },
+    "ammunition": "",
+    "mastery": "topple",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 10,
+     "coin": "gp"
+    },
+    "weight": 6
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Longsword",
+    "category": "martial",
+    "type": "melee",
+    "damage": "1d8",
+    "damageType": "slashing",
+    "versatile": "1d10",
+    "properties": [
+     "versatile"
+    ],
+    "range": {
+     "normal": 0,
+     "long": 0
+    },
+    "ammunition": "",
+    "mastery": "sap",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 15,
+     "coin": "gp"
+    },
+    "weight": 3
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Maul",
+    "category": "martial",
+    "type": "melee",
+    "damage": "2d6",
+    "damageType": "bludgeoning",
+    "versatile": "",
+    "properties": [
+     "heavy",
+     "twoHanded"
+    ],
+    "range": {
+     "normal": 0,
+     "long": 0
+    },
+    "ammunition": "",
+    "mastery": "topple",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 10,
+     "coin": "gp"
+    },
+    "weight": 10
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Morningstar",
+    "category": "martial",
+    "type": "melee",
+    "damage": "1d8",
+    "damageType": "piercing",
+    "versatile": "",
+    "properties": [],
+    "range": {
+     "normal": 0,
+     "long": 0
+    },
+    "ammunition": "",
+    "mastery": "sap",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 15,
+     "coin": "gp"
+    },
+    "weight": 4
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Pike",
+    "category": "martial",
+    "type": "melee",
+    "damage": "1d10",
+    "damageType": "piercing",
+    "versatile": "",
+    "properties": [
+     "heavy",
+     "reach",
+     "twoHanded"
+    ],
+    "range": {
+     "normal": 0,
+     "long": 0
+    },
+    "ammunition": "",
+    "mastery": "push",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 5,
+     "coin": "gp"
+    },
+    "weight": 18
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Rapier",
+    "category": "martial",
+    "type": "melee",
+    "damage": "1d8",
+    "damageType": "piercing",
+    "versatile": "",
+    "properties": [
+     "finesse"
+    ],
+    "range": {
+     "normal": 0,
+     "long": 0
+    },
+    "ammunition": "",
+    "mastery": "vex",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 25,
+     "coin": "gp"
+    },
+    "weight": 2
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Scimitar",
+    "category": "martial",
+    "type": "melee",
+    "damage": "1d6",
+    "damageType": "slashing",
+    "versatile": "",
+    "properties": [
+     "finesse",
+     "light"
+    ],
+    "range": {
+     "normal": 0,
+     "long": 0
+    },
+    "ammunition": "",
+    "mastery": "nick",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 25,
+     "coin": "gp"
+    },
+    "weight": 3
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Shortsword",
+    "category": "martial",
+    "type": "melee",
+    "damage": "1d6",
+    "damageType": "piercing",
+    "versatile": "",
+    "properties": [
+     "finesse",
+     "light"
+    ],
+    "range": {
+     "normal": 0,
+     "long": 0
+    },
+    "ammunition": "",
+    "mastery": "vex",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 10,
+     "coin": "gp"
+    },
+    "weight": 2
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Trident",
+    "category": "martial",
+    "type": "melee",
+    "damage": "1d8",
+    "damageType": "piercing",
+    "versatile": "1d10",
+    "properties": [
+     "thrown",
+     "versatile"
+    ],
+    "range": {
+     "normal": 20,
+     "long": 60
+    },
+    "ammunition": "",
+    "mastery": "topple",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 5,
+     "coin": "gp"
+    },
+    "weight": 4
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Warhammer",
+    "category": "martial",
+    "type": "melee",
+    "damage": "1d8",
+    "damageType": "bludgeoning",
+    "versatile": "1d10",
+    "properties": [
+     "versatile"
+    ],
+    "range": {
+     "normal": 0,
+     "long": 0
+    },
+    "ammunition": "",
+    "mastery": "push",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 15,
+     "coin": "gp"
+    },
+    "weight": 5
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "War Pick",
+    "category": "martial",
+    "type": "melee",
+    "damage": "1d8",
+    "damageType": "piercing",
+    "versatile": "1d10",
+    "properties": [
+     "versatile"
+    ],
+    "range": {
+     "normal": 0,
+     "long": 0
+    },
+    "ammunition": "",
+    "mastery": "sap",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 5,
+     "coin": "gp"
+    },
+    "weight": 2
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Whip",
+    "category": "martial",
+    "type": "melee",
+    "damage": "1d4",
+    "damageType": "slashing",
+    "versatile": "",
+    "properties": [
+     "finesse",
+     "reach"
+    ],
+    "range": {
+     "normal": 0,
+     "long": 0
+    },
+    "ammunition": "",
+    "mastery": "slow",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 2,
+     "coin": "gp"
+    },
+    "weight": 3
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Blowgun",
+    "category": "martial",
+    "type": "ranged",
+    "damage": "1",
+    "damageType": "piercing",
+    "versatile": "",
+    "properties": [
+     "ammunition",
+     "loading"
+    ],
+    "range": {
+     "normal": 25,
+     "long": 100
+    },
+    "ammunition": "Needle",
+    "mastery": "vex",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 10,
+     "coin": "gp"
+    },
+    "weight": 1
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Hand Crossbow",
+    "category": "martial",
+    "type": "ranged",
+    "damage": "1d6",
+    "damageType": "piercing",
+    "versatile": "",
+    "properties": [
+     "ammunition",
+     "light",
+     "loading"
+    ],
+    "range": {
+     "normal": 30,
+     "long": 120
+    },
+    "ammunition": "Bolt",
+    "mastery": "vex",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 75,
+     "coin": "gp"
+    },
+    "weight": 3
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Heavy Crossbow",
+    "category": "martial",
+    "type": "ranged",
+    "damage": "1d10",
+    "damageType": "piercing",
+    "versatile": "",
+    "properties": [
+     "ammunition",
+     "heavy",
+     "loading",
+     "twoHanded"
+    ],
+    "range": {
+     "normal": 100,
+     "long": 400
+    },
+    "ammunition": "Bolt",
+    "mastery": "push",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 50,
+     "coin": "gp"
+    },
+    "weight": 18
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Longbow",
+    "category": "martial",
+    "type": "ranged",
+    "damage": "1d8",
+    "damageType": "piercing",
+    "versatile": "",
+    "properties": [
+     "ammunition",
+     "heavy",
+     "twoHanded"
+    ],
+    "range": {
+     "normal": 150,
+     "long": 600
+    },
+    "ammunition": "Arrow",
+    "mastery": "slow",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 50,
+     "coin": "gp"
+    },
+    "weight": 2
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Musket",
+    "category": "martial",
+    "type": "ranged",
+    "damage": "1d12",
+    "damageType": "piercing",
+    "versatile": "",
+    "properties": [
+     "ammunition",
+     "loading",
+     "twoHanded"
+    ],
+    "range": {
+     "normal": 40,
+     "long": 120
+    },
+    "ammunition": "Bullet",
+    "mastery": "slow",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 500,
+     "coin": "gp"
+    },
+    "weight": 10
+   }
+  },
+  {
+   "kind": "weapon",
+   "data": {
+    "name": "Pistol",
+    "category": "martial",
+    "type": "ranged",
+    "damage": "1d10",
+    "damageType": "piercing",
+    "versatile": "",
+    "properties": [
+     "ammunition",
+     "loading"
+    ],
+    "range": {
+     "normal": 30,
+     "long": 90
+    },
+    "ammunition": "Bullet",
+    "mastery": "vex",
+    "magicBonus": 0,
+    "cost": {
+     "amount": 250,
+     "coin": "gp"
+    },
+    "weight": 3
+   }
+  },
+  {
+   "kind": "armor",
+   "data": {
+    "name": "Padded Armor",
+    "type": "light",
+    "ac": 11,
+    "dex": "full",
+    "strength": 0,
+    "stealthDisadvantage": true,
+    "magicBonus": 0,
+    "cost": {
+     "amount": 5,
+     "coin": "gp"
+    },
+    "weight": 8
+   }
+  },
+  {
+   "kind": "armor",
+   "data": {
+    "name": "Leather Armor",
+    "type": "light",
+    "ac": 11,
+    "dex": "full",
+    "strength": 0,
+    "stealthDisadvantage": false,
+    "magicBonus": 0,
+    "cost": {
+     "amount": 10,
+     "coin": "gp"
+    },
+    "weight": 10
+   }
+  },
+  {
+   "kind": "armor",
+   "data": {
+    "name": "Studded Leather Armor",
+    "type": "light",
+    "ac": 12,
+    "dex": "full",
+    "strength": 0,
+    "stealthDisadvantage": false,
+    "magicBonus": 0,
+    "cost": {
+     "amount": 45,
+     "coin": "gp"
+    },
+    "weight": 13
+   }
+  },
+  {
+   "kind": "armor",
+   "data": {
+    "name": "Hide Armor",
+    "type": "medium",
+    "ac": 12,
+    "dex": "max2",
+    "strength": 0,
+    "stealthDisadvantage": false,
+    "magicBonus": 0,
+    "cost": {
+     "amount": 10,
+     "coin": "gp"
+    },
+    "weight": 12
+   }
+  },
+  {
+   "kind": "armor",
+   "data": {
+    "name": "Chain Shirt",
+    "type": "medium",
+    "ac": 13,
+    "dex": "max2",
+    "strength": 0,
+    "stealthDisadvantage": false,
+    "magicBonus": 0,
+    "cost": {
+     "amount": 50,
+     "coin": "gp"
+    },
+    "weight": 20
+   }
+  },
+  {
+   "kind": "armor",
+   "data": {
+    "name": "Scale Mail",
+    "type": "medium",
+    "ac": 14,
+    "dex": "max2",
+    "strength": 0,
+    "stealthDisadvantage": true,
+    "magicBonus": 0,
+    "cost": {
+     "amount": 50,
+     "coin": "gp"
+    },
+    "weight": 45
+   }
+  },
+  {
+   "kind": "armor",
+   "data": {
+    "name": "Breastplate",
+    "type": "medium",
+    "ac": 14,
+    "dex": "max2",
+    "strength": 0,
+    "stealthDisadvantage": false,
+    "magicBonus": 0,
+    "cost": {
+     "amount": 400,
+     "coin": "gp"
+    },
+    "weight": 20
+   }
+  },
+  {
+   "kind": "armor",
+   "data": {
+    "name": "Half Plate Armor",
+    "type": "medium",
+    "ac": 15,
+    "dex": "max2",
+    "strength": 0,
+    "stealthDisadvantage": true,
+    "magicBonus": 0,
+    "cost": {
+     "amount": 750,
+     "coin": "gp"
+    },
+    "weight": 40
+   }
+  },
+  {
+   "kind": "armor",
+   "data": {
+    "name": "Ring Mail",
+    "type": "heavy",
+    "ac": 14,
+    "dex": "none",
+    "strength": 0,
+    "stealthDisadvantage": true,
+    "magicBonus": 0,
+    "cost": {
+     "amount": 30,
+     "coin": "gp"
+    },
+    "weight": 40
+   }
+  },
+  {
+   "kind": "armor",
+   "data": {
+    "name": "Chain Mail",
+    "type": "heavy",
+    "ac": 16,
+    "dex": "none",
+    "strength": 13,
+    "stealthDisadvantage": true,
+    "magicBonus": 0,
+    "cost": {
+     "amount": 75,
+     "coin": "gp"
+    },
+    "weight": 55
+   }
+  },
+  {
+   "kind": "armor",
+   "data": {
+    "name": "Splint Armor",
+    "type": "heavy",
+    "ac": 17,
+    "dex": "none",
+    "strength": 15,
+    "stealthDisadvantage": true,
+    "magicBonus": 0,
+    "cost": {
+     "amount": 200,
+     "coin": "gp"
+    },
+    "weight": 60
+   }
+  },
+  {
+   "kind": "armor",
+   "data": {
+    "name": "Plate Armor",
+    "type": "heavy",
+    "ac": 18,
+    "dex": "none",
+    "strength": 15,
+    "stealthDisadvantage": true,
+    "magicBonus": 0,
+    "cost": {
+     "amount": 1500,
+     "coin": "gp"
+    },
+    "weight": 65
+   }
+  },
+  {
+   "kind": "armor",
+   "data": {
+    "name": "Shield",
+    "type": "shield",
+    "ac": 2,
+    "dex": "none",
+    "strength": 0,
+    "stealthDisadvantage": false,
+    "magicBonus": 0,
+    "cost": {
+     "amount": 10,
+     "coin": "gp"
+    },
+    "weight": 6
+   }
+  }
+ ]
+}

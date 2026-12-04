@@ -1,0 +1,218 @@
+{
+  "format": "simplevtt.ruleset/1",
+  "id": "twin-sixes",
+  "name": "Twin Sixes",
+  "version": "0.1.0",
+  "description": "A small, original game written for SimpleVTT to show that a Rule Set need not look like 5e: roll two six-sided dice plus a stat. On 10 or more you get what you want, on 7 to 9 you get it at a cost, on 6 or less things go wrong. Heroes take harm instead of losing hit points, threats have a tier, and gear and powers are shared catalogs.",
+  "license": {
+    "name": "CC0-1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode",
+    "source": "SimpleVTT",
+    "attribution": "Twin Sixes is an original game written for SimpleVTT and dedicated to the public domain (CC0 1.0)."
+  },
+  "enums": {
+    "stat": {
+      "label": "Stat",
+      "values": [
+        { "id": "might", "name": "Might" }, { "id": "grace", "name": "Grace" },
+        { "id": "wits", "name": "Wits" }, { "id": "heart", "name": "Heart" }
+      ]
+    },
+    "edge": {
+      "label": "Edge",
+      "values": [
+        { "id": "even", "name": "Even" },
+        { "id": "edge", "name": "With an edge (roll 3, keep the best 2)" },
+        { "id": "snag", "name": "With a snag (roll 3, keep the worst 2)" }
+      ]
+    },
+    "tier": {
+      "label": "Tier",
+      "values": [ { "id": "1", "name": "Minion" }, { "id": "2", "name": "Rival" }, { "id": "3", "name": "Nemesis" } ]
+    },
+    "condition": {
+      "label": "Condition",
+      "values": [
+        { "id": "shaken", "name": "Shaken", "summary": "-1 to every roll.", "color": "#c06a2b" },
+        { "id": "pinned", "name": "Pinned", "summary": "Can't move; rolls against it get an edge.", "color": "#5470c6" },
+        { "id": "inspired", "name": "Inspired", "summary": "+1 to the next roll.", "color": "#2e9d6a" },
+        { "id": "out", "name": "Out of it", "summary": "Down and out until mended.", "color": "#555555" }
+      ]
+    },
+    "powerArea": {
+      "label": "Area",
+      "values": [
+        { "id": "circle", "name": "Burst" }, { "id": "cone", "name": "Spray" },
+        { "id": "line", "name": "Beam" }, { "id": "square", "name": "Zone" }
+      ]
+    }
+  },
+  "functions": {
+    "twin": {
+      "params": ["edge"],
+      "description": "The dice of a roll: two d6, or three keeping the best or worst two.",
+      "body": "if edge == 'edge' then 3d6kh2 else if edge == 'snag' then 3d6kl2 else 2d6"
+    },
+    "nudge": {
+      "params": ["t"],
+      "description": "What a token's conditions add to its rolls: Shaken -1, Inspired +1.",
+      "body": "let c = t.state.conditions ?? []; (if has(c, 'shaken') then -1 else 0) + (if has(c, 'inspired') then 1 else 0)"
+    },
+    "band": {
+      "params": ["total"],
+      "description": "How a roll went: 'hit' on 10+, 'cost' on 7-9, 'miss' on 6 or less.",
+      "body": "if total >= 10 then 'hit' else if total >= 7 then 'cost' else 'miss'"
+    },
+    "bandText": {
+      "params": ["b"],
+      "body": "{hit: 'a clean hit', cost: 'a hit at a cost', miss: 'a miss'}[b]"
+    },
+    "harmed": {
+      "params": ["t", "amount"],
+      "description": "A token's harm after taking some, less its armor (never below 0).",
+      "body": "max(0, t.state.harm - max(0, amount - (t.armor ?? 0)))"
+    }
+  },
+  "kinds": {
+    "hero": {
+      "label": "Hero",
+      "plural": "Heroes",
+      "title": "name",
+      "token": true,
+      "players": true,
+      "combat": { "initiative": "act", "tiebreak": "stats.grace", "speed": "30" },
+      "vision": { "darkvision": "if seesInDark then 30 else 0" },
+      "fields": {
+        "name": { "type": "text", "label": "Name", "max": 60, "required": true },
+        "concept": { "type": "text", "label": "Concept", "max": 80 },
+        "stats": { "type": "record", "keys": "stat", "label": "Stats", "of": { "type": "int", "min": -1, "max": 3, "default": 0 } },
+        "armor": { "type": "int", "label": "Armor (harm it stops)", "min": 0, "max": 3, "default": 0 },
+        "seesInDark": { "type": "bool", "label": "Sees in the dark (30 ft.)" },
+        "gear": { "type": "list", "label": "Gear", "max": 12, "of": { "type": "ref", "kind": "gear", "label": "Gear" } },
+        "powers": { "type": "list", "label": "Powers", "max": 12, "of": { "type": "ref", "kind": "power", "label": "Power" } },
+        "notes": { "type": "text", "label": "Notes", "long": true, "max": 4000 }
+      },
+      "derived": {
+        "harmMax": { "label": "Harm a hero can take", "formula": "6 + max(0, stats.heart)" },
+        "quick": { "label": "Quickness", "formula": "stats.grace" },
+        "gearList": { "label": "Gear in hand", "formula": "filter(gear, g => typeOf(g) == 'record')" },
+        "powerList": { "label": "Powers", "formula": "filter(powers, p => typeOf(p) == 'record')" }
+      },
+      "state": {
+        "harm": { "type": "int", "label": "Harm left", "min": 0, "initial": "harmMax", "cap": "harmMax", "bar": true },
+        "conditions": { "type": "list", "label": "Conditions", "max": 4, "of": { "type": "enum", "enum": "condition" }, "initial": "[]" }
+      },
+      "checks": [
+        { "require": "sum(values(stats)) <= 4", "message": "Stats add up to at most 4 (now {sum(values(stats))}).", "path": "stats" }
+      ]
+    },
+    "threat": {
+      "label": "Threat",
+      "plural": "Threats",
+      "title": "name",
+      "token": true,
+      "combat": { "initiative": "act", "tiebreak": "number(tier)", "speed": "speed" },
+      "vision": { "darkvision": "if seesInDark then 60 else 0" },
+      "fields": {
+        "name": { "type": "text", "label": "Name", "max": 60, "required": true },
+        "tier": { "type": "enum", "enum": "tier", "label": "Tier", "default": "1" },
+        "harm": { "type": "int", "label": "Harm it can take", "min": 1, "max": 30, "default": 3 },
+        "damage": { "type": "int", "label": "Harm it deals", "min": 0, "max": 6, "default": 1 },
+        "armor": { "type": "int", "label": "Armor", "min": 0, "max": 3, "default": 0 },
+        "speed": { "type": "int", "label": "Speed (ft.)", "min": 0, "max": 120, "default": 30 },
+        "seesInDark": { "type": "bool", "label": "Sees in the dark (60 ft.)" },
+        "notes": { "type": "text", "label": "What it wants and does", "long": true, "max": 4000 }
+      },
+      "derived": {
+        "quick": { "label": "Quickness", "formula": "number(tier)" }
+      },
+      "state": {
+        "harm": { "type": "int", "label": "Harm left", "min": 0, "initial": "harm", "cap": "harm", "bar": true },
+        "conditions": { "type": "list", "label": "Conditions", "max": 4, "of": { "type": "enum", "enum": "condition" }, "initial": "[]" }
+      }
+    },
+    "gear": {
+      "label": "Gear",
+      "plural": "Gear",
+      "title": "name",
+      "shared": true,
+      "fields": {
+        "name": { "type": "text", "label": "Name", "max": 60, "required": true },
+        "stat": { "type": "enum", "enum": "stat", "label": "Used with", "default": "might" },
+        "damage": { "type": "int", "label": "Harm it deals", "min": 0, "max": 6, "default": 2 },
+        "ranged": { "type": "bool", "label": "Ranged" }
+      }
+    },
+    "power": {
+      "label": "Power",
+      "plural": "Powers",
+      "title": "name",
+      "shared": true,
+      "area": "if area == null then null else {shape: area, size: size}",
+      "fields": {
+        "name": { "type": "text", "label": "Name", "max": 60, "required": true },
+        "stat": { "type": "enum", "enum": "stat", "label": "Used with", "default": "wits" },
+        "damage": { "type": "int", "label": "Harm it deals", "min": 0, "max": 6, "default": 2 },
+        "mend": { "type": "int", "label": "Harm it mends", "min": 0, "max": 6, "default": 0 },
+        "area": { "type": "enum", "enum": "powerArea", "label": "Area", "optional": true },
+        "size": { "type": "int", "label": "Area size (ft.)", "min": 5, "max": 120, "default": 15 },
+        "description": { "type": "text", "label": "Description", "long": true, "max": 2000 }
+      }
+    }
+  },
+  "rolls": {
+    "act": {
+      "label": "Act first", "kinds": ["hero", "threat"],
+      "params": { "edge": { "type": "enum", "enum": "edge", "label": "Edge", "roller": true } },
+      "formula": "twin(edge) + quick"
+    },
+    "move": {
+      "label": "Roll + stat", "kinds": ["hero"],
+      "params": { "stat": { "type": "enum", "enum": "stat", "label": "Stat" }, "edge": { "type": "enum", "enum": "edge", "label": "Edge", "roller": true } },
+      "formula": "twin(edge) + stats[stat]"
+    },
+    "threatRoll": {
+      "label": "Threat roll", "kinds": ["threat"],
+      "params": { "edge": { "type": "enum", "enum": "edge", "label": "Edge", "roller": true } },
+      "formula": "twin(edge) + number(tier)"
+    }
+  },
+  "actions": {
+    "strike": {
+      "label": "Strike", "kinds": ["hero"], "target": true,
+      "description": "Roll + the gear's stat. 10+: deal its harm. 7-9: deal its harm, but the target hits back. 6-: the target hits you.",
+      "params": {
+        "gear": { "type": "choice", "label": "With", "options": "map(actor.gearList, g => g.name)" },
+        "edge": { "type": "enum", "enum": "edge", "label": "Edge" }
+      },
+      "formula": "let g = find(actor.gearList, x => x.name == gear); let r = roll(twin(edge) + actor.stats[g.stat] + nudge(actor)); let b = band(r.total); let dealt = if b == 'miss' then null else harmed(target, g.damage); let back = target.damage ?? 0; let taken = if b == 'hit' or back == 0 then null else harmed(actor, back); {text: actor.name + ' strikes ' + target.name + ' with ' + g.name + ': ' + bandText(b)    + (if dealt == null then '' else ', ' + target.name + ' has ' + text(dealt) + ' harm left')    + (if taken == null then '' else ', ' + actor.name + ' has ' + text(taken) + ' harm left') + '.',  rolls: [{label: 'Roll + ' + enums.stat[g.stat].name, roll: r}],  changes: filter([    if dealt == null then null else {to: 'target', set: {harm: dealt}},    if taken == null then null else {to: 'actor', set: {harm: taken}}  ], x => x != null)}"
+    },
+    "power": {
+      "label": "Use a power", "kinds": ["hero"], "target": true,
+      "description": "Roll + the power's stat. 10+: it works. 7-9: it works, and you take 1 harm from the strain. 6-: only the strain.",
+      "params": {
+        "power": { "type": "choice", "label": "Power", "options": "map(actor.powerList, p => p.name)" },
+        "edge": { "type": "enum", "enum": "edge", "label": "Edge" }
+      },
+      "formula": "let p = find(actor.powerList, x => x.name == power); let r = roll(twin(edge) + actor.stats[p.stat] + nudge(actor)); let b = band(r.total); let works = b != 'miss'; let self = target.name == actor.name; let hurt = if works and p.damage > 0 then harmed(target, p.damage) else null; let mended = if works and p.mend > 0 then min(target.max.harm ?? 99, (if hurt == null then target.state.harm else hurt) + p.mend) else null; let after = if mended != null then mended else hurt; let strain = if b == 'hit' then 0 else 1; let mine = (if self and after != null then after else actor.state.harm) - strain; {text: actor.name + ' uses ' + p.name + (if self then '' else ' on ' + target.name) + ': ' + (if works then 'it works' else 'it fails')    + (if strain > 0 then ', and ' + actor.name + ' takes 1 harm from the strain' else '') + '.',  rolls: [{label: 'Roll + ' + enums.stat[p.stat].name, roll: r}],  changes: filter([    if after == null or self then null else {to: 'target', set: {harm: after}},    if strain == 0 and not (self and after != null) then null else {to: 'actor', set: {harm: max(0, mine)}}  ], x => x != null)}"
+    },
+    "lash": {
+      "label": "Lash out", "kinds": ["threat"], "target": true,
+      "description": "The threat rolls 2d6 + its tier. 10+: full harm. 7-9: half (rounded up). 6-: it misses.",
+      "params": { "edge": { "type": "enum", "enum": "edge", "label": "Edge" } },
+      "formula": "let r = roll(twin(edge) + number(actor.tier) + nudge(actor)); let b = band(r.total); let amount = if b == 'hit' then actor.damage else if b == 'cost' then ceil(actor.damage / 2) else 0; let after = if amount == 0 then null else harmed(target, amount); {text: actor.name + ' lashes out at ' + target.name + ': ' + bandText(b) + (if after == null then '' else ', ' + target.name + ' has ' + text(after) + ' harm left') + '.',  rolls: [{label: 'Threat roll', roll: r}],  changes: if after == null then [] else [{to: 'target', set: {harm: after}}]}"
+    },
+    "takeHarm": {
+      "label": "Take harm", "kinds": ["hero", "threat"],
+      "params": { "amount": { "type": "int", "label": "Harm", "min": 0, "max": 20, "default": 1 } },
+      "formula": "let h = harmed(actor, amount); {text: actor.name + ' takes harm and has ' + text(h) + ' left.', changes: [{to: 'actor', set: {harm: h}}]}"
+    },
+    "mend": {
+      "label": "Mend", "kinds": ["hero", "threat"],
+      "params": { "amount": { "type": "int", "label": "Harm", "min": 0, "max": 20, "default": 1 } },
+      "formula": "let h = min(actor.max.harm ?? (actor.state.harm + amount), actor.state.harm + amount); {text: actor.name + ' mends to ' + text(h) + ' harm.', changes: [{to: 'actor', set: {harm: h}}]}"
+    }
+  },
+  "dice": [{ "label": "2d6", "formula": "2d6" }, { "label": "Edge", "formula": "3d6kh2" }, { "label": "Snag", "formula": "3d6kl2" }, { "label": "1d6", "formula": "1d6" }, { "label": "3d6", "formula": "3d6" }],
+  "clock": { "roundSeconds": 10, "start": 21600 }
+}

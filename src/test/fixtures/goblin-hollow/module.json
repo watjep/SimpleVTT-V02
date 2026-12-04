@@ -1,0 +1,44 @@
+{
+  "id": "goblin-hollow",
+  "title": "Goblin Hollow",
+  "version": "1.2.0",
+  "authors": [
+    {
+      "name": "Test Author"
+    }
+  ],
+  "compatibility": {
+    "minimum": "11",
+    "verified": "12"
+  },
+  "relationships": {
+    "systems": [
+      {
+        "id": "dnd5e",
+        "type": "system"
+      }
+    ]
+  },
+  "packs": [
+    {
+      "name": "adventure",
+      "label": "Goblin Hollow",
+      "path": "packs/adventure",
+      "type": "Adventure",
+      "system": "dnd5e"
+    },
+    {
+      "name": "monsters",
+      "label": "Monsters",
+      "path": "packs/monsters",
+      "type": "Actor",
+      "system": "dnd5e"
+    },
+    {
+      "name": "lore",
+      "label": "Lore",
+      "path": "packs/lore.db",
+      "type": "JournalEntry"
+    }
+  ]
+}

@@ -1,0 +1,1922 @@
+[
+ {
+  "name": "CharacterName",
+  "value": "Smog"
+ },
+ {
+  "name": "CLASS  LEVEL",
+  "value": "Druid 3"
+ },
+ {
+  "name": "PLAYER NAME",
+  "value": "Stommps"
+ },
+ {
+  "name": "RACE",
+  "value": "Human"
+ },
+ {
+  "name": "BACKGROUND",
+  "value": "Sage"
+ },
+ {
+  "name": "EXPERIENCE POINTS",
+  "value": "(Milestone)"
+ },
+ {
+  "name": "STR",
+  "value": "8"
+ },
+ {
+  "name": "DEX",
+  "value": "14"
+ },
+ {
+  "name": "CON",
+  "value": "16"
+ },
+ {
+  "name": "INT",
+  "value": "10"
+ },
+ {
+  "name": "WIS",
+  "value": "17"
+ },
+ {
+  "name": "CHA",
+  "value": "8"
+ },
+ {
+  "name": "StrProf",
+  "value": ""
+ },
+ {
+  "name": "ST Strength",
+  "value": "-1"
+ },
+ {
+  "name": "DexProf",
+  "value": ""
+ },
+ {
+  "name": "ST Dexterity",
+  "value": "+2"
+ },
+ {
+  "name": "ConProf",
+  "value": ""
+ },
+ {
+  "name": "ST Constitution",
+  "value": "+3"
+ },
+ {
+  "name": "IntProf",
+  "value": "•"
+ },
+ {
+  "name": "ST Intelligence",
+  "value": "+2"
+ },
+ {
+  "name": "WisProf",
+  "value": "•"
+ },
+ {
+  "name": "ST Wisdom",
+  "value": "+5"
+ },
+ {
+  "name": "ChaProf",
+  "value": ""
+ },
+ {
+  "name": "ST Charisma",
+  "value": "-1"
+ },
+ {
+  "name": "Defenses",
+  "value": ""
+ },
+ {
+  "name": "AcrobaticsProf",
+  "value": ""
+ },
+ {
+  "name": "Acrobatics",
+  "value": "+2"
+ },
+ {
+  "name": "AnimalHandlingProf",
+  "value": ""
+ },
+ {
+  "name": "Animal",
+  "value": "+3"
+ },
+ {
+  "name": "ArcanaProf",
+  "value": "P"
+ },
+ {
+  "name": "Arcana",
+  "value": "+5"
+ },
+ {
+  "name": "AthleticsProf",
+  "value": ""
+ },
+ {
+  "name": "Athletics",
+  "value": "-1"
+ },
+ {
+  "name": "DeceptionProf",
+  "value": ""
+ },
+ {
+  "name": "Deception",
+  "value": "-1"
+ },
+ {
+  "name": "HistoryProf",
+  "value": "P"
+ },
+ {
+  "name": "History",
+  "value": "+2"
+ },
+ {
+  "name": "InsightProf",
+  "value": ""
+ },
+ {
+  "name": "Insight",
+  "value": "+3"
+ },
+ {
+  "name": "IntimidationProf",
+  "value": ""
+ },
+ {
+  "name": "Intimidation",
+  "value": "-1"
+ },
+ {
+  "name": "InvestigationProf",
+  "value": ""
+ },
+ {
+  "name": "Investigation",
+  "value": "+0"
+ },
+ {
+  "name": "MedicineProf",
+  "value": ""
+ },
+ {
+  "name": "Medicine",
+  "value": "+3"
+ },
+ {
+  "name": "NatureProf",
+  "value": "P"
+ },
+ {
+  "name": "Nature",
+  "value": "+5"
+ },
+ {
+  "name": "PerceptionProf",
+  "value": "P"
+ },
+ {
+  "name": "Perception",
+  "value": "+5"
+ },
+ {
+  "name": "PerformanceProf",
+  "value": ""
+ },
+ {
+  "name": "Performance",
+  "value": "-1"
+ },
+ {
+  "name": "PersuasionProf",
+  "value": ""
+ },
+ {
+  "name": "Persuasion",
+  "value": "-1"
+ },
+ {
+  "name": "ReligionProf",
+  "value": "P"
+ },
+ {
+  "name": "Religion",
+  "value": "+2"
+ },
+ {
+  "name": "SleightOfHandProf",
+  "value": ""
+ },
+ {
+  "name": "SleightofHand",
+  "value": "+2"
+ },
+ {
+  "name": "StealthProf",
+  "value": ""
+ },
+ {
+  "name": "Stealth ",
+  "value": "+2"
+ },
+ {
+  "name": "SurvivalProf",
+  "value": ""
+ },
+ {
+  "name": "Survival",
+  "value": "+3"
+ },
+ {
+  "name": "AdditionalSenses",
+  "value": ""
+ },
+ {
+  "name": "Init",
+  "value": "+2"
+ },
+ {
+  "name": "AC",
+  "value": "15"
+ },
+ {
+  "name": "ProfBonus",
+  "value": "+2"
+ },
+ {
+  "name": "Speed",
+  "value": "30 ft. (Walking)"
+ },
+ {
+  "name": "MaxHP",
+  "value": "27"
+ },
+ {
+  "name": "CurrentHP",
+  "value": ""
+ },
+ {
+  "name": "TempHP",
+  "value": "--"
+ },
+ {
+  "name": "Total",
+  "value": "3d8"
+ },
+ {
+  "name": "ProficienciesLang",
+  "value": "=== ARMOR === \nLight Armor, Shields \n\n=== WEAPONS === \nSimple Weapons \n\n=== TOOLS === \nCalligrapher's Supplies, Herbalism Kit \n\n=== LANGUAGES === \nCommon, Draconic, Druidic, Giant, Goblin"
+ },
+ {
+  "name": "Actions1",
+  "value": "=== ACTIONS === \nStandard Actions \n     Attack, Magic, Dash, Disengage, Dodge, Help, Hide, Ready, Search, Utilize, Opportunity Attack, Grapple, Shove, Improvise, Two-Weapon Fighting, Interact with an Object, Study, Influence \n\n=== BONUS ACTIONS === \nWild Shape • 2 / Long Rest \n     You shape-shift into a Beast form that you have learned for this feature. You stay in that form for 1 hours or until you use Wild Shape again, have the Incapacitated condition, or die. You can also leave the form early as a Bonus Action. \n\nRules While Shape-Shifted. The following rules apply"
+ },
+ {
+  "name": "Actions2",
+  "value": "while you’re shape-shifted: \n    • You retain your personality, memories, and ability to speak. \n    • When you assume a Wild Shape form, you gain 3 Temporary HP. \n    • Your game statistics are replaced by the Beast’s stat block, but you retain your creature type; HP; HP Dice; Int., Wis., and Cha. scores; class features; languages; and feats. \n    • You retain your skill and saving throws and use your Proficiency Bonus for them, and gain any proficiencies of the creature. If the Beast’s stat block has a higher skill or saving throw modifier, use the one in the stat block. \n    • You can’t cast spells, but shape-shifting doesn’t break your Concentration."
+ },
+ {
+  "name": "Wpn Name",
+  "value": "Produce Flame"
+ },
+ {
+  "name": "Wpn1 AtkBonus",
+  "value": "+5"
+ },
+ {
+  "name": "Wpn1 Damage",
+  "value": "1d8 Fire"
+ },
+ {
+  "name": "Wpn Notes 1",
+  "value": "D: 10m, V/S"
+ },
+ {
+  "name": "Wpn Name 2",
+  "value": "Starry Wisp"
+ },
+ {
+  "name": "Wpn2 AtkBonus ",
+  "value": "+5"
+ },
+ {
+  "name": "Wpn2 Damage ",
+  "value": "1d8 Radiant"
+ },
+ {
+  "name": "Wpn Notes 2",
+  "value": "V/S"
+ },
+ {
+  "name": "Wpn Name 3",
+  "value": "Unarmed Strike"
+ },
+ {
+  "name": "Wpn3 AtkBonus  ",
+  "value": "+1"
+ },
+ {
+  "name": "Wpn3 Damage ",
+  "value": "0 Bludgeoning"
+ },
+ {
+  "name": "Wpn Notes 3",
+  "value": ""
+ },
+ {
+  "name": "Wpn Name 4",
+  "value": ""
+ },
+ {
+  "name": "Wpn4 AtkBonus",
+  "value": ""
+ },
+ {
+  "name": "Wpn4 Damage",
+  "value": ""
+ },
+ {
+  "name": "Wpn Notes 4",
+  "value": ""
+ },
+ {
+  "name": "Wpn Name 5",
+  "value": ""
+ },
+ {
+  "name": "Wpn5 AtkBonus",
+  "value": ""
+ },
+ {
+  "name": "Wpn5 Damage",
+  "value": ""
+ },
+ {
+  "name": "Wpn Notes 5",
+  "value": ""
+ },
+ {
+  "name": "Wpn Name 6",
+  "value": ""
+ },
+ {
+  "name": "Wpn6 AtkBonus",
+  "value": ""
+ },
+ {
+  "name": "Wpn6 Damage",
+  "value": ""
+ },
+ {
+  "name": "Wpn Notes 6",
+  "value": ""
+ },
+ {
+  "name": "FeaturesTraits1",
+  "value": "=== DRUID FEATURES === \n\n* Core Druid Traits • PHB-2024 79 \n\n* Spellcasting • PHB-2024 79 \n\n* Druidic • PHB-2024 80 \nYou know Druidic and always have Speak with Animals prepared. \n\nYou can use Druidic to leave hidden message. You and others who know Druidic automatically spot such a message. Others spot the message’s presence with a successful DC 15 Intelligence (Investigation) check but can’t decipher it without magic. \n\n   | Leave Druidic Message: Special \n\n* Primal Order • PHB-2024 80 \nYou have dedicated yourself to one of the sacred roles. \n\n   | Magician • PHB-2024 \nYou know one extra cantrip from the Druid spell list. You also gain a +3 bonus to Intelligence (Arcana or Nature) checks. \n\n* Wild Shape • PHB-2024 80 \nAs a Bonus Action, you shape-shift into a Beast form that you have learned for this feature. You stay in that form for 1 hours or until you use Wild Shape again, have the Incapacitated condition, or die. You can also leave the form early as a Bonus Action. \n\nYou can use Wild Shape 2 times per Long Rest, and regain one expended use after finishing a Short Rest. \n\nYou are able to learn a number of Beast forms as outlined below, and whenever you finish a Long Rest, you can replace one of your known forms with another eligible form."
+ },
+ {
+  "name": "FeaturesTraits2",
+  "value": "• Level 2: You know 4 four Beast Forms with a max CR of 1/4 that lack a Fly Speed. \n    • Level 4: You know 6 four Beast Forms with a max CR of 1/2 that lack a Fly Speed. \n    • Level 8  You know 8 four Beast Forms with a max CR of 1 and can adopt a form that has a Fly Speed. \n\n   | 2 / Long Rest • 1 Bonus Action \n\n* Wild Companion • PHB-2024 81 \nAs a Magic action, you can expend a spell slot or a use of Wild Shape to cast Find Familiar without Material components. When you cast the spell in this way, the familiar is Fey and disappears when you finish a Long Rest. \n\n* Druid Subclass • PHB-2024 81 \n\n   | Circle of the Moon \n\n* Circle Forms • PHB-2024 86 \nWhen you assume a Wild Shape form, you gain the following benefits: \n    • The max CR for the form is 1. \n    • Until you leave the form, your AC is 16 if it’s higher than the Beast’s AC. \n    • You gain 9 Temporary HP. \n\n   | Wild Shape: Circle Forms: 1 Bonus Action \n\n* Circle of the Moon Spells • PHB-2024 86 \nWhen you reach a Druid level specified in the Circle of the Moon Spells table, you thereafter always have the listed spells prepared. \n\nIn addition, you can cast the spells from this feature while you’re in a Wild Shape form. \n\n\n=== HUMAN SPECIES TRAITS ==="
+ },
+ {
+  "name": "FeaturesTraits3",
+  "value": "* Size • PHB-2024 194 \nYour Size is Medium or Small, chosen when you select this species. \n\n* Speed • PHB-2024 194 \nYour Speed is 30 ft. \n\n* Resourceful • PHB-2024 194 \nYou gain Heroic Inspiration whenever you finish a Long Rest. \n\n* Skillful • PHB-2024 193 \nYou gain proficiency in one skill of your choice. \n\n* Versatile • PHB-2024 194 \nYou gain an Origin feat of your choice. \n\n* Languages • PHB-2024 37 \nYour character knows at least three languages: Common plus two languages you roll or choose from the Standard Languages table. Knowledge of a language means your character can communicate in it, read it, and write it. \n\n\n=== FEATS === \n\n* Cult of the Dragon Initiate • FRHoF 37 \nYou gain the following benefits. \n\nDragon’s Tongue. You know Draconic.  \n\nDragon’s Terror. You can take a Magic action to instill terror in a creature you can see within 30 ft. of yourself. The target must succeed on a Wis. saving throw (DC 13) or have the Frightened condition until the end of your next turn. On a success or when the effect ends for a target, the target is immune to this effect for 24 hours. \n\nInspired by Fear. When you cause a creature to have"
+ },
+ {
+  "name": "CP",
+  "value": "0"
+ },
+ {
+  "name": "SP",
+  "value": "0"
+ },
+ {
+  "name": "EP",
+  "value": "0"
+ },
+ {
+  "name": "GP",
+  "value": "4"
+ },
+ {
+  "name": "PP",
+  "value": "0"
+ },
+ {
+  "name": "Eq Name0",
+  "value": "Potion of Healing"
+ },
+ {
+  "name": "Eq Qty0",
+  "value": "1"
+ },
+ {
+  "name": "Eq Name1",
+  "value": "Shield"
+ },
+ {
+  "name": "Eq Qty1",
+  "value": "1"
+ },
+ {
+  "name": "Eq Name2",
+  "value": "Leather"
+ },
+ {
+  "name": "Eq Qty2",
+  "value": "1"
+ },
+ {
+  "name": "Eq Name3",
+  "value": "Sickle"
+ },
+ {
+  "name": "Eq Qty3",
+  "value": "1"
+ },
+ {
+  "name": "Eq Name4",
+  "value": "Backpack"
+ },
+ {
+  "name": "Eq Qty4",
+  "value": "1"
+ },
+ {
+  "name": "Eq Name5",
+  "value": "Herbalism Kit"
+ },
+ {
+  "name": "Eq Qty5",
+  "value": "1"
+ },
+ {
+  "name": "Eq Name6",
+  "value": "Staff"
+ },
+ {
+  "name": "Eq Qty6",
+  "value": "1"
+ },
+ {
+  "name": "Eq Name7",
+  "value": "My Book Of Stuff"
+ },
+ {
+  "name": "Eq Qty7",
+  "value": "1"
+ },
+ {
+  "name": "Eq Name8",
+  "value": "Oil"
+ },
+ {
+  "name": "Eq Qty8",
+  "value": "2"
+ },
+ {
+  "name": "Eq Name9",
+  "value": "Ball Bearings"
+ },
+ {
+  "name": "Eq Qty9",
+  "value": "1,000"
+ },
+ {
+  "name": "Eq Name10",
+  "value": "Rations"
+ },
+ {
+  "name": "Eq Qty10",
+  "value": "10"
+ },
+ {
+  "name": "Eq Name11",
+  "value": "Rope"
+ },
+ {
+  "name": "Eq Qty11",
+  "value": "1"
+ },
+ {
+  "name": "Eq Name12",
+  "value": "Rope"
+ },
+ {
+  "name": "Eq Qty12",
+  "value": "1"
+ },
+ {
+  "name": "Eq Name13",
+  "value": "Bedroll"
+ },
+ {
+  "name": "Eq Qty13",
+  "value": "1"
+ },
+ {
+  "name": "Eq Name14",
+  "value": "Iron Spikes"
+ },
+ {
+  "name": "Eq Qty14",
+  "value": "10"
+ },
+ {
+  "name": "Eq Name15",
+  "value": "Tinderbox"
+ },
+ {
+  "name": "Eq Qty15",
+  "value": "1"
+ },
+ {
+  "name": "Eq Name16",
+  "value": "Torch"
+ },
+ {
+  "name": "Eq Qty16",
+  "value": "10"
+ },
+ {
+  "name": "Eq Name17",
+  "value": "Waterskin"
+ },
+ {
+  "name": "Eq Qty17",
+  "value": "1"
+ },
+ {
+  "name": "Eq Name18",
+  "value": "Hooded Lantern"
+ },
+ {
+  "name": "Eq Qty18",
+  "value": "1"
+ },
+ {
+  "name": "Eq Name19",
+  "value": "Caltrops"
+ },
+ {
+  "name": "Eq Qty19",
+  "value": "20"
+ },
+ {
+  "name": "Eq Name20",
+  "value": "My Book Of Stuff"
+ },
+ {
+  "name": "Eq Qty20",
+  "value": "1"
+ },
+ {
+  "name": "Eq Name21",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty21",
+  "value": ""
+ },
+ {
+  "name": "Eq Name22",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty22",
+  "value": ""
+ },
+ {
+  "name": "Eq Name23",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty23",
+  "value": ""
+ },
+ {
+  "name": "Eq Name24",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty24",
+  "value": ""
+ },
+ {
+  "name": "Eq Name25",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty25",
+  "value": ""
+ },
+ {
+  "name": "FeaturesTraits4",
+  "value": "the Frightened condition and you are the source of its fear, you can gain Heroic Inspiration if you lack it. Once you use this benefit, you can’t use it again until you finish a Short or Long Rest. \n\n   | Draconic • FRHoF \n\n   | Dragon’s Terror: 1 Action \n\n   | Inspired by Fear: 1 / Short Rest • Special \n\n* Magic Initiate (Wizard) • PHB-2024 201 \nTwo Cantrips. You learn two cantrips of your choice from the Wizard spell list. Int., Wis., or Cha. is your spellcasting ability for this feat's spells. \n\nLevel 1 Spell. Choose a level 1 spell from the Wizard spell list. You always have that spell prepared. You can cast it once without a spell slot, and you regain the ability to cast it in that way when you finish a Long Rest. You can also cast the spell using any spell slots you have. \n\nSpell Change. Whenever you gain a new level, you can replace one of the spells you chose for this feat with a different spell of the same level from the chosen spell list. \n\nRepeatable. You can take this feat more than once, but you must choose a different spell list each time. \n\n   | Wisdom •  \n\n* Sage Ability Score Improvements • PHB-2024 183 \n\n   | Increase two scores (+2 / +1) •"
+ },
+ {
+  "name": "FeaturesTraits5",
+  "value": ""
+ },
+ {
+  "name": "FeaturesTraits6",
+  "value": ""
+ },
+ {
+  "name": "Eq Name26",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty26",
+  "value": ""
+ },
+ {
+  "name": "Eq Name27",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty27",
+  "value": ""
+ },
+ {
+  "name": "Eq Name28",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty28",
+  "value": ""
+ },
+ {
+  "name": "Eq Name29",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty29",
+  "value": ""
+ },
+ {
+  "name": "Eq Name30",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty30",
+  "value": ""
+ },
+ {
+  "name": "Eq Name31",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty31",
+  "value": ""
+ },
+ {
+  "name": "Eq Name32",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty32",
+  "value": ""
+ },
+ {
+  "name": "Eq Name33",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty33",
+  "value": ""
+ },
+ {
+  "name": "Eq Name34",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty34",
+  "value": ""
+ },
+ {
+  "name": "Eq Name35",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty35",
+  "value": ""
+ },
+ {
+  "name": "Eq Name36",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty36",
+  "value": ""
+ },
+ {
+  "name": "Eq Name37",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty37",
+  "value": ""
+ },
+ {
+  "name": "Eq Name38",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty38",
+  "value": ""
+ },
+ {
+  "name": "Eq Name39",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty39",
+  "value": ""
+ },
+ {
+  "name": "Eq Name40",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty40",
+  "value": ""
+ },
+ {
+  "name": "Eq Name41",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty41",
+  "value": ""
+ },
+ {
+  "name": "Eq Name42",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty42",
+  "value": ""
+ },
+ {
+  "name": "Eq Name43",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty43",
+  "value": ""
+ },
+ {
+  "name": "Eq Name44",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty44",
+  "value": ""
+ },
+ {
+  "name": "Eq Name45",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty45",
+  "value": ""
+ },
+ {
+  "name": "Eq Name46",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty46",
+  "value": ""
+ },
+ {
+  "name": "Eq Name47",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty47",
+  "value": ""
+ },
+ {
+  "name": "Eq Name48",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty48",
+  "value": ""
+ },
+ {
+  "name": "Eq Name49",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty49",
+  "value": ""
+ },
+ {
+  "name": "Eq Name50",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty50",
+  "value": ""
+ },
+ {
+  "name": "Eq Name51",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty51",
+  "value": ""
+ },
+ {
+  "name": "Eq Name52",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty52",
+  "value": ""
+ },
+ {
+  "name": "Eq Name53",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty53",
+  "value": ""
+ },
+ {
+  "name": "Eq Name54",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty54",
+  "value": ""
+ },
+ {
+  "name": "Eq Name55",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty55",
+  "value": ""
+ },
+ {
+  "name": "spellCastingAbility0",
+  "value": "WIS"
+ },
+ {
+  "name": "spellCastingClass0",
+  "value": "Druid"
+ },
+ {
+  "name": "spellHeader0",
+  "value": "=== CANTRIPS ==="
+ },
+ {
+  "name": "spellSlotHeader0",
+  "value": "(At Will)"
+ },
+ {
+  "name": "spellPrepared0",
+  "value": "O"
+ },
+ {
+  "name": "spellName0",
+  "value": "Produce Flame"
+ },
+ {
+  "name": "spellSource0",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes0",
+  "value": "D: 10m, V/S"
+ },
+ {
+  "name": "spellPrepared1",
+  "value": "O"
+ },
+ {
+  "name": "spellName1",
+  "value": "Spare the Dying"
+ },
+ {
+  "name": "spellSource1",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes1",
+  "value": "V/S"
+ },
+ {
+  "name": "spellPrepared2",
+  "value": "P"
+ },
+ {
+  "name": "spellName2",
+  "value": "Starry Wisp"
+ },
+ {
+  "name": "spellSource2",
+  "value": "Druid (Always Prepared)"
+ },
+ {
+  "name": "spellNotes2",
+  "value": "V/S"
+ },
+ {
+  "name": "spellPrepared3",
+  "value": "O"
+ },
+ {
+  "name": "spellName3",
+  "value": "Mage Hand"
+ },
+ {
+  "name": "spellSource3",
+  "value": "Magic Initiate (Wizard)"
+ },
+ {
+  "name": "spellNotes3",
+  "value": "D: 1m, V/S"
+ },
+ {
+  "name": "spellPrepared4",
+  "value": "O"
+ },
+ {
+  "name": "spellName4",
+  "value": "Mind Sliver"
+ },
+ {
+  "name": "spellSource4",
+  "value": "Magic Initiate (Wizard)"
+ },
+ {
+  "name": "spellNotes4",
+  "value": "D: 1Rnd, V"
+ },
+ {
+  "name": "spellPrepared5",
+  "value": "O"
+ },
+ {
+  "name": "spellName5",
+  "value": "Guidance"
+ },
+ {
+  "name": "spellSource5",
+  "value": "Primal Order"
+ },
+ {
+  "name": "spellNotes5",
+  "value": "D: 1m, V/S"
+ },
+ {
+  "name": "spellHeader1",
+  "value": "=== 1st LEVEL ==="
+ },
+ {
+  "name": "spellSlotHeader1",
+  "value": "4 Slots OOOO"
+ },
+ {
+  "name": "spellPrepared6",
+  "value": "O"
+ },
+ {
+  "name": "spellName6",
+  "value": "Goodberry"
+ },
+ {
+  "name": "spellSource6",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes6",
+  "value": "D: 24h, V/S/M"
+ },
+ {
+  "name": "spellPrepared7",
+  "value": "O"
+ },
+ {
+  "name": "spellName7",
+  "value": "Healing Word"
+ },
+ {
+  "name": "spellSource7",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes7",
+  "value": "V"
+ },
+ {
+  "name": "spellPrepared8",
+  "value": "O"
+ },
+ {
+  "name": "spellName8",
+  "value": "Detect Poison and Disease [R]"
+ },
+ {
+  "name": "spellSource8",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes8",
+  "value": "D: 10m, 30 ft. Sphere, V/S/M"
+ },
+ {
+  "name": "spellPrepared9",
+  "value": "O"
+ },
+ {
+  "name": "spellName9",
+  "value": "Purify Food and Drink [R]"
+ },
+ {
+  "name": "spellSource9",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes9",
+  "value": "5 ft. Sphere, V/S"
+ },
+ {
+  "name": "spellPrepared10",
+  "value": "O"
+ },
+ {
+  "name": "spellName10",
+  "value": "Jump"
+ },
+ {
+  "name": "spellSource10",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes10",
+  "value": "D: 1m, V/S/M"
+ },
+ {
+  "name": "spellPrepared11",
+  "value": "P"
+ },
+ {
+  "name": "spellName11",
+  "value": "Cure Wounds"
+ },
+ {
+  "name": "spellSource11",
+  "value": "Druid (Always Prepared)"
+ },
+ {
+  "name": "spellNotes11",
+  "value": "V/S"
+ },
+ {
+  "name": "spellPrepared12",
+  "value": "O"
+ },
+ {
+  "name": "spellName12",
+  "value": "Absorb Elements"
+ },
+ {
+  "name": "spellSource12",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes12",
+  "value": "D: 1Rnd, S"
+ },
+ {
+  "name": "spellPrepared13",
+  "value": "O"
+ },
+ {
+  "name": "spellName13",
+  "value": "Beast Bond"
+ },
+ {
+  "name": "spellSource13",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes13",
+  "value": "D: 10m, V/S/M"
+ },
+ {
+  "name": "spellPrepared14",
+  "value": "O"
+ },
+ {
+  "name": "spellName14",
+  "value": "Earth Tremor"
+ },
+ {
+  "name": "spellSource14",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes14",
+  "value": "V/S"
+ },
+ {
+  "name": "spellPrepared15",
+  "value": "O"
+ },
+ {
+  "name": "spellName15",
+  "value": "Ice Knife"
+ },
+ {
+  "name": "spellSource15",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes15",
+  "value": "5 ft. Sphere, S/M"
+ },
+ {
+  "name": "spellPrepared16",
+  "value": "O"
+ },
+ {
+  "name": "spellName16",
+  "value": "Snare"
+ },
+ {
+  "name": "spellSource16",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes16",
+  "value": "D: 8h, S/M"
+ },
+ {
+  "name": "spellPrepared17",
+  "value": "O"
+ },
+ {
+  "name": "spellName17",
+  "value": "Animal Friendship"
+ },
+ {
+  "name": "spellSource17",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes17",
+  "value": "D: 24h, V/S/M"
+ },
+ {
+  "name": "spellPrepared18",
+  "value": "O"
+ },
+ {
+  "name": "spellName18",
+  "value": "Faerie Fire"
+ },
+ {
+  "name": "spellSource18",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes18",
+  "value": "D: 1m, 20 ft. Cube, V"
+ },
+ {
+  "name": "spellPrepared19",
+  "value": "O"
+ },
+ {
+  "name": "spellName19",
+  "value": "Fog Cloud"
+ },
+ {
+  "name": "spellSource19",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes19",
+  "value": "D: 1h, 20 ft. Sphere, V/S"
+ },
+ {
+  "name": "spellPrepared20",
+  "value": "O"
+ },
+ {
+  "name": "spellName20",
+  "value": "Protection from Evil and Good"
+ },
+ {
+  "name": "spellSource20",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes20",
+  "value": "D: 10m, V/S/M"
+ },
+ {
+  "name": "spellPrepared21",
+  "value": "O"
+ },
+ {
+  "name": "spellName21",
+  "value": "Charm Person"
+ },
+ {
+  "name": "spellSource21",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes21",
+  "value": "D: 1h, V/S"
+ },
+ {
+  "name": "spellPrepared22",
+  "value": "O"
+ },
+ {
+  "name": "spellName22",
+  "value": "Longstrider"
+ },
+ {
+  "name": "spellSource22",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes22",
+  "value": "D: 1h, V/S/M"
+ },
+ {
+  "name": "spellPrepared23",
+  "value": "O"
+ },
+ {
+  "name": "spellName23",
+  "value": "Speak with Animals [R]"
+ },
+ {
+  "name": "spellSource23",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes23",
+  "value": "D: 10m, V/S"
+ },
+ {
+  "name": "spellPrepared24",
+  "value": "O"
+ },
+ {
+  "name": "spellName24",
+  "value": "Create or Destroy Water"
+ },
+ {
+  "name": "spellSource24",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes24",
+  "value": "30 ft. Cube, V/S/M"
+ },
+ {
+  "name": "spellPrepared25",
+  "value": "O"
+ },
+ {
+  "name": "spellName25",
+  "value": "Detect Magic [R]"
+ },
+ {
+  "name": "spellSource25",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes25",
+  "value": "D: 10m, 30 ft. Sphere, V/S"
+ },
+ {
+  "name": "spellPrepared26",
+  "value": "O"
+ },
+ {
+  "name": "spellName26",
+  "value": "Ice Knife"
+ },
+ {
+  "name": "spellSource26",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes26",
+  "value": "5 ft. Sphere, S/M"
+ },
+ {
+  "name": "spellPrepared27",
+  "value": "O"
+ },
+ {
+  "name": "spellName27",
+  "value": "Thunderwave"
+ },
+ {
+  "name": "spellSource27",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes27",
+  "value": "15 ft. Cube, V/S"
+ },
+ {
+  "name": "spellPrepared28",
+  "value": "O"
+ },
+ {
+  "name": "spellName28",
+  "value": "Entangle"
+ },
+ {
+  "name": "spellSource28",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes28",
+  "value": "D: 1m, 20 ft. Square, V/S"
+ },
+ {
+  "name": "spellPrepared29",
+  "value": "O"
+ },
+ {
+  "name": "spellName29",
+  "value": "Buzzing Bee"
+ },
+ {
+  "name": "spellSource29",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes29",
+  "value": "D: 1m, V/S/M"
+ },
+ {
+  "name": "spellPrepared30",
+  "value": "O"
+ },
+ {
+  "name": "spellName30",
+  "value": "Witch Bolt"
+ },
+ {
+  "name": "spellSource30",
+  "value": "Magic Initiate (Wizard)"
+ },
+ {
+  "name": "spellNotes30",
+  "value": "1/LR, D: 1m, V/S/M"
+ },
+ {
+  "name": "spellPrepared31",
+  "value": "P"
+ },
+ {
+  "name": "spellName31",
+  "value": "Speak with Animals [R]"
+ },
+ {
+  "name": "spellSource31",
+  "value": "Druidic (Always Prepared)"
+ },
+ {
+  "name": "spellNotes31",
+  "value": "D: 10m, V/S"
+ },
+ {
+  "name": "spellPrepared32",
+  "value": "O"
+ },
+ {
+  "name": "spellName32",
+  "value": "Find Familiar [R]"
+ },
+ {
+  "name": "spellSource32",
+  "value": "Wild Companion"
+ },
+ {
+  "name": "spellNotes32",
+  "value": "V/S/M"
+ },
+ {
+  "name": "spellHeader2",
+  "value": "=== 2nd LEVEL ==="
+ },
+ {
+  "name": "spellSlotHeader2",
+  "value": "2 Slots OO"
+ },
+ {
+  "name": "spellPrepared33",
+  "value": "O"
+ },
+ {
+  "name": "spellName33",
+  "value": "Hold Person"
+ },
+ {
+  "name": "spellSource33",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes33",
+  "value": "D: 1m, V/S/M"
+ },
+ {
+  "name": "spellPrepared34",
+  "value": "P"
+ },
+ {
+  "name": "spellName34",
+  "value": "Moonbeam"
+ },
+ {
+  "name": "spellSource34",
+  "value": "Druid (Always Prepared)"
+ },
+ {
+  "name": "spellNotes34",
+  "value": "D: 1m, 5 ft. Cylinder, V/S/M"
+ },
+ {
+  "name": "spellPrepared35",
+  "value": "O"
+ },
+ {
+  "name": "spellName35",
+  "value": "Dust Devil"
+ },
+ {
+  "name": "spellSource35",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes35",
+  "value": "D: 1m, 5 ft. Cube, V/S/M"
+ },
+ {
+  "name": "spellPrepared36",
+  "value": "O"
+ },
+ {
+  "name": "spellName36",
+  "value": "Earthbind"
+ },
+ {
+  "name": "spellSource36",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes36",
+  "value": "D: 1m, V"
+ },
+ {
+  "name": "spellPrepared37",
+  "value": "O"
+ },
+ {
+  "name": "spellName37",
+  "value": "Skywrite [R]"
+ },
+ {
+  "name": "spellSource37",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes37",
+  "value": "D: 1h, V/S"
+ },
+ {
+  "name": "spellPrepared38",
+  "value": "O"
+ },
+ {
+  "name": "spellName38",
+  "value": "Warding Wind"
+ },
+ {
+  "name": "spellSource38",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes38",
+  "value": "D: 10m, 10 ft. Sphere, V"
+ },
+ {
+  "name": "spellPrepared39",
+  "value": "O"
+ },
+ {
+  "name": "spellName39",
+  "value": "Healing Spirit"
+ },
+ {
+  "name": "spellSource39",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes39",
+  "value": "D: 1m, 5 ft. Cube, V/S"
+ },
+ {
+  "name": "spellPrepared40",
+  "value": "O"
+ },
+ {
+  "name": "spellName40",
+  "value": "Summon Beast"
+ },
+ {
+  "name": "spellSource40",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes40",
+  "value": "D: 1h, V/S/M"
+ },
+ {
+  "name": "spellPrepared41",
+  "value": "O"
+ },
+ {
+  "name": "spellName41",
+  "value": "Aid"
+ },
+ {
+  "name": "spellSource41",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes41",
+  "value": "D: 8h, V/S/M"
+ },
+ {
+  "name": "spellPrepared42",
+  "value": "O"
+ },
+ {
+  "name": "spellName42",
+  "value": "Pass without Trace"
+ },
+ {
+  "name": "spellSource42",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes42",
+  "value": "D: 1h, 30 ft. Emanation, V/S/M"
+ },
+ {
+  "name": "spellPrepared43",
+  "value": "O"
+ },
+ {
+  "name": "spellName43",
+  "value": "Animal Messenger [R]"
+ },
+ {
+  "name": "spellSource43",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes43",
+  "value": "D: 24h, V/S/M"
+ },
+ {
+  "name": "spellPrepared44",
+  "value": "O"
+ },
+ {
+  "name": "spellName44",
+  "value": "Augury [R]"
+ },
+ {
+  "name": "spellSource44",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes44",
+  "value": "V/S/M"
+ },
+ {
+  "name": "spellPrepared45",
+  "value": "O"
+ },
+ {
+  "name": "spellName45",
+  "value": "Find Traps"
+ },
+ {
+  "name": "spellSource45",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes45",
+  "value": "V/S"
+ },
+ {
+  "name": "spellPrepared46",
+  "value": "O"
+ },
+ {
+  "name": "spellName46",
+  "value": "Flame Blade"
+ },
+ {
+  "name": "spellSource46",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes46",
+  "value": "D: 10m, V/S/M"
+ },
+ {
+  "name": "spellPrepared47",
+  "value": "O"
+ },
+ {
+  "name": "spellName47",
+  "value": "Barkskin"
+ },
+ {
+  "name": "spellSource47",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes47",
+  "value": "D: 1h, V/S/M"
+ },
+ {
+  "name": "spellPrepared48",
+  "value": "O"
+ },
+ {
+  "name": "spellName48",
+  "value": "Beast Sense [R]"
+ },
+ {
+  "name": "spellSource48",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes48",
+  "value": "D: 1h, S"
+ },
+ {
+  "name": "spellPrepared49",
+  "value": "O"
+ },
+ {
+  "name": "spellName49",
+  "value": "Protection from Poison"
+ },
+ {
+  "name": "spellSource49",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes49",
+  "value": "D: 1h, V/S"
+ },
+ {
+  "name": "spellPrepared50",
+  "value": "O"
+ },
+ {
+  "name": "spellName50",
+  "value": "Flaming Sphere"
+ },
+ {
+  "name": "spellSource50",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes50",
+  "value": "D: 1m, 5 ft. Sphere, V/S/M"
+ },
+ {
+  "name": "spellPrepared51",
+  "value": "O"
+ },
+ {
+  "name": "spellName51",
+  "value": "Locate Animals or Plants [R]"
+ },
+ {
+  "name": "spellSource51",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes51",
+  "value": "V/S/M"
+ },
+ {
+  "name": "spellPrepared52",
+  "value": "O"
+ },
+ {
+  "name": "spellName52",
+  "value": "Locate Object"
+ },
+ {
+  "name": "spellSource52",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes52",
+  "value": "D: 10m, V/S/M"
+ },
+ {
+  "name": "spellPrepared53",
+  "value": "O"
+ },
+ {
+  "name": "spellName53",
+  "value": "Lesser Restoration"
+ },
+ {
+  "name": "spellSource53",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes53",
+  "value": "V/S"
+ },
+ {
+  "name": "spellPrepared54",
+  "value": "O"
+ },
+ {
+  "name": "spellName54",
+  "value": "Continual Flame"
+ },
+ {
+  "name": "spellSource54",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes54",
+  "value": "D: Until Dispelled, V/S/M"
+ },
+ {
+  "name": "spellPrepared55",
+  "value": "O"
+ },
+ {
+  "name": "spellName55",
+  "value": "Spike Growth"
+ },
+ {
+  "name": "spellSource55",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes55",
+  "value": "D: 10m, 20 ft. Sphere, V/S/M"
+ },
+ {
+  "name": "spellPrepared56",
+  "value": "O"
+ },
+ {
+  "name": "spellName56",
+  "value": "Darkvision"
+ },
+ {
+  "name": "spellSource56",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes56",
+  "value": "D: 8h, V/S/M"
+ },
+ {
+  "name": "spellPrepared57",
+  "value": "O"
+ },
+ {
+  "name": "spellName57",
+  "value": "Summon Beast"
+ },
+ {
+  "name": "spellSource57",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes57",
+  "value": "D: 1h, V/S/M"
+ },
+ {
+  "name": "spellPrepared58",
+  "value": "O"
+ },
+ {
+  "name": "spellName58",
+  "value": "Gust of Wind"
+ },
+ {
+  "name": "spellSource58",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes58",
+  "value": "D: 1m, V/S/M"
+ },
+ {
+  "name": "spellPrepared59",
+  "value": "O"
+ },
+ {
+  "name": "spellName59",
+  "value": "Heat Metal"
+ },
+ {
+  "name": "spellSource59",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes59",
+  "value": "D: 1m, V/S/M"
+ },
+ {
+  "name": "spellPrepared60",
+  "value": "O"
+ },
+ {
+  "name": "spellName60",
+  "value": "Enhance Ability"
+ },
+ {
+  "name": "spellSource60",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes60",
+  "value": "D: 1h, V/S/M"
+ },
+ {
+  "name": "spellPrepared61",
+  "value": "O"
+ },
+ {
+  "name": "spellName61",
+  "value": "Enlarge/Reduce"
+ },
+ {
+  "name": "spellSource61",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes61",
+  "value": "D: 1m, V/S/M"
+ },
+ {
+  "name": "spellPrepared62",
+  "value": "O"
+ },
+ {
+  "name": "spellName62",
+  "value": "Tortoise Shell"
+ },
+ {
+  "name": "spellSource62",
+  "value": "Druid"
+ },
+ {
+  "name": "spellNotes62",
+  "value": "D: 1m, V/S"
+ }
+]

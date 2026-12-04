@@ -1,0 +1,110 @@
+// Catalogs bundled with a Rule Set (the SRD spells), spells that deal more than one damage type, and penalty dice.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadRuleSet } from '../rules/ruleset.js';
+import { parseDice } from '../rules/script.js';
+import { openDb } from '../server/db.js';
+import { bundledRuleSets, bundledCatalogs, createRuleSets, createDataSets } from '../server/data.js';
+
+const RULESETS = new URL('../rulesets/', import.meta.url);
+const rs = loadRuleSet(JSON.parse(readFileSync(new URL('dnd5e-srd-5.2/ruleset.json', RULESETS), 'utf8')));
+const catalog = JSON.parse(readFileSync(new URL('dnd5e-srd-5.2/catalogs/srd-spells.json', RULESETS), 'utf8'));
+const spell = (name) => catalog.entries.find((e) => e.kind === 'spell' && e.data.name === name).data;
+
+test('every SRD spell and effect in the catalog passes the Rule Set', () => {
+  const spells = catalog.entries.filter((e) => e.kind === 'spell');
+  assert.equal(spells.length, 339);
+  const effects = new Set(catalog.entries.filter((e) => e.kind === 'effect').map((e) => e.data.name));
+  for (const e of catalog.entries) {
+    const data = e.kind === 'spell' && e.data.effect ? { ...e.data, effect: 'some-id' } : e.data;
+    const v = rs.validate(e.kind, data);
+    assert.ok(v.ok, `${e.data.name}: ${v.errors.map((x) => x.message).join('; ')}`);
+    if (e.kind === 'spell' && e.data.effect) assert.ok(effects.has(e.data.effect), `${e.data.name}: no effect named ${e.data.effect}`);
+  }
+  assert.deepEqual(spell('Flame Strike').damage, [{ dice: '5d6', type: 'fire' }, { dice: '5d6', type: 'radiant' }]);
+  assert.equal(spell('Fireball').areaShape, 'circle');
+  assert.equal(spell('Fireball').areaSize, 20);
+  assert.equal(spell('Lightning Bolt').areaShape, 'line');
+  assert.equal(spell('Magic Missile').damage[0].dice, '3d4+3');
+});
+
+test('a GM adds a catalog once; refs by title become entry ids; entries already there are kept', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vtt-cat-'));
+  const db = openDb(join(dir, 'vtt.db'));
+  try {
+    const ruleSets = createRuleSets({ db, bundled: bundledRuleSets(fileURLToPath(RULESETS)) });
+    const dataSets = createDataSets({ db, ruleSets, catalogs: bundledCatalogs(fileURLToPath(RULESETS)) });
+    db.q('INSERT INTO accounts (id, username, password_hash, created_at) VALUES (1, ?, ?, ?)').run('gm', 'x', Date.now());
+    const gm = { id: 1, gm: true }, player = { id: 2, gm: false };
+    const id = 'dnd5e-srd-5.2';
+    assert.deepEqual(dataSets.catalogs(player, id), []);
+    assert.throws(() => dataSets.loadCatalog(player, id, 'srd-spells'), /Only a GM/);
+    // A spell the GM already made is kept as it is.
+    dataSets.create(gm, id, 'spell', { name: 'fireball', level: 3, school: 'evocation' });
+    const c = dataSets.catalogs(gm, id).find((x) => x.id === 'srd-spells');
+    assert.equal(c.counts.spell, 339);
+    assert.equal(c.present.spell, 1);
+    const r = dataSets.loadCatalog(gm, id, 'srd-spells');
+    assert.equal(r.added.spell, 338);
+    assert.equal(r.kept.spell, 1);
+    assert.equal(r.unlinked, 0);
+    assert.equal(dataSets.counts(gm, id).spell, 339);
+    // Hold Person points at its own effect entry.
+    const hold = dataSets.list(gm, id, 'spell').find((e) => e.title === 'Hold Person');
+    const full = dataSets.readWithRefs(gm, id, hold.id);
+    assert.match(full.refs[full.data.effect].title, /Hold Person \(Paralyzed\)/);
+    // Adding it again adds nothing.
+    const again = dataSets.loadCatalog(gm, id, 'srd-spells');
+    assert.deepEqual(again.added, {});
+    assert.equal(dataSets.catalogs(gm, id).find((x) => x.id === 'srd-spells').present.spell, 339);
+    // The weapons and armor catalog is there too.
+    const gear = dataSets.loadCatalog(gm, id, 'srd-gear');
+    assert.deepEqual(gear.added, { weapon: 38, armor: 13 });
+  } finally { db.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a spell with two damage types deals each through the target\'s resistances', () => {
+  const caster = { ...rs.defaults('character'), name: 'Mira', classes: [{ name: 'Cleric', level: 9, hitDie: 'd8', progression: 'full' }], spellcastingAbility: 'wis', abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 16, cha: 10 } };
+  const strike = { ...spell('Flame Strike'), effect: null };
+  caster.spells = [{ spell: strike, prepared: true }];
+  const a = rs.actorRecord('character', caster, { name: 'Mira', state: { slotsUsed: {}, effects: [] } });
+  const ogre = { ...rs.defaults('monster'), name: 'Ogre', hp: 59, hitDice: '7d10+21', resistances: ['fire'] };
+  const t = rs.actorRecord('monster', ogre, { name: 'Ogre', state: { hp: 59, tempHp: 0, effects: [] }, max: { hp: 59 } });
+  // Every die rolls its highest face except the save, which rolls a 1: 30 fire (halved to 15) and 30 radiant.
+  let n = 0;
+  const rng = () => (n++ === 0 ? 0 : 0.999);
+  const r = rs.runAction('cast', a, t, { spell: 'Flame Strike', level: 5 }, { rng });
+  assert.match(r.text, /15 Fire and 30 Radiant damage/, r.text);
+  assert.deepEqual(r.rolls.map((x) => x.label).slice(1), ['Fire damage', 'Radiant damage']);
+  assert.deepEqual(r.changes.find((c) => c.to === 'target').set, { tempHp: 0, hp: 14 });
+});
+
+test('dice can carry a penalty die', () => {
+  const d = parseDice('1d20 - 1d4 + 2');
+  assert.equal(String(d), '1d20 - 1d4 + 2');
+  assert.deepEqual(d.stats(), { min: -1, max: 21, avg: 10 });
+  assert.equal(parseDice('-1d4').roll(() => 0.999).total, -4);
+  assert.ok(rs.validate('effect', { name: 'Baned', mods: [{ on: 'attack', bonus: '-1d4' }] }).ok);
+});
+
+test('a monster attack or effect with extra damage of another type deals both', () => {
+  const ghoul = { ...rs.defaults('monster'), name: 'Wyrmling', hp: 30, hitDice: '4d8+12',
+    actions: [
+      { name: 'Bite', text: '', toHit: 20, damage: '1d10 + 2', damageType: 'piercing', extraDamage: [{ dice: '1d6', type: 'poison' }] },
+      { name: 'Breath', text: '', saveDc: 30, saveAbility: 'con', damage: '2d6', damageType: 'poison', extraDamage: [{ dice: '2d6', type: 'cold' }] },
+    ] };
+  const a = rs.actorRecord('monster', ghoul, { name: 'Wyrmling', state: { hp: 30, tempHp: 0, effects: [] }, max: { hp: 30 } });
+  const hero = { ...rs.defaults('character'), name: 'Ada', classes: [{ name: 'Fighter', level: 1, hitDie: 'd10', progression: 'none' }] };
+  const t = rs.actorRecord('character', { ...hero, resistances: ['poison'] }, { name: 'Ada', state: { hp: 40, tempHp: 0, effects: [], conditions: [] }, max: { hp: 40 } });
+  // Every die rolls low (a natural 2 still hits at +20); Ada resists poison, so it is halved, rounded down.
+  const rng = () => 0.05;
+  let r = rs.runAction('attack', a, t, { attack: 'Bite', mode: 'normal' }, { rng });
+  assert.deepEqual(r.rolls.map((x) => x.label).slice(1), ['Piercing damage', 'Poison damage']);
+  assert.match(r.text, /3 Piercing and 0 Poison damage/, r.text);
+  r = rs.runAction('forceSave', a, t, { effect: 'Breath', half: true }, { rng });
+  assert.match(r.text, /1 Poison and 2 Cold damage/, r.text);
+});
