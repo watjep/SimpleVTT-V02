@@ -138,7 +138,7 @@ whose two versions differ in size uses the Player version for both, with nothing
 
 Catalogs: a Rule Set can bring ready-made entries. In the Data Sets area a GM adds a catalog with one button; the
 5e Rule Set brings the 339 SRD 5.2 spells and the effects they put on their targets, the 38 SRD weapons and 13
-armors, and the 329 SRD monsters and animals (each list also has an **Import** button, such as Import SRD 5.2
+armors, the 12 SRD classes (features by level, class table columns and the SRD subclass), and the 329 SRD monsters and animals (each list also has an **Import** button, such as Import SRD 5.2
 monsters on the Monsters list). Monster attacks, breath weapons and other saves come with their bonus, DC and damage,
 so the table rolls them; a hit or failed save also gives the feature's conditions (Prone, Grappled) and effect,
 a charge ("moved 20+ feet straight toward it") is its own attack with the extra damage, and a save a hit forces is

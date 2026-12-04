@@ -1017,6 +1017,18 @@
         "skillsFrom": { "type": "list", "label": "Skills chosen from", "max": 18, "of": { "type": "enum", "enum": "skill" } },
         "progression": { "type": "enum", "enum": "casterProgression", "label": "Spellcasting" },
         "spellAbility": { "type": "enum", "enum": "ability", "label": "Spellcasting ability", "optional": true },
+        "proficiencies": { "type": "text", "label": "Weapon, armor and tool proficiencies", "long": true, "max": 1000 },
+        "multiclassProficiencies": { "type": "text", "label": "When multiclassing into it", "long": true, "max": 1000 },
+        "columns": {
+          "type": "list", "label": "Class table columns (besides spell slots)", "max": 6,
+          "of": {
+            "type": "object", "label": "Column",
+            "fields": {
+              "label": { "type": "text", "label": "Column", "max": 40 },
+              "byLevel": { "type": "list", "label": "Value at each level, 1 to 20", "max": 20, "of": { "type": "text", "max": 20 } }
+            }
+          }
+        },
         "features": {
           "type": "list", "label": "Features", "max": 100,
           "of": {
@@ -1025,6 +1037,28 @@
               "level": { "type": "int", "label": "Level", "min": 1, "max": 20, "default": 1 },
               "name": { "type": "text", "label": "Name", "max": 80 },
               "text": { "type": "text", "label": "Text", "long": true, "max": 4000 }
+            }
+          }
+        },
+        "subclassLevel": { "type": "int", "label": "Subclass at level", "min": 1, "max": 20, "default": 3 },
+        "subclasses": {
+          "type": "list", "label": "Subclasses", "max": 20,
+          "of": {
+            "type": "object", "label": "Subclass",
+            "fields": {
+              "name": { "type": "text", "label": "Name", "max": 60 },
+              "description": { "type": "text", "label": "Description", "long": true, "max": 4000 },
+              "features": {
+                "type": "list", "label": "Features", "max": 40,
+                "of": {
+                  "type": "object", "label": "Feature",
+                  "fields": {
+                    "level": { "type": "int", "label": "Level", "min": 1, "max": 20, "default": 3 },
+                    "name": { "type": "text", "label": "Name", "max": 80 },
+                    "text": { "type": "text", "label": "Text", "long": true, "max": 4000 }
+                  }
+                }
+              }
             }
           }
         },
