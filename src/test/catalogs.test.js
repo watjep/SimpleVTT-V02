@@ -142,3 +142,30 @@ test('the SRD monsters catalog: every stat block passes, and attacks and breath 
   r = rs.runAction('forceSave', a, t, { effect: 'Fire Breath (Recharge 5–6)', half: true }, { rng: () => 0 });
   assert.match(r.text, /17 Fire damage/, r.text);
 });
+
+test('monster features give conditions and effects; a charge is its own attack', () => {
+  const monsters = JSON.parse(readFileSync(new URL('dnd5e-srd-5.2/catalogs/srd-monsters.json', RULESETS), 'utf8'));
+  const boar = monsters.entries.find((e) => e.data.name === 'Boar').data;
+  assert.deepEqual(boar.actions.map((a) => [a.name, a.damage, a.conditions ?? []]), [['Gore', '1d6 + 1', []], ['Gore (after moving 20+ ft)', '1d6 + 1 + 1d6', ['prone']]]);
+  const a = rs.actorRecord('monster', boar, { name: 'Boar', state: { hp: 13, tempHp: 0, effects: [] }, max: { hp: 13 } });
+  const hero = { ...rs.defaults('character'), name: 'Ada', classes: [{ name: 'Fighter', level: 1, hitDie: 'd10', progression: 'none' }] };
+  const ada = (conditions = []) => rs.actorRecord('character', hero, { name: 'Ada', state: { hp: 40, tempHp: 0, effects: [], conditions }, max: { hp: 40 } });
+  let r = rs.runAction('attack', a, ada(), { attack: 'Gore (after moving 20+ ft)', mode: 'normal', apply: true }, { rng: () => 0.6 });
+  assert.match(r.text, /Ada has the Prone condition/, r.text);
+  assert.deepEqual(r.changes.find((c) => c.set.conditions).set.conditions, ['prone']);
+  // Unticked, or already Prone: no condition is given.
+  r = rs.runAction('attack', a, ada(), { attack: 'Gore (after moving 20+ ft)', mode: 'normal', apply: false }, { rng: () => 0.6 });
+  assert.ok(!r.changes.some((c) => c.set.conditions), r.text);
+  r = rs.runAction('attack', a, ada(['prone']), { attack: 'Gore (after moving 20+ ft)', mode: 'normal', apply: true }, { rng: () => 0.6 });
+  assert.ok(!r.changes.some((c) => c.set.conditions), r.text);
+  // A save that gives a condition, and an effect entry on a feature (a ref, as the table resolves it).
+  const crit = monsters.entries.find((e) => e.data.name === 'Cockatrice').data;
+  const bite = crit.actions.find((x) => x.name === 'Petrifying Bite: Constitution save');
+  assert.deepEqual([bite.saveDc, bite.saveAbility, bite.conditions], [11, 'con', ['restrained']]);
+  const slowed = { name: 'Slowed', rounds: 2, mods: [] };
+  const withFx = rs.withRefs('monster', { ...crit, actions: crit.actions.map((x) => (x === bite ? { ...x, effect: 'fx1' } : x)) }, (kind, id) => (kind === 'effect' && id === 'fx1' ? { id, kind, data: slowed } : null));
+  const c = rs.actorRecord('monster', withFx, { name: 'Cockatrice', state: { hp: 22, tempHp: 0, effects: [] }, max: { hp: 22 } });
+  r = rs.runAction('forceSave', c, ada(), { effect: bite.name, half: true, apply: true }, { rng: () => 0 });
+  assert.match(r.text, /failure\. Ada has the Restrained condition, Ada is under Slowed/, r.text);
+  assert.equal(r.changes.find((x) => x.set.effects).set.effects[0].name, 'Slowed');
+});

@@ -622,7 +622,9 @@
               "type": { "type": "enum", "enum": "damageType", "label": "Type", "default": "poison" }
             }
           }
-        }
+        },
+        "conditions": { "type": "list", "label": "Conditions it gives (on a hit, or on a failed save)", "max": 4, "of": { "type": "enum", "enum": "condition" } },
+        "effect": { "type": "ref", "kind": "effect", "label": "Effect it gives (on a hit, or on a failed save)" }
       }
     }
   },
@@ -830,8 +832,8 @@
         "passivePerception": { "label": "Passive Perception", "formula": "10 + skillBonus.perception" },
         "averageHp": { "label": "Average HP of its hit dice", "formula": "if hitDice == '' then null else floor(average(hitDice))" },
         "space": { "label": "Space (ft.)", "formula": "enums.size[size].space" },
-        "attacks": { "label": "Attacks", "formula": "map(filter(actions + bonusActions + reactions + legendaryActions, a => a.toHit != null), a => {name: a.name, toHit: a.toHit, damage: a.damage, damageType: a.damageType, extra: a.extraDamage})" },
-        "saveEffects": { "label": "Saving throws it forces", "formula": "map(filter(traits + actions + bonusActions + reactions + legendaryActions, a => a.saveDc != null and a.saveAbility != null), a => {name: a.name, dc: a.saveDc, ability: a.saveAbility, damage: a.damage, damageType: a.damageType, extra: a.extraDamage})" }
+        "attacks": { "label": "Attacks", "formula": "map(filter(actions + bonusActions + reactions + legendaryActions, a => a.toHit != null), a => {name: a.name, toHit: a.toHit, damage: a.damage, damageType: a.damageType, extra: a.extraDamage, conditions: a.conditions ?? [], effect: a.effect})" },
+        "saveEffects": { "label": "Saving throws it forces", "formula": "map(filter(traits + actions + bonusActions + reactions + legendaryActions, a => a.saveDc != null and a.saveAbility != null), a => {name: a.name, dc: a.saveDc, ability: a.saveAbility, damage: a.damage, damageType: a.damageType, extra: a.extraDamage, conditions: a.conditions ?? [], effect: a.effect})" }
       },
       "state": {
         "hp": { "type": "int", "label": "HP", "min": 0, "initial": "hp", "cap": "hp", "bar": true },
@@ -1109,7 +1111,7 @@
         "monster"
       ],
       "target": true,
-      "description": "An attack roll against the target's AC; on a hit, damage (dice doubled on a natural 20) after its resistances and Temporary Hit Points. Conditions and effects on either token give Advantage, Disadvantage or bonuses.",
+      "description": "An attack roll against the target's AC; on a hit, damage (dice doubled on a natural 20) after its resistances and Temporary Hit Points. Conditions and effects on either token give Advantage, Disadvantage or bonuses. A hit also gives the attack's conditions and effect (a monster's Prone or Grappled); untick to skip them.",
       "params": {
         "attack": {
           "type": "choice",
@@ -1120,9 +1122,14 @@
           "type": "enum",
           "enum": "rollMode",
           "label": "Roll"
+        },
+        "apply": {
+          "type": "bool",
+          "label": "On a hit, give its conditions and effect",
+          "default": true
         }
       },
-      "formula": "let a = find(actor.attacks, x => x.name == attack); let am = modsOn(actor, 'attack', null) + modsOn(target, 'attacked', null); let hit = roll(d20(rollModeWith(mode, am)) + a.toHit + fxBonus(am)); let nat = natural(hit); let crit = nat == 20; let hits = crit or (nat != 1 and hit.total >= acOf(target)); let parts = damageParts(a); let dmgRolls = if hits then map(parts, p => roll(if crit then asDice(p.dice) * 2 else asDice(p.dice))) else []; let hitList = map(dmgRolls, (r, i) => {amount: max(0, r.total), type: parts[i].type}); let after = if len(hitList) == 0 then null else hurtMany(target, hitList); let dealt = if after == null then 0 else target.state.hp + target.state.tempHp - after.hp - after.tempHp; {text: actor.name + ' attacks ' + target.name + ' with ' + a.name + ': ' + (if crit then 'a critical hit' else if hits then 'a hit' else 'a miss') + (if after == null then '' else ', ' + damageOf(target, hitList, dealt)) + (if after != null and after.hp == 0 then '. ' + target.name + ' is at 0 HP' else '') + '.', rolls: [{label: 'Attack against AC ' + text(acOf(target)), roll: hit}] + map(dmgRolls, (r, i) => {label: if len(dmgRolls) > 1 and parts[i].type != null then enums.damageType[parts[i].type].name + ' damage' else 'Damage', roll: r}), changes: if after == null then [] else [{to: 'target', set: after}]}"
+      "formula": "let a = find(actor.attacks, x => x.name == attack); let am = modsOn(actor, 'attack', null) + modsOn(target, 'attacked', null); let hit = roll(d20(rollModeWith(mode, am)) + a.toHit + fxBonus(am)); let nat = natural(hit); let crit = nat == 20; let hits = crit or (nat != 1 and hit.total >= acOf(target)); let gives = hits and apply; let newC = if gives then filter(unique(a.conditions ?? []), c => not has(target.state.conditions ?? [], c)) else []; let eff = if gives and typeOf(a.effect) == 'record' then effectFrom(a.effect, actor, false) else null; let gaveText = join(filter([if len(newC) == 0 then '' else target.name + ' has the ' + join(map(newC, c => enums.condition[c].name), ' and ') + ' condition' + (if len(newC) > 1 then 's' else ''), if eff == null then '' else target.name + ' is under ' + eff.name], x => x != ''), ', '); let parts = damageParts(a); let dmgRolls = if hits then map(parts, p => roll(if crit then asDice(p.dice) * 2 else asDice(p.dice))) else []; let hitList = map(dmgRolls, (r, i) => {amount: max(0, r.total), type: parts[i].type}); let after = if len(hitList) == 0 then null else hurtMany(target, hitList); let dealt = if after == null then 0 else target.state.hp + target.state.tempHp - after.hp - after.tempHp; {text: actor.name + ' attacks ' + target.name + ' with ' + a.name + ': ' + (if crit then 'a critical hit' else if hits then 'a hit' else 'a miss') + (if after == null then '' else ', ' + damageOf(target, hitList, dealt)) + (if gaveText == '' then '' else '. ' + gaveText) + (if after != null and after.hp == 0 then '. ' + target.name + ' is at 0 HP' else '') + '.', rolls: [{label: 'Attack against AC ' + text(acOf(target)), roll: hit}] + map(dmgRolls, (r, i) => {label: if len(dmgRolls) > 1 and parts[i].type != null then enums.damageType[parts[i].type].name + ' damage' else 'Damage', roll: r}), changes: filter([if after == null then null else {to: 'target', set: after}, if len(newC) == 0 then null else {to: 'target', set: {conditions: (target.state.conditions ?? []) + newC}}, if eff == null then null else {to: 'target', set: {effects: filter(target.state.effects ?? [], x => x.id != eff.id or x.by != eff.by) + [eff]}}], x => x != null)}"
     },
     "forceSave": {
       "label": "Force a saving throw",
@@ -1130,7 +1137,7 @@
         "monster"
       ],
       "target": true,
-      "description": "The target makes a saving throw against one of this monster's effects and takes its damage, or half on a success.",
+      "description": "The target makes a saving throw against one of this monster's effects and takes its damage, or half on a success. On a failure it also gets the effect's conditions and effect (untick to skip them, such as for a creature too big to be grappled).",
       "params": {
         "effect": {
           "type": "choice",
@@ -1141,9 +1148,14 @@
           "type": "bool",
           "label": "Half damage on a success",
           "default": true
+        },
+        "apply": {
+          "type": "bool",
+          "label": "On a failed save, give its conditions and effect",
+          "default": true
         }
       },
-      "formula": "let e = find(actor.saveEffects, x => x.name == effect); let sm = modsOn(target, 'save', e.ability); let sv = roll(d20(rollModeWith('normal', sm)) + target.saves[e.ability] + fxBonus(sm)); let ok = not autoFails(sm) and sv.total >= e.dc; let parts = damageParts(e); let dmgRolls = map(parts, p => roll(asDice(p.dice))); let hitList = map(dmgRolls, (r, i) => {amount: if ok then (if half then floor(max(0, r.total) / 2) else 0) else max(0, r.total), type: parts[i].type}); let after = if len(hitList) == 0 then null else hurtMany(target, hitList); let dealt = if after == null then 0 else target.state.hp + target.state.tempHp - after.hp - after.tempHp; {text: target.name + ' makes a DC ' + text(e.dc) + ' ' + enums.ability[e.ability].name + ' saving throw against ' + actor.name + '\\'s ' + e.name + ': ' + (if ok then 'success' else 'failure') + (if after == null then '' else ', ' + damageOf(target, hitList, dealt)) + (if after != null and after.hp == 0 then '. ' + target.name + ' is at 0 HP' else '') + '.', rolls: [{label: target.name + '\\'s save', roll: sv}] + map(dmgRolls, (r, i) => {label: if len(dmgRolls) > 1 and parts[i].type != null then enums.damageType[parts[i].type].name + ' damage' else 'Damage', roll: r}), changes: if after == null or dealt == 0 then [] else [{to: 'target', set: after}]}"
+      "formula": "let e = find(actor.saveEffects, x => x.name == effect); let sm = modsOn(target, 'save', e.ability); let sv = roll(d20(rollModeWith('normal', sm)) + target.saves[e.ability] + fxBonus(sm)); let ok = not autoFails(sm) and sv.total >= e.dc; let gives = not ok and apply; let newC = if gives then filter(unique(e.conditions ?? []), c => not has(target.state.conditions ?? [], c)) else []; let eff = if gives and typeOf(e.effect) == 'record' then effectFrom(e.effect, actor, false) else null; let gaveText = join(filter([if len(newC) == 0 then '' else target.name + ' has the ' + join(map(newC, c => enums.condition[c].name), ' and ') + ' condition' + (if len(newC) > 1 then 's' else ''), if eff == null then '' else target.name + ' is under ' + eff.name], x => x != ''), ', '); let parts = damageParts(e); let dmgRolls = map(parts, p => roll(asDice(p.dice))); let hitList = map(dmgRolls, (r, i) => {amount: if ok then (if half then floor(max(0, r.total) / 2) else 0) else max(0, r.total), type: parts[i].type}); let after = if len(hitList) == 0 then null else hurtMany(target, hitList); let dealt = if after == null then 0 else target.state.hp + target.state.tempHp - after.hp - after.tempHp; {text: target.name + ' makes a DC ' + text(e.dc) + ' ' + enums.ability[e.ability].name + ' saving throw against ' + actor.name + '\\'s ' + e.name + ': ' + (if ok then 'success' else 'failure') + (if after == null then '' else ', ' + damageOf(target, hitList, dealt)) + (if gaveText == '' then '' else '. ' + gaveText) + (if after != null and after.hp == 0 then '. ' + target.name + ' is at 0 HP' else '') + '.', rolls: [{label: target.name + '\\'s save', roll: sv}] + map(dmgRolls, (r, i) => {label: if len(dmgRolls) > 1 and parts[i].type != null then enums.damageType[parts[i].type].name + ' damage' else 'Damage', roll: r}), changes: filter([if after == null or dealt == 0 then null else {to: 'target', set: after}, if len(newC) == 0 then null else {to: 'target', set: {conditions: (target.state.conditions ?? []) + newC}}, if eff == null then null else {to: 'target', set: {effects: filter(target.state.effects ?? [], x => x.id != eff.id or x.by != eff.by) + [eff]}}], x => x != null)}"
     },
     "cast": {
       "label": "Cast a spell",
