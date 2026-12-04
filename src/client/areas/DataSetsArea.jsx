@@ -21,6 +21,9 @@ export default function DataSetsArea({ ruleSet: rs, session }) {
   const [catalogNote, setCatalogNote] = useState(null);
   const [sortBy, setSortBy] = useState(''); // '' sorts by title; otherwise a field the kind's `list.sort` names
   const [filters, setFilters] = useState({}); // {field: enum value} from the kind's `list.filter`
+  // Entries the one being edited links to (a character's class, weapons and spells, and what those link to), so
+  // the values the Rule Set works out can use them: {id: {id, kind, title, data}}.
+  const [linked, setLinked] = useState({});
   const fileInput = useRef(null);
   const k = kinds.includes(kind) ? kind : kinds[0];
   const base = rs ? `/datasets/${encodeURIComponent(rs.id)}` : '';
@@ -48,6 +51,20 @@ export default function DataSetsArea({ ruleSet: rs, session }) {
     } catch (e) { setError(e.message); } finally { setLoading(null); }
   };
   useEffect(() => { setSortBy(''); setFilters({}); }, [rs?.id, k]);
+  useEffect(() => {
+    if (!rs || !editing) return;
+    const want = new Set();
+    try { rs.mapRefs(k, editing.value, (kind, id) => { if (typeof id === 'string' && id && !linked[id]) want.add(id); return id; }); } catch { return; }
+    if (!want.size) return;
+    let live = true;
+    Promise.all([...want].map((id) => get(`${base}/entry/${encodeURIComponent(id)}?refs=1`).catch(() => null))).then((found) => {
+      if (!live) return;
+      const add = {};
+      for (const e of found.filter(Boolean)) { add[e.id] = e; Object.assign(add, e.refs ?? {}); }
+      setLinked((x) => ({ ...x, ...add }));
+    });
+    return () => { live = false; };
+  }, [rs?.id, k, editing?.value]);
   useEffect(() => { if (rs) { setEditing(null); setImported(null); setError(null); refresh().catch((e) => setError(e.message)); } }, [rs?.id, k]);
 
   // Sheet import: the Rule Set's imports.pdfForm rules turn a filled-in PDF form into an entry, which opens here
@@ -99,6 +116,7 @@ export default function DataSetsArea({ ruleSet: rs, session }) {
     try { await del(`${base}/entry/${editing.id}`); setEditing(null); await refresh(); } catch (err) { setError(err.message); }
   };
 
+  const withLinks = (value) => { try { return rs.withRefs(k, value, (kind, id) => linked[id] ?? null); } catch { return value; } };
   // The list's sort and filters, from the kind's `list` in the Rule Set (5e monsters: by CR, by creature type).
   const listSorts = rs.kinds[k]?.list?.sort ?? [];
   const listFilters = rs.kinds[k]?.list?.filter ?? [];
@@ -235,7 +253,7 @@ ${c.license}`} onClick={() => addCatalog(c)}>
             <div className="side-panel">
               <ProblemsPanel errors={v.errors} />
               <RollPanel key={`${k}-${editing.id}`} ruleSet={rs} kind={k} value={v.value} />
-              <DerivedPanel ruleSet={rs} kind={k} value={v.value} />
+              <DerivedPanel ruleSet={rs} kind={k} value={withLinks(v.value)} />
             </div>
           </div>
         )}

@@ -200,6 +200,22 @@ still work; the GM's changes to them are lost, and entries the GM made are not t
 A kind's `list` sets how the Data Sets list can be ordered and narrowed: `"list": { "sort": ["cr"], "filter": ["creatureType"] }`
 adds sorting by those fields (enum fields sort in the enum's order) besides the title, and a filter for each enum field.
 
+## Class rules (5e)
+
+A character's class rows can name a Class entry (`class`, a ref). The 5e Rule Set then works out from it: hit dice,
+spellcaster level and Pact Magic, saving throws (the first class's), the spellcasting ability (unless the sheet sets
+one), max HP at the average per level, proficiencies (the first class's, then each multiclass's), the class table
+columns at the character's level, and the class and subclass features reached. A derived value with `"hidden": true`
+is used by formulas but not shown on the sheet.
+
+A class feature (`classFeature` type) can say what it does at the table with `use`: `selfEffect` puts its `effect`
+entry on the character (Rage; a `column` such as "Rage Damage" adds that bonus to damage, only for attacks with
+`bonusAbilities`), `heal` rolls its `dice` or `column`, plus the class level with `addLevel` (Second Wind), and
+`attackDice` offers its dice as an addition to an attack's damage (Sneak Attack from the "Sneak Attack" column).
+`attacks` sets the attacks per Attack action (Extra Attack). The action **Use a class feature** runs `selfEffect`
+and `heal` features; the attack action's **Add to the damage** picks an `attackDice` one. Effects can give
+`resistances`, and an effect modifier `on: "damage"` adds to damage rolls.
+
 ## Imports
 
 A Rule Set says how content from other tools becomes its entries, so importers stay free of any game system.
