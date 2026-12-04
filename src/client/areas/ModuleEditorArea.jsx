@@ -3,6 +3,7 @@ import { api, get, post, put, del } from '../api.js';
 import { newModule, newMap, newPage, newId, toFiles } from '../../shared/module-format.js';
 import MapCanvas from '../components/MapCanvas.jsx';
 import Markdown from '../components/Markdown.jsx';
+import TextImport from '../components/TextImport.jsx';
 
 export default function ModuleEditorArea({ ruleSet: rs, session }) {
   const [list, setList] = useState(null);
@@ -13,6 +14,7 @@ export default function ModuleEditorArea({ ruleSet: rs, session }) {
   const [images, setImages] = useState([]);
   const [report, setReport] = useState(null); // the last Foundry import's result
   const [busy, setBusy] = useState(null);
+  const [textImport, setTextImport] = useState(false);
   const zipInput = useRef(null);
 
   const refresh = async () => setList((await get('/modules')).modules);
@@ -95,6 +97,7 @@ export default function ModuleEditorArea({ ruleSet: rs, session }) {
         <div className="row" style={{ padding: '6px 14px', gap: 6 }}>
           <button className="btn" onClick={create} disabled={!rs || !!busy}>New module</button>
           <button className="btn" onClick={() => zipInput.current.click()} disabled={!rs || !!busy} title="A Foundry VTT module's ZIP file: its scenes, journals, actors and items">Import Foundry…</button>
+          <button className="btn" onClick={() => { if (dirty && !confirm('Leave without saving?')) return; setTextImport(true); }} disabled={!rs || !!busy} title="A paste, a webpage or a PDF; with AI, Claude sorts it into chapters, rooms and creatures">Import text…</button>
           <input ref={zipInput} type="file" accept=".zip,application/zip" hidden onChange={(e) => { importZip(e.target.files[0]); e.target.value = ''; }} />
         </div>
         {mod && (
@@ -120,6 +123,16 @@ export default function ModuleEditorArea({ ruleSet: rs, session }) {
           </>
         )}
       </aside>
+      {textImport && rs ? (
+        <section className="content">
+          <TextImport rs={rs} onClose={() => setTextImport(false)} onCreated={async (r) => {
+            setTextImport(false);
+            setReport({ file: 'text', counts: { maps: 0, story: r.counts.story, entries: r.counts.entries, assets: 0, skipped: 0 }, warnings: r.warnings, module: r.module });
+            await refresh();
+            setMod(await get(`/modules/${r.module.id}`)); setDirty(false); setSel({ type: 'module' });
+          }} />
+        </section>
+      ) : (
       <section className="content" style={map ? { padding: 0, display: 'flex', flexDirection: 'column' } : undefined}>
         {mod && (
           <div className="row module-bar" style={map ? { padding: '10px 14px', borderBottom: '1px solid var(--line)' } : { marginBottom: 12 }}>
@@ -133,6 +146,9 @@ export default function ModuleEditorArea({ ruleSet: rs, session }) {
           <div className="placeholder">
             <h2>Module Editor</h2>
             <p>Make a module, then add maps (Player and GM images, grid, hot spots, token placements) and story pages. Modules are saved in the V02 module format, which follows Foundry VTT's Adventure.</p>
+            <p>To start from an adventure's text, choose <strong>Import text…</strong>: paste it, give a webpage's address, or open a PDF.
+              Headings split it into story pages; with AI (when the server has an Anthropic API key), Claude sorts it into chapters, rooms and
+              creatures, and reads stat blocks into Data Set entries. You check everything before the module is made.</p>
             <p>To bring in a Foundry VTT module, choose <strong>Import Foundry…</strong> and pick the module's ZIP. Its scenes become maps,
               its journals story pages, and its actors and items Data Set entries, mapped by the {rs?.name ?? ''} Rule Set.</p>
             {error && <div className="card bad">{error}</div>}
@@ -148,6 +164,7 @@ export default function ModuleEditorArea({ ruleSet: rs, session }) {
           change={(fn) => change((d) => { const i = d.story.findIndex((p) => p.id === page.id); d.story[i] = fn(d.story[i]); return d; })}
           onDelete={() => { change((d) => { d.story = d.story.filter((p) => p.id !== page.id); return d; }); setSel({ type: 'module' }); }} />}
       </section>
+      )}
     </div>
   );
 }
@@ -159,7 +176,7 @@ function ImportReport({ report: r, onClose }) {
       <div className="row"><strong className="grow">Imported {r.file}</strong><button className="btn small" onClick={onClose}>✕</button></div>
       <p style={{ margin: '6px 0' }}>
         {c.maps} map{c.maps === 1 ? '' : 's'}, {c.story} story page{c.story === 1 ? '' : 's'}, {c.entries} Data Set entr{c.entries === 1 ? 'y' : 'ies'} and {c.assets} image{c.assets === 1 ? '' : 's'}
-        {r.module ? <> in the module <strong>{r.module.name}</strong></> : ''}. The images are in the Assets folder "{r.folder?.name}"
+        {r.module ? <> in the module <strong>{r.module.name}</strong></> : ''}{r.folder ? `. The images are in the Assets folder "${r.folder.name}"` : ''}
         {c.skipped ? `; ${c.skipped} roll tables, playlists, macros or cards were left out` : ''}.
       </p>
       {r.warnings.length > 0 && (

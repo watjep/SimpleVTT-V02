@@ -96,7 +96,24 @@ two. Heroes and threats track harm and conditions (shaken, pinned, inspired, out
 entries, and powers can have an area. It runs on the same table, fights, GM requests and areas as 5e, with no
 code of its own: everything is in `src/rulesets/twin-sixes/ruleset.json`.
 
-Next on the plan (P2): AI import.
+Import text: in the Module Editor, Import text… makes a module from a paste, a webpage (fetched by the server, public
+sites only) or a PDF (read in the browser with pdf.js, two-column pages included). Without AI, headings split the text
+into story pages. With AI, Claude (Opus 5.5) sorts the text into chapters and rooms, lists each room's creatures with
+their state and count, and reads stat blocks into entries of the Rule Set's creature kinds (any token kind that isn't a
+Player's, so 5e monsters or Twin Sixes threats). The rules it works by:
+
+- Nothing is sent before the GM confirms the estimated and greatest cost. Claude gets no tools and answers in a fixed
+  JSON format; the document is treated as content, never as instructions.
+- Every answer is checked: blocks that don't exist, creatures their room doesn't name, kinds neither the room nor its
+  chapter names, and counts the text doesn't give are dropped and listed for the GM. No text is lost or repeated
+  (anything unclaimed goes on an "Unsorted text" page).
+- Page text is always copied from the source, never written by Claude. Stat blocks are the one place Claude writes
+  data; they are marked to check, with any number that isn't in the stat block's text listed.
+- AI import is on only when the server's environment has `ANTHROPIC_API_KEY`. Spending has a monthly limit for the
+  whole server (`VTT_AI_MONTHLY_USD`, $10 by default); before a call the server sets aside the most it can cost, so
+  two imports at once can't pass it, and afterwards keeps only the cost Anthropic reports.
+
+Not yet: pictures from webpages and PDFs, and with them maps (grid, labels as hot spots, creature tokens).
 
 ## License of game content
 

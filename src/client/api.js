@@ -3,10 +3,11 @@ export class ApiError extends Error {
   constructor(status, body) { super(body?.error ?? `Request failed (${status})`); this.status = status; this.body = body ?? {}; }
 }
 
-export async function api(method, path, body, { raw = false, headers = {} } = {}) {
+export async function api(method, path, body, { raw = false, headers = {}, signal } = {}) {
   const res = await fetch(`/api${path}`, {
     method,
     credentials: 'same-origin',
+    signal,
     headers: body !== undefined && !raw ? { 'Content-Type': 'application/json', ...headers } : headers,
     body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
   });

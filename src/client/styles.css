@@ -195,3 +195,17 @@ table.grid code { white-space: pre-wrap; word-break: break-word; }
 /* Fog of war */
 .btn.btn-on { outline: 2px solid var(--accent); background: rgba(216, 162, 74, 0.2); }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-top: 5px; flex: none; }
+
+/* Import text (Module Editor) */
+.text-import { max-width: 980px; }
+.import-field { display: grid; gap: 6px; margin: 10px 0; }
+.import-field > span { color: var(--muted); }
+.import-field textarea { width: 100%; font-family: inherit; }
+.import-page .import-title { width: 100%; font-weight: 600; font-size: 1.05em; margin-bottom: 8px; }
+.import-title.missing, .count.missing { border-color: var(--bad); }
+.import-creatures { border-collapse: collapse; margin-bottom: 8px; }
+.import-creatures td { padding: 3px 10px 3px 0; }
+.import-creatures .count { width: 64px; }
+.import-text { white-space: pre-wrap; max-height: 280px; overflow: auto; background: var(--panel-2); padding: 8px; border-radius: var(--radius); font-size: 0.9em; }
+.import-stat { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.flags { margin: 0; padding-left: 18px; line-height: 1.5; }

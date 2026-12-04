@@ -15,6 +15,10 @@ import { importFoundry } from './foundry/import.js';
 import { writeCapped } from './assets.js';
 import { rm } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
+import { createAi } from './ai.js';
+import { fetchRemote } from './fetch-remote.js';
+import { checkBlocks, checkAnswer, pageText, LIMITS as TEXT_LIMITS } from '../shared/text-import.js';
+import { newId, MODULE_FORMAT } from '../shared/module-format.js';
 
 const SRC = join(fileURLToPath(import.meta.url), '..', '..');
 const COOKIE = 'vtt_session';
@@ -23,6 +27,8 @@ const MAX_RULESET = 4 * 1024 * 1024;
 const MAX_MODULE = 4 * 1024 * 1024;
 const MAX_ENTRY = 512 * 1024;
 const MAX_IMPORT = 2 * 1024 * 1024 * 1024;
+const MAX_TEXT_IMPORT = 6 * 1024 * 1024;
+const MAX_WEBPAGE = 5 * 1024 * 1024;
 const STATIC_TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
 
 const isHttps = (req) => !!req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https';
@@ -35,13 +41,14 @@ const cleanUser = (v) => String(v ?? '').trim();
  * @param {string} o.assetDir where asset files are kept
  * @param {string} [o.staticDir] the built browser app to serve (src/dist); none in development, where Vite serves it
  */
-export function createApp({ dbPath, assetDir, staticDir = null, log = console.error }) {
+export function createApp({ dbPath, assetDir, staticDir = null, log = console.error, ai: aiOptions = {} }) {
   const db = openDb(dbPath);
   const library = createLibrary({ db, assetDir });
   const ruleSets = createRuleSets({ db, bundled: bundledRuleSets(join(SRC, 'rulesets')) });
   const dataSets = createDataSets({ db, ruleSets });
   const modules = createModules({ db, ruleSets });
   const tables = createTables({ db, ruleSets, dataSets, modules, log });
+  const ai = createAi({ db, log, ...aiOptions });
   const { q } = db;
 
   // ---- Who is asking -------------------------------------------------------------------------------
@@ -66,6 +73,46 @@ export function createApp({ dbPath, assetDir, staticDir = null, log = console.er
 
   const games = (account) => q(`SELECT g.id, g.room, g.ruleset_id AS ruleSetId, m.role FROM memberships m JOIN games g ON g.id = m.game_id
     WHERE m.account_id = ? ORDER BY g.room COLLATE NOCASE`).all(account.id);
+
+  /**
+   * Makes a module from imported text in one go: its Data Set entries (from stat blocks), then its story pages,
+   * whose text is copied from the blocks. b: {name, pages: [{title, blocks: [i], creatures: [{name, count, entry}]}],
+   * entries: [{key, kind, data}]}; a creature's entry is a key of b.entries or the id of an existing entry.
+   */
+  function createTextModule(user, rs, blocks, b) {
+    const pages = Array.isArray(b.pages) ? b.pages.slice(0, TEXT_LIMITS.pages) : [];
+    if (!pages.length) throw new HttpError(400, 'There are no pages to create.');
+    const name = cleanUser(b.name).slice(0, 120);
+    if (!name) throw new HttpError(400, 'The module needs a name.');
+    const used = new Set();
+    for (const pg of pages) {
+      if (!cleanUser(pg?.title)) throw new HttpError(400, 'Every page needs a name.');
+      for (const i of pg.blocks ?? []) {
+        if (!Number.isInteger(i) || i < 0 || i >= blocks.length) throw new HttpError(400, 'A page names text that is not in the import.');
+        if (used.has(i)) throw new HttpError(400, 'A block of text is on two pages.');
+        used.add(i);
+      }
+    }
+    const warnings = [];
+    const made = new Map();
+    for (const e of (Array.isArray(b.entries) ? b.entries : []).slice(0, 500)) {
+      try { made.set(String(e.key), dataSets.importEntry(user, rs.id, String(e.kind), e.data)); } catch (err) { warnings.push(`${e?.data?.name ?? 'A stat block'} was not imported: ${err.message}`); }
+    }
+    const entryTitle = (ref) => made.get(String(ref))?.title ?? (typeof ref === 'string' ? dataSets.read(user, rs.id, ref)?.title : null);
+    const story = pages.map((pg) => {
+      let text = pageText(blocks, pg.blocks ?? []);
+      const who = (pg.creatures ?? []).filter((c) => c && cleanUser(c.name)).map((c) => {
+        const stats = c.entry != null ? (() => { try { return entryTitle(c.entry); } catch { return null; } })() : null;
+        const n = Number.isInteger(c.count) && c.count > 0 ? `${c.count} × ` : '';
+        return `- ${n}${cleanUser(c.name)}${cleanUser(c.state) && c.state !== 'there' ? ` (${cleanUser(c.state)})` : ''}${stats ? ` — Data Set: ${stats}` : ' — no stats'}`;
+      });
+      if (who.length) text += `\n\n### Creatures (listed by the import)\n\n${who.join('\n')}`;
+      return { id: newId(), title: cleanUser(pg.title).slice(0, 120), text: text.slice(0, 50000) };
+    });
+    const doc = { manifest: { format: MODULE_FORMAT, name, version: '0.1.0', author: user.name ?? '', ruleSet: { id: rs.id, version: rs.json.version ?? '' } }, maps: [], story };
+    const m = modules.create(user, doc);
+    return { module: { id: m.id, name: m.name }, counts: { story: story.length, entries: made.size }, warnings };
+  }
 
   // ---- Routes ---------------------------------------------------------------------------------------
   async function api(req, res, url) {
@@ -205,6 +252,38 @@ export function createApp({ dbPath, assetDir, staticDir = null, log = console.er
         await writeCapped(req, tmp, MAX_IMPORT);
         return send(res, 201, await importFoundry({ zipPath: tmp, user, ruleSetId, ruleSets, dataSets, modules, library }));
       } finally { await rm(tmp, { force: true }); }
+    }
+    // Module import from text: a webpage the server fetches, then (optionally) Claude sorting it, then Create.
+    if (route === 'GET /api/ai') return send(res, 200, ai.status(user));
+    if (route === 'POST /api/import/webpage') {
+      if (!user.gm) throw new HttpError(403, 'Only a GM can import modules.');
+      const { url: href } = await readJson(req);
+      const r = await fetchRemote(href, { maxBytes: MAX_WEBPAGE, accept: 'text/html, application/xhtml+xml, text/plain;q=0.8' });
+      if (!/^(text\/html|application\/xhtml\+xml|text\/plain)/i.test(r.contentType)) { r.body.destroy(); throw new HttpError(400, 'That address is not a webpage.'); }
+      const chunks = [];
+      let size = 0;
+      for await (const c of r.body) { size += c.length; if (size > MAX_WEBPAGE) { r.body.destroy(); throw new HttpError(413, 'That page is larger than 5 MB.'); } chunks.push(c); }
+      return send(res, 200, { url: r.url, html: Buffer.concat(chunks).toString('utf8'), plain: /^text\/plain/i.test(r.contentType) });
+    }
+    if (route === 'POST /api/import/ai/estimate' || route === 'POST /api/import/ai') {
+      const b = await readJson(req, { max: MAX_TEXT_IMPORT });
+      const rs = ruleSets.get(String(b.ruleSetId));
+      let blocks;
+      try { blocks = checkBlocks(b.blocks); } catch (e) { throw new HttpError(400, e.message); }
+      if (route === 'POST /api/import/ai/estimate') return send(res, 200, ai.estimate(user, blocks, rs));
+      // Closing the dialog (or the tab) cancels the call.
+      const stop = new AbortController();
+      res.on('close', () => { if (!res.writableEnded) stop.abort(); });
+      const { answer, cost } = await ai.run(user, blocks, rs, Number(b.confirmed), stop.signal);
+      return send(res, 200, { plan: checkAnswer(blocks, answer, rs), cost, left: ai.status(user).left });
+    }
+    if (route === 'POST /api/import/text') {
+      if (!user.gm) throw new HttpError(403, 'Only a GM can import modules.');
+      const b = await readJson(req, { max: MAX_TEXT_IMPORT });
+      const rs = ruleSets.get(String(b.ruleSetId));
+      let blocks;
+      try { blocks = checkBlocks(b.blocks); } catch (e) { throw new HttpError(400, e.message); }
+      return send(res, 201, createTextModule(user, rs, blocks, b));
     }
     if (route === 'GET /api/modules') return send(res, 200, { modules: modules.list(user) });
     if (route === 'POST /api/modules') return send(res, 201, modules.create(user, (await readJson(req, { max: MAX_MODULE })).data));

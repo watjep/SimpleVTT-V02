@@ -1,6 +1,8 @@
 // Starts the server. In production it also serves the built app (npm run build makes src/dist).
 //   PORT       (default 3000)
 //   VTT_DATA   folder for the database and asset files (default: data/ next to src/)
+//   ANTHROPIC_API_KEY   turns on AI import (Module Editor, Import text…); without it AI import is off
+//   VTT_AI_MONTHLY_USD  the most AI import may spend in a month, for the whole server (default 10)
 import { join } from 'node:path';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
