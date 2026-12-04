@@ -19,6 +19,9 @@ export default function AssetsArea({ session }) {
   const [selected, setSelected] = useState(() => new Set());
   const [anchor, setAnchor] = useState(null);
   const [dropOn, setDropOn] = useState(null);
+  // A drag rectangle on empty space: {x0, y0, x1, y1} in window coordinates while the mouse is down.
+  const [marquee, setMarquee] = useState(null);
+  const justBoxed = useRef(false);
   const file = useRef(null);
   const gm = session.user.gm;
 
@@ -130,6 +133,39 @@ export default function AssetsArea({ session }) {
       setTimeout(() => tag.remove());
     }
   };
+  /** Mouse down on empty space starts a drag rectangle; Ctrl or Shift keeps what was selected and adds to it. */
+  const startBox = (e) => {
+    if (e.button !== 0 || e.target.closest('.asset-card, button, select, input, label, a, audio, .card')) return;
+    const section = e.currentTarget;
+    const base = e.ctrlKey || e.metaKey || e.shiftKey ? new Set(selected) : new Set();
+    const x0 = e.clientX, y0 = e.clientY;
+    let moved = false;
+    e.preventDefault();
+    const move = (ev) => {
+      if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return;
+      moved = true;
+      const box = { x0, y0, x1: ev.clientX, y1: ev.clientY };
+      setMarquee(box);
+      const l = Math.min(box.x0, box.x1), r = Math.max(box.x0, box.x1), t = Math.min(box.y0, box.y1), b = Math.max(box.y0, box.y1);
+      const hit = new Set(base);
+      for (const el of section.querySelectorAll('.asset-card[data-id]')) {
+        const c = el.getBoundingClientRect();
+        if (c.right >= l && c.left <= r && c.bottom >= t && c.top <= b) hit.add(Number(el.dataset.id));
+      }
+      setSelected(hit);
+    };
+    const up = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+      setMarquee(null);
+      // The click that may follow this mouse up must not clear the new selection; no click comes when the
+      // mouse goes up over another element, so the flag only lasts until the click would have arrived.
+      justBoxed.current = moved;
+      setTimeout(() => { justBoxed.current = false; });
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  };
   const nSel = selected.size;
   const nDeletable = assets.filter((a) => selected.has(a.id) && a.canDelete).length;
 
@@ -141,7 +177,11 @@ export default function AssetsArea({ session }) {
         {branch(null, 0)}
       </aside>
       <section className="content"
-        onClick={(e) => { if (!e.target.closest('.asset-card, button, select, input, label')) setSelected(new Set()); }}
+        onMouseDown={startBox}
+        onClick={(e) => {
+          if (justBoxed.current) { justBoxed.current = false; return; }
+          if (!e.target.closest('.asset-card, button, select, input, label')) setSelected(new Set());
+        }}
         onDragOver={(e) => { if (current && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); }}
         onDrop={(e) => { if (!current || !e.dataTransfer.files.length) return; e.preventDefault(); upload(e.dataTransfer.files); }}>
         {current && (
@@ -173,7 +213,7 @@ export default function AssetsArea({ session }) {
             {assets.length > 0 && (
               <div className="row muted" style={{ marginBottom: 8, minHeight: 30 }}>
                 {nSel === 0
-                  ? <span>Click to select, Shift or Ctrl to select more.{gm ? ' Drag onto a folder to move.' : ''} Delete removes the selection.</span>
+                  ? <span>Click or drag a box to select, Shift or Ctrl to select more.{gm ? ' Drag onto a folder to move.' : ''} Delete removes the selection.</span>
                   : (
                     <>
                       <span>{nSel} selected</span>
@@ -182,6 +222,10 @@ export default function AssetsArea({ session }) {
                     </>
                   )}
               </div>
+            )}
+            {marquee && (
+              <div className="marquee" style={{ left: Math.min(marquee.x0, marquee.x1), top: Math.min(marquee.y0, marquee.y1),
+                width: Math.abs(marquee.x1 - marquee.x0), height: Math.abs(marquee.y1 - marquee.y0) }} />
             )}
             <div className="asset-grid">
               {assets.map((a) => (
@@ -198,7 +242,7 @@ export default function AssetsArea({ session }) {
 
 function AssetCard({ a, gm, folders, act, selected, onPick, onDragStart }) {
   return (
-    <div className={selected ? 'card asset-card selected' : 'card asset-card'} aria-selected={selected}
+    <div className={selected ? 'card asset-card selected' : 'card asset-card'} aria-selected={selected} data-id={a.id}
       draggable={!!onDragStart} onDragStart={onDragStart ?? undefined}
       onMouseDown={(e) => { if (e.shiftKey && !e.target.closest('button, select, audio, a')) e.preventDefault(); }}
       onClick={(e) => { if (!e.target.closest('button, select, audio, a')) onPick(e); }}>

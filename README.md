@@ -22,7 +22,7 @@ folder and `PORT` for another port. Make an account, then make a game: whoever m
 of any game can use Assets, Data Sets and the Module Editor for the whole server. Players join with the game's
 name and password.
 
-Assets: the library starts with the folders Maps, Tokens, Handouts and Others. Click a file to select it, Ctrl-click
+Assets: the library starts with the folders Maps, Tokens, Handouts and Others. Click a file to select it, or drag a box over files on empty space (Ctrl or Shift adds to the selection). Ctrl-click
 to add or remove one, Shift-click to select a range (Ctrl+A selects all). Drag the selection onto a folder to move
 it there, and press Delete to delete it (after a confirm). Drop files from your computer on the page to upload.
 
