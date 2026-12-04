@@ -281,6 +281,26 @@ function TokenState({ t, rs, gm, send }) {
             {bar && typeof t.max?.[f] === 'number' && <span className="state-bar"><span style={{ width: `${Math.max(0, Math.min(100, (100 * v) / t.max[f]))}%` }} /></span>}
           </label>
         );
+        // A record of numbers (spell slots used by level): one small box per key that has a cap above 0.
+        if (r.type === 'record' && ['int', 'number'].includes(rs.resolve(r.of).type)) {
+          const caps = t.max?.[f] ?? {};
+          const ks = Object.keys(v ?? {}).filter((k) => !(k in caps) || caps[k] > 0);
+          if (!ks.length) return null;
+          const names = r.keys ? Object.fromEntries(rs.enumValues({ type: 'enum', enum: r.keys }).map((x) => [x.id, x.name ?? x.id])) : {};
+          return (
+            <div key={f} style={{ margin: '4px 0' }}>
+              <div className="muted">{label}</div>
+              <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                {ks.map((k) => (
+                  <label key={k} className="row" style={{ gap: 3 }}>{names[k] ?? k}
+                    <input type="number" style={{ width: 44 }} min={0} max={caps[k]} value={v[k] ?? 0} onChange={(e) => set(f, { ...v, [k]: Number(e.target.value) })} />
+                    {k in caps && <span className="muted">/ {caps[k]}</span>}
+                  </label>
+                ))}
+              </div>
+            </div>
+          );
+        }
         if (r.type === 'list' && rs.resolve(r.of).type === 'enum') {
           const all = rs.enumValues(r.of);
           const on = Array.isArray(v) ? v : [];
@@ -323,7 +343,8 @@ function Actions({ t, rs, send, tokens }) {
   }, [t.entry.id, rs]);
   if (!list.length) return null;
   const choices = actor && a ? Object.fromEntries(Object.entries(a.params ?? {}).filter(([, s]) => s.type === 'choice').map(([n]) => [n, rs.actionOptions(id, n, actor)])) : {};
-  const others = tokens.filter((x) => x.id !== t.id && x.entry);
+  // Other tokens first; a token can also target itself (a healing spell on the caster).
+  const others = [...tokens.filter((x) => x.id !== t.id && x.entry), t];
   const tgt = target || others[0]?.id || '';
   return (
     <div className="action-box">
@@ -333,8 +354,7 @@ function Actions({ t, rs, send, tokens }) {
         </select>
         {a?.target && (
           <select value={tgt} onChange={(e) => setTarget(e.target.value)} title="Target">
-            {others.length === 0 && <option value="">No other tokens</option>}
-            {others.map((x) => <option key={x.id} value={x.id}>→ {x.name}</option>)}
+            {others.map((x) => <option key={x.id} value={x.id}>→ {x.id === t.id ? `${x.name} (self)` : x.name}</option>)}
           </select>
         )}
       </div>

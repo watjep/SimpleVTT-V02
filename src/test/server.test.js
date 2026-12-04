@@ -228,6 +228,18 @@ test('the table: token state and Rule Set actions', async () => {
     g.msgs.length = 0;
     g.send({ t: 'resetState', id: goblin.id });
     for (let st; (st = (await g.next('state')).tokens.find((t) => t.id === goblin.id).state).hp !== 7;);
+    // Spells: a cantrip needs no slot; a level 1 spell needs a slot this fighter doesn't have.
+    const bolt = await gm.call('POST', `/api/datasets/${RS}/spell`, { data: { name: 'Fire Bolt', level: 0, school: 'evocation', attack: 'ranged', damage: [{ dice: '1d10', type: 'fire' }] } });
+    const cure = await gm.call('POST', `/api/datasets/${RS}/spell`, { data: { name: 'Cure Wounds', level: 1, school: 'abjuration', healing: '2d8', upcast: '2d8' } });
+    assert.equal(cure.status, 201, JSON.stringify(cure.body));
+    const sheet = await player.call('PUT', `/api/datasets/${RS}/entry/${playerCharId}`, { data: { name: 'Haku', weapons: [{ weapon: sword.body.id }], spellcastingAbility: 'wis', spells: [{ spell: bolt.body.id }, { spell: cure.body.id }] }, version: 3 });
+    assert.equal(sheet.status, 200, JSON.stringify(sheet.body));
+    p.send({ t: 'act', action: 'cast', token: mine.id, target: goblin.id, params: { spell: 'Fire Bolt' } });
+    const cast = (await g.next('roll')).roll;
+    assert.equal(cast.action, 'cast');
+    assert.match(cast.label, /Haku casts Fire Bolt on Goblin/);
+    p.send({ t: 'act', action: 'cast', token: mine.id, target: mine.id, params: { spell: 'Cure Wounds' } });
+    assert.match((await p.next('error')).message, /no level 1 spell slots/);
   } finally { g.ws.close(); p.ws.close(); }
 });
 

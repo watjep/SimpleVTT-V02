@@ -54,7 +54,9 @@ macros are not imported yet.
 
 Actions as data: tokens keep live state (hit points, temporary HP, conditions) that the Rule Set describes, with
 an HP bar on the map. Pick a token and the Rule Set's actions appear: attack a target with a weapon the
-character holds, force a save with a monster's effect, take damage (resistances and temporary HP apply), heal.
+character holds, cast a spell the character has prepared (spell attack or save, damage or healing, higher
+slots, spell slots tracked on the token), force a save with a monster's effect, take damage (resistances and
+temporary HP apply), heal.
 The server rolls, applies the result and logs every roll. Data Set forms pick linked entries and assets from lists.
 
 Next: fog of war and lighting in the Map Renderer, and encounters with initiative.

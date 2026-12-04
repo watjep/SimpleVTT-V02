@@ -54,6 +54,13 @@
         { "id": "expertise", "name": "Expertise", "multiplier": 2 }
       ]
     },
+    "saveOutcome": {
+      "label": "On a successful save",
+      "values": [
+        { "id": "half", "name": "Half damage" },
+        { "id": "none", "name": "No damage" }
+      ]
+    },
     "rollMode": {
       "label": "Roll mode",
       "values": [
@@ -520,6 +527,16 @@
         "speed": { "type": "int", "label": "Speed (ft.)", "min": 0, "max": 1000, "default": 30 },
         "initiativeBonus": { "type": "int", "label": "Extra Initiative bonus", "min": -20, "max": 20 },
         "spellcastingAbility": { "type": "enum", "enum": "ability", "label": "Spellcasting ability", "optional": true },
+        "spells": {
+          "type": "list", "label": "Spells", "max": 60,
+          "of": {
+            "type": "object", "label": "Spell",
+            "fields": {
+              "spell": { "type": "ref", "kind": "spell", "label": "Spell" },
+              "prepared": { "type": "bool", "label": "Prepared", "default": true }
+            }
+          }
+        },
         "slotsUsed": {
           "type": "record", "keys": "spellLevel", "label": "Spell slots used",
           "of": { "type": "int", "min": 0, "max": 9 }
@@ -559,12 +576,14 @@
         "spellSaveDc": { "label": "Spell save DC", "formula": "if spellcastingAbility == null then null else 8 + pb + mods[spellcastingAbility]" },
         "spellAttackBonus": { "label": "Spell attack bonus", "format": "signed", "formula": "if spellcastingAbility == null then null else pb + mods[spellcastingAbility]" },
         "carryingCapacity": { "label": "Carrying capacity (lb.)", "formula": "abilities.str * 15" },
-        "attacks": { "label": "Weapon attacks", "formula": "map(filter(weapons, w => typeOf(w.weapon) == 'record'), w => let wp = w.weapon; let ab = if wp.type == 'ranged' then 'dex' else if has(wp.properties, 'finesse') and mods.dex > mods.str then 'dex' else 'str'; {name: wp.name, toHit: mods[ab] + (if w.proficient then pb else 0) + wp.magicBonus, damage: text(asDice(wp.damage) + mods[ab] + wp.magicBonus), damageType: wp.damageType})" }
+        "attacks": { "label": "Weapon attacks", "formula": "map(filter(weapons, w => typeOf(w.weapon) == 'record'), w => let wp = w.weapon; let ab = if wp.type == 'ranged' then 'dex' else if has(wp.properties, 'finesse') and mods.dex > mods.str then 'dex' else 'str'; {name: wp.name, toHit: mods[ab] + (if w.proficient then pb else 0) + wp.magicBonus, damage: text(asDice(wp.damage) + mods[ab] + wp.magicBonus), damageType: wp.damageType})" },
+        "spellList": { "label": "Spells ready to cast", "formula": "map(filter(spells, s => typeOf(s.spell) == 'record' and (s.prepared or s.spell.level == 0)), s => s.spell)" }
       },
       "state": {
         "hp": { "type": "int", "label": "HP", "min": 0, "initial": "hp.current", "cap": "hp.max", "bar": true },
         "tempHp": { "type": "int", "label": "Temp HP", "min": 0, "max": 1000, "initial": "hp.temp" },
-        "conditions": { "type": "list", "label": "Conditions", "max": 15, "of": { "type": "enum", "enum": "condition" }, "initial": "conditions" }
+        "conditions": { "type": "list", "label": "Conditions", "max": 15, "of": { "type": "enum", "enum": "condition" }, "initial": "conditions" },
+        "slotsUsed": { "type": "record", "keys": "spellLevel", "label": "Spell slots used", "of": { "type": "int", "min": 0, "max": 9 }, "initial": "slotsUsed", "cap": "record(keys(enums.spellLevel), k => spellSlots[number(k) - 1])" }
       },
       "checks": [
         { "require": "level >= 1 and level <= 20", "message": "Total class level must be 1 to 20 (it is {level}).", "path": "classes" },
@@ -741,6 +760,7 @@
         "ritual": { "type": "bool", "label": "Ritual" },
         "attack": { "type": "enum", "enum": "spellAttack", "label": "Spell attack" },
         "save": { "type": "enum", "enum": "ability", "label": "Saving throw", "optional": true },
+        "onSave": { "type": "enum", "enum": "saveOutcome", "label": "On a successful save", "default": "half" },
         "damage": {
           "type": "list", "label": "Damage", "max": 3,
           "of": {
@@ -751,6 +771,9 @@
             }
           }
         },
+        "healing": { "type": "dice", "label": "Healing", "optional": true },
+        "healingAddsMod": { "type": "bool", "label": "Healing adds the spellcasting modifier", "default": true },
+        "upcast": { "type": "dice", "label": "Extra dice for each slot level above the spell's", "optional": true },
         "description": { "type": "text", "label": "Description", "long": true, "max": 6000 },
         "higherLevels": { "type": "text", "label": "Using a higher-level slot / cantrip upgrade", "long": true, "max": 1000 }
       },
@@ -936,6 +959,34 @@
         }
       },
       "formula": "let e = find(actor.saveEffects, x => x.name == effect); let sv = roll(1d20 + target.saves[e.ability]); let ok = sv.total >= e.dc; let dmg = if (e.damage ?? '') != '' then roll(asDice(e.damage)) else null; let amount = if dmg == null then 0 else if ok then (if half then floor(dmg.total / 2) else 0) else dmg.total; let after = if dmg == null then null else hurt(target, amount, e.damageType); let dealt = if after == null then 0 else target.state.hp + target.state.tempHp - after.hp - after.tempHp; {text: target.name + ' makes a DC ' + text(e.dc) + ' ' + enums.ability[e.ability].name + ' saving throw against ' + actor.name + '\\'s ' + e.name + ': ' + (if ok then 'success' else 'failure') + (if dmg == null then '' else ', ' + damageText(dealt, e.damageType)) + (if after != null and after.hp == 0 then '. ' + target.name + ' is at 0 HP' else '') + '.', rolls: filter([{label: target.name + '\\'s save', roll: sv}, if dmg == null then null else {label: 'Damage', roll: dmg}], x => x != null), changes: if after == null or dealt == 0 then [] else [{to: 'target', set: after}]}"
+    },
+    "cast": {
+      "label": "Cast a spell",
+      "kinds": [
+        "character"
+      ],
+      "target": true,
+      "description": "Casts a prepared spell (or a cantrip) on the target, using a slot of the spell's level or the level you pick. A spell attack is rolled against AC, a saving throw against your spell save DC; damage and healing come from the spell, with extra dice for a higher slot and cantrip dice growing at levels 5, 11 and 17.",
+      "params": {
+        "spell": {
+          "type": "choice",
+          "label": "Spell",
+          "options": "map(actor.spellList, s => s.name)"
+        },
+        "level": {
+          "type": "int",
+          "label": "Slot level",
+          "min": 0,
+          "max": 9,
+          "default": 0
+        },
+        "mode": {
+          "type": "enum",
+          "enum": "rollMode",
+          "label": "Roll"
+        }
+      },
+      "formula": "let s = find(actor.spellList, x => x.name == spell); let lv = max(s.level, level); let used = if lv == 0 then 0 else actor.state.slotsUsed[text(lv)] ?? 0; let ok = if lv > 0 and used >= actor.spellSlots[lv - 1] then error(actor.name + ' has no level ' + text(lv) + ' spell slots left') else true; let tier = if s.level == 0 then 1 + (if actor.level >= 5 then 1 else 0) + (if actor.level >= 11 then 1 else 0) + (if actor.level >= 17 then 1 else 0) else 1; let extra = lv - s.level; let up = if extra > 0 and (s.upcast ?? '') != '' then asDice(s.upcast) * extra else null; let heals = (s.healing ?? '') != ''; let castMod = if actor.spellcastingAbility == null then 0 else actor.mods[actor.spellcastingAbility]; let parts = s.damage ?? []; let base = if len(parts) == 0 then null else asDice(parts[0].dice) * tier + (if len(parts) > 1 then asDice(parts[1].dice) * tier else 0) + (if len(parts) > 2 then asDice(parts[2].dice) * tier else 0); let dmgDice = if base == null then null else if up == null or heals then base else base + up; let healDice = if not heals then null else asDice(s.healing) + (if up == null then 0 else up) + (if s.healingAddsMod then castMod else 0); let atk = (s.attack ?? 'none') != 'none'; let hit = if atk then roll(d20(mode) + actor.spellAttackBonus) else null; let nat = if atk then natural(hit) else 0; let crit = atk and nat == 20; let hits = if atk then crit or (nat != 1 and hit.total >= target.ac) else true; let sv = if s.save == null then null else roll(1d20 + target.saves[s.save]); let saved = sv != null and sv.total >= actor.spellSaveDc; let dmg = if dmgDice == null or not hits then null else roll(if crit then dmgDice * 2 else dmgDice); let amount = if dmg == null then 0 else if saved then (if s.onSave == 'half' then floor(max(0, dmg.total) / 2) else 0) else max(0, dmg.total); let dtype = if len(parts) == 0 then null else parts[0].type; let after = if dmg == null then null else hurt(target, amount, dtype); let dealt = if after == null then 0 else target.state.hp + target.state.tempHp - after.hp - after.tempHp; let heal = if healDice == null or not hits then null else roll(healDice); let healed = if heal == null then null else min(target.max.hp ?? (target.state.hp + max(0, heal.total)), target.state.hp + max(0, heal.total)); let who = if target.name == actor.name then 'itself' else target.name; let outcome = join(filter([   if atk then (if crit then 'a critical hit' else if hits then 'a hit' else 'a miss') else '',   if sv == null then '' else target.name + (if saved then ' saves' else ' fails the save'),   if dmg == null then '' else damageText(dealt, dtype),   if healed == null then '' else target.name + ' regains ' + text(healed - target.state.hp) + ' HP',   if after != null and after.hp == 0 then target.name + ' is at 0 HP' else '' ], x => x != ''), ', '); {text: actor.name + ' casts ' + s.name + (if lv > s.level then ' at level ' + text(lv) else '') + ' on ' + who + (if outcome == '' then '' else ': ' + outcome) + '.',  rolls: filter([    if atk then {label: 'Spell attack against AC ' + text(target.ac), roll: hit} else null,    if sv == null then null else {label: target.name + '\\'s ' + enums.ability[s.save].name + ' save against DC ' + text(actor.spellSaveDc), roll: sv},    if dmg == null then null else {label: 'Damage', roll: dmg},    if heal == null then null else {label: 'Healing', roll: heal}  ], x => x != null),  changes: filter([    if lv == 0 then null else {to: 'actor', set: {slotsUsed: mapValues(actor.state.slotsUsed, (v, k) => if k == text(lv) then v + 1 else v)}},    if after == null or dealt == 0 then null else {to: 'target', set: after},    if healed == null then null else {to: 'target', set: {hp: healed}}  ], x => x != null)}"
     },
     "takeDamage": {
       "label": "Take damage",

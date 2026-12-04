@@ -106,6 +106,8 @@ Every field is an object with a `type` and optional `label`, `default`, `help`, 
 Each field is a field spec plus `initial` (a formula over the entry, giving the value when the token is placed or
 reset) and `cap` (optional, a formula giving the most it can be). `bar: true` marks the field drawn as a bar over the
 token. Numbers are clamped to `min` and the cap. The GM sees every token's state; players see their own tokens'.
+A record of numbers (5e's spell slots used, by slot level) may have a record as its cap; Play shows one box per key
+whose cap is above 0.
 
 ## Rolls
 
@@ -139,6 +141,12 @@ A `choice` param offers the values its `options` formula gives for the actor (a 
 The formula gives `{text, rolls, changes}`: `text` for the roll log, `rolls` as `[{label, roll}]` with each dice
 roll, and `changes` as `[{to: "actor" | "target", set: {field: value}}]`. The server applies the changes to the
 tokens' state (clamped as above) and logs the action. An action with a hidden token is logged for the GM only.
+A formula can refuse with `error('message')` (no spell slots left); the player sees the message and nothing changes.
+A token can target itself.
+
+5e's actions: `attack` (weapon attacks a character holds, and a monster's attacks), `cast` (a prepared spell or
+cantrip: spell attack or saving throw, damage, healing, extra dice for a higher slot, cantrip dice at levels 5, 11
+and 17, and a spell slot used), `forceSave`, `takeDamage`, `heal` and `tempHp`.
 
 ## Imports
 
