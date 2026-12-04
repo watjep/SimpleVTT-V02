@@ -18,7 +18,9 @@ import { randomBytes } from 'node:crypto';
 import { createAi } from './ai.js';
 import { fetchRemote } from './fetch-remote.js';
 import { checkBlocks, checkAnswer, pageText, LIMITS as TEXT_LIMITS } from '../shared/text-import.js';
-import { newId, MODULE_FORMAT } from '../shared/module-format.js';
+import { newId, MODULE_FORMAT, cleanModule, ModuleError } from '../shared/module-format.js';
+import { checkMapAnswer, MAX_MAPS } from '../shared/map-read.js';
+import { sniffBinary, LIMITS as FILE_LIMITS } from './sniff.js';
 
 const SRC = join(fileURLToPath(import.meta.url), '..', '..');
 const COOKIE = 'vtt_session';
@@ -29,6 +31,11 @@ const MAX_ENTRY = 512 * 1024;
 const MAX_IMPORT = 2 * 1024 * 1024 * 1024;
 const MAX_TEXT_IMPORT = 6 * 1024 * 1024;
 const MAX_WEBPAGE = 5 * 1024 * 1024;
+/** A picture a webpage links to; the Asset Library takes no more anyway. */
+const MAX_PICTURE = FILE_LIMITS.binary;
+/** Map pictures sent to Claude: each at most 5 MB (the API's limit), base64 in a JSON body. */
+const MAX_MAP_PICTURE = 5 * 1024 * 1024;
+const MAX_MAP_READ = Math.ceil((MAX_MAPS * MAX_MAP_PICTURE * 4) / 3) + 1024 * 1024;
 const STATIC_TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
 
 const isHttps = (req) => !!req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https';
@@ -109,9 +116,26 @@ export function createApp({ dbPath, assetDir, staticDir = null, log = console.er
       if (who.length) text += `\n\n### Creatures (listed by the import)\n\n${who.join('\n')}`;
       return { id: newId(), title: cleanUser(pg.title).slice(0, 120), text: text.slice(0, 50000) };
     });
-    const doc = { manifest: { format: MODULE_FORMAT, name, version: '0.1.0', author: user.name ?? '', ruleSet: { id: rs.id, version: rs.json.version ?? '' } }, maps: [], story };
+    // Maps: pictures the browser stored in the Asset Library, with hot spots that open pages and hidden tokens.
+    const maps = (Array.isArray(b.maps) ? b.maps : []).slice(0, 100).map((x) => {
+      const pageId = (i) => (Number.isInteger(i) && i >= 0 && i < story.length ? story[i].id : null);
+      const entryOf = (ref) => {
+        if (ref == null) return null;
+        const e = made.get(String(ref)) ?? (() => { try { return dataSets.read(user, rs.id, String(ref)); } catch { return null; } })();
+        return e ? { kind: e.kind, id: String(e.id) } : null;
+      };
+      for (const a of [x?.player, x?.gm]) if (a != null) library.assets.check(user, a);
+      return {
+        id: newId(), name: cleanUser(x?.name).slice(0, 120) || 'Map', player: x?.player ?? null, gm: x?.gm ?? null,
+        grid: x?.grid ?? {}, dark: false, walls: [], lights: [],
+        hotspots: (Array.isArray(x?.spots) ? x.spots : []).map((h) => ({ id: newId(), x: h?.x, y: h?.y, w: h?.w ?? 1, h: h?.h ?? 1, title: cleanUser(h?.title).slice(0, 120), text: '', story: pageId(h?.page), players: false })),
+        tokens: (Array.isArray(x?.tokens) ? x.tokens : []).map((t) => ({ id: newId(), name: cleanUser(t?.name).slice(0, 80), entry: entryOf(t?.entry), x: t?.x, y: t?.y, size: 1, hidden: true })),
+      };
+    });
+    let doc = { manifest: { format: MODULE_FORMAT, name, version: '0.1.0', author: user.name ?? '', ruleSet: { id: rs.id, version: rs.json.version ?? '' } }, maps, story };
+    try { doc = cleanModule(doc); } catch (e) { if (e instanceof ModuleError) throw new HttpError(400, e.message); throw e; }
     const m = modules.create(user, doc);
-    return { module: { id: m.id, name: m.name }, counts: { story: story.length, entries: made.size }, warnings };
+    return { module: { id: m.id, name: m.name }, counts: { story: story.length, entries: made.size, maps: maps.length, hotspots: maps.reduce((n, x) => n + x.hotspots.length, 0), tokens: maps.reduce((n, x) => n + x.tokens.length, 0) }, warnings };
   }
 
   // ---- Routes ---------------------------------------------------------------------------------------
@@ -276,6 +300,36 @@ export function createApp({ dbPath, assetDir, staticDir = null, log = console.er
       res.on('close', () => { if (!res.writableEnded) stop.abort(); });
       const { answer, cost } = await ai.run(user, blocks, rs, Number(b.confirmed), stop.signal);
       return send(res, 200, { plan: checkAnswer(blocks, answer, rs), cost, left: ai.status(user).left });
+    }
+    // A picture a webpage shows, fetched for the browser (which can't read other sites' pictures itself).
+    if (route === 'POST /api/import/picture') {
+      if (!user.gm) throw new HttpError(403, 'Only a GM can import modules.');
+      const { url: href } = await readJson(req);
+      const r = await fetchRemote(href, { maxBytes: MAX_PICTURE, accept: 'image/png, image/jpeg, image/webp, image/gif' });
+      const chunks = [];
+      let size = 0;
+      for await (const c of r.body) { size += c.length; if (size > MAX_PICTURE) { r.body.destroy(); throw new HttpError(413, 'That picture is larger than 25 MB.'); } chunks.push(c); }
+      const bytes = Buffer.concat(chunks);
+      const type = sniffBinary(bytes.subarray(0, 64 * 1024));
+      if (type?.kind !== 'image') throw new HttpError(415, 'That address is not a PNG, JPEG, WebP or GIF picture.');
+      res.writeHead(200, { 'Content-Type': type.mime, 'Content-Length': bytes.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      return res.end(bytes);
+    }
+    if (route === 'POST /api/import/ai/maps/estimate' || route === 'POST /api/import/ai/maps') {
+      const b = await readJson(req, { max: MAX_MAP_READ });
+      const titles = (Array.isArray(b.titles) ? b.titles : []).slice(0, 500).map((t) => cleanUser(t).slice(0, 120));
+      const maps = (Array.isArray(b.maps) ? b.maps : []).slice(0, MAX_MAPS + 1).map((m) => ({ name: cleanUser(m?.name).slice(0, 120) || 'Map', width: m?.width, height: m?.height, media: m?.media, data: m?.data }));
+      if (route === 'POST /api/import/ai/maps/estimate') return send(res, 200, ai.estimateMaps(user, maps.map(({ name, width, height }) => ({ name, width, height })), titles));
+      // Each picture must be what it says: a PNG or JPEG of the size given.
+      for (const m of maps) {
+        if (!['image/png', 'image/jpeg'].includes(m.media) || typeof m.data !== 'string' || m.data.length > Math.ceil((MAX_MAP_PICTURE * 4) / 3)) throw new HttpError(400, 'A map picture must be a PNG or JPEG of at most 5 MB.');
+        const t = sniffBinary(Buffer.from(m.data.slice(0, 90000), 'base64'));
+        if (t?.mime !== m.media || t.width !== m.width || t.height !== m.height) throw new HttpError(400, 'A map picture is not the size it says.');
+      }
+      const stop = new AbortController();
+      res.on('close', () => { if (!res.writableEnded) stop.abort(); });
+      const { answer, cost } = await ai.runMaps(user, maps, titles, Number(b.confirmed), stop.signal);
+      return send(res, 200, { ...checkMapAnswer(answer, maps), cost, left: ai.status(user).left });
     }
     if (route === 'POST /api/import/text') {
       if (!user.gm) throw new HttpError(403, 'Only a GM can import modules.');

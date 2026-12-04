@@ -143,6 +143,8 @@ export function createLibrary({ db, assetDir }) {
       contentType: String(req.headers['content-type'] || ''),
       declaredLength: req.headers['content-length'] ? Number(req.headers['content-length']) : null,
     }),
+    /** Throws unless the user can see the asset (a module may only use pictures its maker can see). */
+    check: (user, id) => { seeAsset(user, id); },
     /** Adds a file the server already has (sample content), with the same checks as an upload. */
     keep: (user, folderId, stream, name) => ingest(user, folderId, stream, { name }),
     rename(user, id, name) {

@@ -113,7 +113,17 @@ Player's, so 5e monsters or Twin Sixes threats). The rules it works by:
   whole server (`VTT_AI_MONTHLY_USD`, $10 by default); before a call the server sets aside the most it can cost, so
   two imports at once can't pass it, and afterwards keeps only the cost Anthropic reports.
 
-Not yet: pictures from webpages and PDFs, and with them maps (grid, labels as hot spots, creature tokens).
+Pictures: a webpage's pictures (fetched by the server, public sites only) and a PDF's (drawn out of it in the browser)
+are offered in the preview, each as a Battle map, a picture only, or skipped. A picture and its "player" version
+(a file named `…-player`, or a "View Player Version" link after it) become one map's GM and Player images; big
+pictures start as Battle maps; icons and dividers are left out. Kept pictures go into a new Asset Library folder named
+after the module. With AI, **Read grids and labels with AI…** sends the chosen maps (as copies Claude takes without
+resizing, after the GM confirms the pictures and the cost) and Claude reads each map's square grid and the room labels
+printed on it. The browser then finds the grid lines in the picture's own pixels, starting from Claude's estimate
+(`src/shared/grid-refine.js`, from V01), and a label that starts exactly one page's title ("C1" for "C1. Entrance")
+becomes a hot spot that opens that page; the creatures counted on that page get hidden tokens around it, linked to
+their stat block or Data Set entry. A map with no Player version is flagged (Players would see its labels), and a pair
+whose two versions differ in size uses the Player version for both, with nothing placed on it.
 
 Import sheet: in the Data Sets area, Import sheet… on a kind whose Rule Set has `imports.pdfForm` rules reads a
 filled-in PDF form in the browser (the PDF is not uploaded) and opens the entry unsaved, to check before Save. The 5e

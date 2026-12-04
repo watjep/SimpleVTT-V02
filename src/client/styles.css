@@ -209,3 +209,12 @@ table.grid code { white-space: pre-wrap; word-break: break-word; }
 .import-text { white-space: pre-wrap; max-height: 280px; overflow: auto; background: var(--panel-2); padding: 8px; border-radius: var(--radius); font-size: 0.9em; }
 .import-stat { padding: 6px 0; border-bottom: 1px solid var(--line); }
 .flags { margin: 0; padding-left: 18px; line-height: 1.5; }
+.import-pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.import-picture { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.import-picture.skipped { opacity: 0.5; }
+.import-picture input { width: 100%; box-sizing: border-box; }
+.import-thumb { max-width: 100%; max-height: 120px; object-fit: contain; background: #0003; border-radius: 4px; }
+.import-picture .row .import-thumb { max-width: 48%; }
+.import-picture .warn { color: #ffd34d; font-size: 12px; }
+.import-picture .muted { font-size: 12px; }
+.import-confirm { border: 1px solid #ffd34d; border-radius: var(--radius); padding: 10px; margin: 8px 0; }

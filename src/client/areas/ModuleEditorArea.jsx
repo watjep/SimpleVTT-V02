@@ -127,8 +127,9 @@ export default function ModuleEditorArea({ ruleSet: rs, session }) {
         <section className="content">
           <TextImport rs={rs} onClose={() => setTextImport(false)} onCreated={async (r) => {
             setTextImport(false);
-            setReport({ file: 'text', counts: { maps: 0, story: r.counts.story, entries: r.counts.entries, assets: 0, skipped: 0 }, warnings: r.warnings, module: r.module });
+            setReport({ file: 'text', counts: { maps: r.counts.maps ?? 0, story: r.counts.story, entries: r.counts.entries, assets: r.stored ?? 0, skipped: 0 }, warnings: r.warnings, module: r.module, folder: r.folder });
             await refresh();
+            get('/library/all?kind=image').then((x) => setImages(x.assets)).catch(() => {});
             setMod(await get(`/modules/${r.module.id}`)); setDirty(false); setSel({ type: 'module' });
           }} />
         </section>
