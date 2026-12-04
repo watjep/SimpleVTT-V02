@@ -137,8 +137,10 @@ their stat block or Data Set entry. A map with no Player version is flagged (Pla
 whose two versions differ in size uses the Player version for both, with nothing placed on it.
 
 Catalogs: a Rule Set can bring ready-made entries. In the Data Sets area a GM adds a catalog with one button; the
-5e Rule Set brings the 339 SRD 5.2 spells and the effects they put on their targets, and the 38 SRD weapons and 13
-armors. Entries already there (by name)
+5e Rule Set brings the 339 SRD 5.2 spells and the effects they put on their targets, the 38 SRD weapons and 13
+armors, and the 329 SRD monsters and animals (each list also has an **Import** button, such as Import SRD 5.2
+monsters on the Monsters list). Monster attacks, breath weapons and other saves come with their bonus, DC and damage,
+so the table rolls them; monster spellcasting stays as text. Entries already there (by name)
 are kept. A spell that deals two damage types (Flame Strike, Ice Storm) rolls and applies each through the target's
 resistances.
 

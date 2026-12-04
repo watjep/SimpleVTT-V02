@@ -108,3 +108,23 @@ test('a monster attack or effect with extra damage of another type deals both', 
   r = rs.runAction('forceSave', a, t, { effect: 'Breath', half: true }, { rng });
   assert.match(r.text, /1 Poison and 2 Cold damage/, r.text);
 });
+
+test('the SRD monsters catalog: every stat block passes, and attacks and breath weapons roll', () => {
+  const monsters = JSON.parse(readFileSync(new URL('dnd5e-srd-5.2/catalogs/srd-monsters.json', RULESETS), 'utf8'));
+  assert.equal(monsters.entries.length, 329);
+  for (const e of monsters.entries) {
+    const v = rs.validate('monster', e.data);
+    assert.ok(v.ok, `${e.data.name}: ${v.errors.map((x) => x.message).join('; ')}`);
+  }
+  const red = monsters.entries.find((e) => e.data.name === 'Adult Red Dragon').data;
+  const rend = red.actions.find((a) => a.name === 'Rend');
+  assert.deepEqual([rend.toHit, rend.damage, rend.damageType, rend.extraDamage], [14, '1d10 + 8', 'slashing', [{ dice: '2d4', type: 'fire' }]]);
+  const a = rs.actorRecord('monster', red, { name: 'Red', state: { hp: red.hp, tempHp: 0, effects: [] }, max: { hp: red.hp } });
+  const hero = { ...rs.defaults('character'), name: 'Ada', classes: [{ name: 'Fighter', level: 1, hitDie: 'd10', progression: 'none' }] };
+  const t = rs.actorRecord('character', hero, { name: 'Ada', state: { hp: 300, tempHp: 0, effects: [], conditions: [] }, max: { hp: 300 } });
+  const rng = () => 0.999;
+  let r = rs.runAction('attack', a, t, { attack: 'Rend', mode: 'normal' }, { rng });
+  assert.match(r.text, /a critical hit, 28 Slashing and 16 Fire damage/, r.text);
+  r = rs.runAction('forceSave', a, t, { effect: 'Fire Breath (Recharge 5–6)', half: true }, { rng: () => 0 });
+  assert.match(r.text, /17 Fire damage/, r.text);
+});

@@ -121,7 +121,6 @@ ${c.license}`}>
                 </div>
               );
             })}
-            {catalogNote && <p className="muted">{catalogNote}</p>}
           </div>
         )}
         <p className="muted" style={{ fontSize: 12, padding: '10px 14px' }}>
@@ -139,7 +138,15 @@ ${c.license}`}>
                 onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importSheet(f); }} />
             </>
           )}
+          {gm && catalogs.filter((c) => c.counts[k] && (c.present[k] ?? 0) < c.counts[k]).map((c) => (
+            <button key={c.id} className="btn" disabled={!!loading} title={`${c.description}
+
+${c.license}`} onClick={() => addCatalog(c)}>
+              {loading === c.id ? 'Importing…' : `Import ${c.name}${c.present[k] ? ` (${c.counts[k] - c.present[k]} missing)` : ''}`}
+            </button>
+          ))}
         </div>
+        {gm && catalogNote && <p className="muted" style={{ padding: '0 14px' }}>{catalogNote}</p>}
         {entries.length === 0 && <p className="muted" style={{ padding: '0 14px' }}>No {(rs.kinds[k].plural ?? k).toLowerCase()} yet.</p>}
         {entries.map((e) => (
           <button key={e.id} className={editing?.id === e.id ? 'side-item active' : 'side-item'} onClick={() => open(e.id)}>
