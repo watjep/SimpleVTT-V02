@@ -45,7 +45,7 @@ test('a GM adds a catalog once; refs by title become entry ids; entries already 
     assert.throws(() => dataSets.loadCatalog(player, id, 'srd-spells'), /Only a GM/);
     // A spell the GM already made is kept as it is.
     dataSets.create(gm, id, 'spell', { name: 'fireball', level: 3, school: 'evocation' });
-    const [c] = dataSets.catalogs(gm, id);
+    const c = dataSets.catalogs(gm, id).find((x) => x.id === 'srd-spells');
     assert.equal(c.counts.spell, 339);
     assert.equal(c.present.spell, 1);
     const r = dataSets.loadCatalog(gm, id, 'srd-spells');
@@ -60,7 +60,10 @@ test('a GM adds a catalog once; refs by title become entry ids; entries already 
     // Adding it again adds nothing.
     const again = dataSets.loadCatalog(gm, id, 'srd-spells');
     assert.deepEqual(again.added, {});
-    assert.equal(dataSets.catalogs(gm, id)[0].present.spell, 339);
+    assert.equal(dataSets.catalogs(gm, id).find((x) => x.id === 'srd-spells').present.spell, 339);
+    // The weapons and armor catalog is there too.
+    const gear = dataSets.loadCatalog(gm, id, 'srd-gear');
+    assert.deepEqual(gear.added, { weapon: 38, armor: 13 });
   } finally { db.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 

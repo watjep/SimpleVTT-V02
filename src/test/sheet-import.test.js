@@ -76,6 +76,9 @@ test('a D&D Beyond druid sheet becomes a valid 5e character', () => {
   assert.deepEqual(v.spells, [{ spell: 's-guidance', prepared: true }, { spell: 's-cure', prepared: true }, { spell: 's-detect', prepared: false }]);
   const derived = rs.derive('character', v).values;
   assert.equal(derived.ac, 15, 'the sheet\'s Armor Class is kept');
+  // The armor is read from the equipment: Leather and a Shield give the sheet's 15.
+  assert.deepEqual(v.armor, { worn: 'light', base: 11, shield: true, magicBonus: 0, unarmored: 'none' });
+  assert.doesNotMatch(v.notes, /set as heavy armor/);
   // Attacks not in the Data Set become features with their numbers.
   const flame = v.features.find((f) => f.name === 'Produce Flame');
   assert.deepEqual([flame.toHit, flame.damage, flame.damageType], [5, '1d8', 'fire']);
@@ -92,6 +95,8 @@ test('a D&D Beyond fighter sheet: weapons found in the Data Set, initiative, fla
   const r = rs.importDoc('pdfForm', 'Sheet', fighter, { entryNamed });
   const v = r.value;
   assert.equal(v.name, 'HakuFighter');
+  // Plate is worn, but the Shield in the pack isn't (Plate alone gives the sheet's 18).
+  assert.deepEqual(v.armor, { worn: 'heavy', base: 18, shield: false, magicBonus: 0, unarmored: 'none' });
   assert.deepEqual(v.classes.map((c) => [c.name, c.level, c.hitDie]), [['Fighter', 7, 'd10']]);
   assert.deepEqual(v.weapons, [{ weapon: 'w-maul', proficient: true }]);
   assert.equal(v.spells.length, 0);
@@ -121,4 +126,14 @@ test('a Rule Set is refused when a pdfForm rule uses names the format does not g
   const bad3 = structuredClone(srd);
   bad3.imports.pdfForm.documents[0].from = 'Actor';
   assert.throws(() => loadRuleSet(bad3), /from must be one of Sheet/);
+});
+
+test('sheet armor: a magic bonus when the equipment falls short, the sheet\'s AC when nothing fits', () => {
+  const mods = { str: 0, dex: 3, con: 2, int: 0, wis: 1, cha: 0 };
+  const armor = (eq, ac) => rs.evaluate('ddbArmor(eq, ac, mods)', { vars: { eq, ac, mods } });
+  assert.deepEqual(armor(['Chain Mail +1', 'Rope'], 17), { worn: 'heavy', base: 16, shield: false, magicBonus: 1, unarmored: 'none' });
+  assert.deepEqual(armor(['Studded Leather Armor'], 15), { worn: 'light', base: 12, shield: false, magicBonus: 0, unarmored: 'none' });
+  assert.deepEqual(armor(['Half Plate'], 17), { worn: 'medium', base: 15, shield: false, magicBonus: 0, unarmored: 'none' });
+  assert.deepEqual(armor([], 15), { worn: 'none', base: 10, shield: false, magicBonus: 0, unarmored: 'barbarian' });
+  assert.equal(armor(['Rope'], 22), null);
 });

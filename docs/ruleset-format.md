@@ -190,7 +190,8 @@ ones in the file's order. Entries are matched by kind and title, so one the GM a
 it is, and adding a catalog twice adds nothing. A ref field in a catalog names its entry by title rather than id
 (a spell's `"effect": "Blessed"`), so put the entries refs point at earlier in the file. The 5e Rule Set's
 `catalogs/srd-spells.json` holds the 339 SRD 5.2 spells (damage and healing, saves and spell attacks, areas,
-higher-level dice) and the 119 effects they put on their targets.
+higher-level dice) and the 119 effects they put on their targets. `catalogs/srd-gear.json` holds the 38 SRD weapons and 13
+armors (with the Shield).
 
 ## Imports
 

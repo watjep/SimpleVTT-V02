@@ -127,14 +127,16 @@ their stat block or Data Set entry. A map with no Player version is flagged (Pla
 whose two versions differ in size uses the Player version for both, with nothing placed on it.
 
 Catalogs: a Rule Set can bring ready-made entries. In the Data Sets area a GM adds a catalog with one button; the
-5e Rule Set brings the 339 SRD 5.2 spells and the effects they put on their targets. Entries already there (by name)
+5e Rule Set brings the 339 SRD 5.2 spells and the effects they put on their targets, and the 38 SRD weapons and 13
+armors. Entries already there (by name)
 are kept. A spell that deals two damage types (Flame Strike, Ice Storm) rolls and applies each through the target's
 resistances.
 
 Import sheet: in the Data Sets area, Import sheet… on a kind whose Rule Set has `imports.pdfForm` rules reads a
 filled-in PDF form in the browser (the PDF is not uploaded) and opens the entry unsaved, to check before Save. The 5e
 Rule Set reads D&D Beyond character sheets: weapons and spells found in the Data Set become links to those entries,
-other attacks become features with their attack bonus and damage, and the rest goes to the notes. The mapping is all
+other attacks become features with their attack bonus and damage, the armor worn is worked out from the equipment
+and the sheet's Armor Class (Shield and magic bonus too), and the rest goes to the notes. The mapping is all
 in the Rule Set (see `docs/ruleset-format.md`); `src/test/fixtures/ddb-*.json` are the fields of two real exports.
 
 ## License of game content
