@@ -24,7 +24,7 @@ parse and use only names it can see. All problems are listed at once (`RuleSetEr
 | `actions` | What tokens do at the table: attack, force a save, take damage, heal |
 | `clock` | `{roundSeconds, start}`: seconds in a round of a fight (6), and the time a game starts at (28800 = 08:00 on day 1) |
 | `dice` | The quick dice buttons at the table: a list of `{label, formula}` (5e: 1d20, Adv `2d20kh1`, Dis `2d20kl1`...). Plain dice when left out |
-| `imports` | How outside formats map onto kinds (`imports.foundry` for Foundry VTT modules) |
+| `imports` | How outside formats map onto kinds (`imports.foundry` for Foundry VTT modules, `imports.pdfForm` for filled-in PDF forms such as character sheets) |
 
 ## Enums
 
@@ -216,6 +216,31 @@ A formula that fails, or a value that does not fit its field, leaves that field 
 report lists what did not come across. Long text is shortened to the field's limit. Scenes and Journal Entries
 need no rules: they always become maps and story pages.
 
+`imports.pdfForm` maps a filled-in PDF form, such as a D&D Beyond character sheet, onto an entry. The browser
+reads the form's fields (the PDF is not uploaded) and **Import sheet…** in the Data Sets area opens the entry
+unsaved, so it can be checked before Save. The only `from` is `Sheet`; give each rule a `label` (the button's
+tooltip and the error for a PDF no rule takes name it) and a `when` that recognises the form. Formulas see the
+Rule Set's own names plus:
+
+| Name | What |
+| --- | --- |
+| `doc` | The fields, a list of `{name, value, n, page, top, bottom, left, right, order}` |
+| `field(name)` | A field's text, trimmed; names match in any case with runs of spaces as one. `''` when there is none |
+| `fieldsLike(pattern)` | The filled-in fields whose names match a pattern where `#` is a number and `#?` an optional one (`'Wpn Name #?'` matches "Wpn Name" and "Wpn Name 2"), in number order; `n` is that number, or null |
+| `headingAbove(field, headings)` | Of `headings` (fields), the one nearest above a field on its page and in its column; else the last one before it in the form |
+| `intOf(text)` | The first whole number in a text (`"30 ft."` gives 30, `"1,000"` 1000), or null |
+| `joinText(texts)` | Text a form split over several fields joined back |
+| `sections(text)` | `=== HEADING ===` sections: `[{heading, text}]` |
+| `outline(text)` | Named items: `* Name • Source` lines start one, `=== HEADING ===` starts a group: `[{group, name, source, text}]` |
+| `firstDice(text)` | The first dice in a text, or null |
+| `entryNamed(kind, name)` | The id of the Data Set entry of that kind with that name (any case), or null, for ref fields |
+
+The 5e Rule Set's rule reads D&D Beyond's 2024 character sheet: classes, abilities, saves, skills, hit points,
+speed, initiative, weapons and spells found in the Data Set, features (attacks that are not Data Set weapons
+become features with their attack bonus and damage) and notes (proficiencies, languages, equipment, coins and
+spells not in the Data Set). Armor Class is kept as heavy armor with the sheet's AC as its base, and the notes
+say to set the armor worn.
+
 ## VTT Script
 
 The language of every `body`, `formula`, `when`, `require` and message placeholder.
@@ -228,7 +253,9 @@ The language of every `body`, `formula`, `when`, `require` and message placehold
 - Dice arithmetic: `1d8 + 3` adds to the modifier, `1d8 + 1d6` joins dice, `(1d8 + 3) * 2` doubles the dice only
   (a critical hit).
 - Builtins: `floor ceil round abs min max clamp`, `len keys values has`, `map filter find any all count sum flat` (`sum` adds dice too; `flat` joins a list of lists),
-  `mapValues record seq join text number numberAfter signed typeOf error`, and for dice `asDice roll average highest lowest dice`.
+  `mapValues record seq join text number numberAfter signed typeOf error`, for text `lower upper trim split replace slice`
+  (`split(t, sep)` trims each part, `split(t)` splits at spaces; `replace` swaps every copy of a plain text; `slice` takes
+  text or a list, negative counts from the end), and for dice `asDice roll average highest lowest dice`.
 - Scripts are sandboxed: they see only these names, read only own properties of plain data, and stop with an
   error after too many steps or nested calls.
 

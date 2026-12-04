@@ -10,7 +10,8 @@
 //   rolls      named rolls (an ability check, a saving throw) whose formula gives the dice to roll
 //   actions    things a token does at the table (an attack, a saving throw it forces, healing): a formula that
 //              rolls dice and says how the live state of tokens changes (each kind's `state`, such as hit points)
-//   imports    how outside formats map onto kinds (imports.foundry: Foundry VTT Actors and Items -> entries)
+//   imports    how outside formats map onto kinds (imports.foundry: Foundry VTT Actors and Items -> entries;
+//              imports.pdfForm: filled-in PDF forms such as character sheets -> entries)
 //   clock      the game clock: seconds in a round of a fight, and the time a game starts at
 //   dice       the quick dice buttons at the table: [{label, formula}]
 // A token kind may also have `combat`: the roll it makes for initiative, a formula for initiative ties, and a
@@ -22,13 +23,18 @@
 /** The shapes an area on the map can have; see src/shared/areas.js. */
 export const AREA_SHAPES = ['circle', 'cone', 'line', 'square'];
 
+import { formHelpers, intOf as formInt, joinText, sections, outline } from './pdf-form.js';
 import { parse, freeNames, run, call, builtins, Scope, Closure, Native, Dice, parseDice, template, display, ScriptError, typeOf } from './script.js';
 
 export const FORMAT = 'simplevtt.ruleset/1';
 
-/** The names an import formula sees besides the Rule Set's own: the outside document and helper functions. */
-export const IMPORT_NAMES = ['doc', 'system', 'items', 'markdown', 'firstDice', 'image'];
-const IMPORT_FORMATS = { foundry: ['Actor', 'Item'] };
+/** Per import format, the names a formula sees besides the Rule Set's own: the outside document and helper functions. */
+export const IMPORT_NAMES = {
+  foundry: ['doc', 'system', 'items', 'markdown', 'firstDice', 'image'],
+  pdfForm: ['doc', 'field', 'fieldsLike', 'headingAbove', 'intOf', 'joinText', 'sections', 'outline', 'firstDice', 'entryNamed'],
+};
+/** Per import format, the kinds of document it has (a rule's `from`). */
+const IMPORT_FORMATS = { foundry: ['Actor', 'Item'], pdfForm: ['Sheet'] };
 
 export class RuleSetError extends Error {
   constructor(problems) {
@@ -239,7 +245,7 @@ export function loadRuleSet(json) {
   for (const [format, spec] of Object.entries(json.imports ?? {})) {
     const where = `imports.${format}`;
     if (!IMPORT_FORMATS[format]) { p(`${where}: unknown import format (known: ${Object.keys(IMPORT_FORMATS).join(', ')})`); continue; }
-    const known = new Set([...globalNames, ...IMPORT_NAMES]);
+    const known = new Set([...globalNames, ...(IMPORT_NAMES[format] ?? [])]);
     compiled.imports[format] = (Array.isArray(spec?.documents) ? spec.documents : (p(`${where}: needs a list of documents`), [])).map((r, i) => {
       const w = `${where} document ${i + 1}`;
       if (!IMPORT_FORMATS[format].includes(r.from)) p(`${w}: from must be one of ${IMPORT_FORMATS[format].join(', ')}`);
@@ -670,19 +676,37 @@ export class RuleSet {
 
   /**
    * Maps one outside document onto an entry with the Rule Set's import rules. `helpers` gives the host functions
-   * formulas may call: markdown(html), firstDice(text), image(path). Returns null when no rule matches, else
+   * formulas may call: for foundry markdown(html) and image(path); for pdfForm entryNamed(kind, name), the id of the
+   * Data Set entry of that kind with that name (or null). Returns null when no rule matches, else
    * {kind, value, problems}: the entry cleaned for its kind (fields that failed fall back to defaults) and a list
    * of what went wrong.
    */
   importDoc(format, from, doc, helpers = {}) {
     const rules = this.compiled.imports?.[format] ?? [];
     const native = (name, fn) => new Native(name, (args) => fn(...args));
-    const vars = {
-      doc, system: doc?.system ?? doc?.data ?? {}, items: Array.isArray(doc?.items) ? doc.items : [],
-      markdown: native('markdown', (h) => (helpers.markdown ? helpers.markdown(h) : String(h ?? ''))),
-      firstDice: native('firstDice', (t) => (/\d+d\d+(\s*[+-]\s*\d+(?!d))?/i.exec(String(t ?? ''))?.[0].replace(/\s+/g, ' ') ?? null)),
-      image: native('image', (src) => helpers.image?.(src) ?? null),
-    };
+    const firstDice = native('firstDice', (t) => (/\d+d\d+(\s*[+-]\s*\d+(?!d))?/i.exec(String(t ?? ''))?.[0].replace(/\s+/g, ' ') ?? null));
+    let vars;
+    if (format === 'pdfForm') {
+      // doc is the form's fields, [{name, value, page, rect}]; see pdf-form.js.
+      const f = formHelpers(doc);
+      vars = {
+        doc: f.fields, firstDice,
+        field: native('field', (n) => f.field(n)),
+        fieldsLike: native('fieldsLike', (p) => f.fieldsLike(p)),
+        headingAbove: native('headingAbove', (x, hs) => f.headingAbove(x, hs)),
+        intOf: native('intOf', (t) => formInt(t)),
+        joinText: native('joinText', (xs) => joinText(xs)),
+        sections: native('sections', (t) => sections(t)),
+        outline: native('outline', (t) => outline(t)),
+        entryNamed: native('entryNamed', (kind, name) => helpers.entryNamed?.(String(kind ?? ''), String(name ?? '')) ?? null),
+      };
+    } else {
+      vars = {
+        doc, system: doc?.system ?? doc?.data ?? {}, items: Array.isArray(doc?.items) ? doc.items : [], firstDice,
+        markdown: native('markdown', (h) => (helpers.markdown ? helpers.markdown(h) : String(h ?? ''))),
+        image: native('image', (src) => helpers.image?.(src) ?? null),
+      };
+    }
     const scope = this.globalScope().child(vars);
     for (const r of rules) {
       if (r.from !== from) continue;

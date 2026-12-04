@@ -389,6 +389,10 @@
       "description": "Armor Class from what a character wears: armor (or Unarmored Defense), Shield and magic bonus.",
       "body": "let body = if armor.worn == 'none' then (if armor.unarmored == 'barbarian' then 10 + mods.dex + mods.con else if armor.unarmored == 'monk' and not armor.shield then 10 + mods.dex + mods.wis else 10 + mods.dex) else armor.base + (if armor.worn == 'light' then mods.dex else if armor.worn == 'medium' then min(mods.dex, 2) else 0); body + (if armor.shield then 2 else 0) + armor.magicBonus"
     },
+    "ddbClass": {"params": ["c", "l"], "description": "One class from a character sheet's class and level text ('Fighter 5') and the level in it.", "body": "let n = if l == null then trim(c) else trim(replace(c, text(l), '')); let k = lower(n); {name: n, subclass: '', level: clamp(l ?? 1, 1, 20), hitDie: {barbarian: 'd12', fighter: 'd10', paladin: 'd10', ranger: 'd10', sorcerer: 'd6', wizard: 'd6'}[k] ?? 'd8', progression: {bard: 'full', cleric: 'full', druid: 'full', sorcerer: 'full', wizard: 'full', paladin: 'half', ranger: 'half', warlock: 'pact'}[k] ?? 'none'}"},
+    "ddbSpellName": {"params": ["n"], "description": "A spell's name on a character sheet without its ritual and concentration marks.", "body": "trim(replace(replace(n, '[R]', ''), '[C]', ''))"},
+    "ddbAttack": {"params": ["name", "damage", "notes", "toHit", "dice"], "description": "An attack line of a character sheet as a feature.", "body": "let low = lower(damage); {name: name, text: join(filter([damage, notes], x => x != ''), '. '), toHit: toHit, damage: dice ?? (let n = number(replace((split(damage))[0] ?? '', '+', '')); if n == null or n <= 0 then '' else text(n)), damageType: find(keys(enums.damageType), t => has(low, t))}"},
+    "unique": {"params": ["xs", "key"], "description": "A list without the items whose key an earlier item already has.", "body": "filter(xs, (x, i) => not any(slice(xs, 0, i), y => key(y) == key(x)))"},
     "fvttList": {
       "params": ["v"],
       "description": "Foundry trait sets: a list, or nothing.",
@@ -1170,6 +1174,35 @@
   "dice": [{ "label": "1d20", "formula": "1d20" }, { "label": "Adv", "formula": "2d20kh1" }, { "label": "Dis", "formula": "2d20kl1" }, { "label": "1d4", "formula": "1d4" }, { "label": "1d6", "formula": "1d6" }, { "label": "1d8", "formula": "1d8" }, { "label": "1d10", "formula": "1d10" }, { "label": "1d12", "formula": "1d12" }, { "label": "1d100", "formula": "1d100" }],
   "clock": { "roundSeconds": 6, "start": 28800 },
   "imports": {
+    "pdfForm": {
+      "documents": [
+        {
+          "from": "Sheet", "label": "D&D Beyond character sheet", "kind": "character",
+          "when": "field('CharacterName') != '' and field('CLASS LEVEL') != '' and field('STR') != ''",
+          "fields": {
+            "name": "field('CharacterName')",
+            "player": "field('PLAYER NAME')",
+            "species": "field('RACE')",
+            "background": "field('BACKGROUND')",
+            "xp": "clamp(intOf(field('EXPERIENCE POINTS')) ?? 0, 0, 1000000)",
+            "classes": "slice(map(split(field('CLASS LEVEL'), '/'), c => ddbClass(c, intOf(c))), 0, 12)",
+            "abilities": "record(keys(enums.ability), a => clamp(intOf(field(a)) ?? 10, 1, 30))",
+            "saveProficiencies": "record(keys(enums.ability), a => field(a + 'Prof') != '')",
+            "skills": "record(keys(enums.skill), s => let m = upper(field(s + 'Prof')); if m == '' then 'none' else if m == 'E' then 'expertise' else 'proficient')",
+            "hp": "let max = clamp(intOf(field('MaxHP')) ?? 1, 1, 10000); {max: max, current: clamp(intOf(field('CurrentHP')) ?? max, 0, 10000), temp: clamp(intOf(field('TempHP')) ?? 0, 0, 1000)}",
+            "armor": "{worn: 'heavy', base: clamp(intOf(field('AC')) ?? 10, 0, 30), shield: false, magicBonus: 0, unarmored: 'none'}",
+            "speed": "clamp(intOf(field('Speed')) ?? 30, 0, 1000)",
+            "initiativeBonus": "let i = intOf(field('Init')); if i == null then 0 else clamp(i - mod(clamp(intOf(field('DEX')) ?? 10, 1, 30)), -20, 20)",
+            "darkvision": "clamp(numberAfter(field('AdditionalSenses'), 'darkvision') ?? 0, 0, 300)",
+            "weapons": "map(unique(filter(map(fieldsLike('Wpn Name #?'), w => entryNamed('weapon', w.value)), id => id != null), id => id), id => {weapon: id, proficient: true})",
+            "spellcastingAbility": "let a = lower(field('spellCastingAbility0')); if has(keys(enums.ability), a) then a else null",
+            "spells": "let heads = fieldsLike('spellHeader#'); unique(filter(map(fieldsLike('spellName#'), s => let id = entryNamed('spell', ddbSpellName(s.value)); if id == null then null else {spell: id, prepared: has(upper((headingAbove(s, heads)).value ?? ''), 'CANTRIP') or upper(field('spellPrepared' + s.n)) == 'P'}), x => x != null), x => x.spell)",
+            "features": "map(outline(joinText(map(fieldsLike('FeaturesTraits#'), f => f.value))), f => {name: f.name, text: trim(f.source + '\\n\\n' + f.text)}) + map(filter(fieldsLike('Wpn Name #?'), w => entryNamed('weapon', w.value) == null), w => let i = w.n ?? 1; let d = field('Wpn' + i + ' Damage'); ddbAttack(w.value, d, field('Wpn Notes ' + i), intOf(field('Wpn' + i + ' AtkBonus')), firstDice(d))) + map(outline(joinText(map(fieldsLike('Actions#'), f => f.value))), f => {name: f.name, text: trim(f.source + '\\n\\n' + f.text)})",
+            "notes": "let heads = fieldsLike('spellHeader#'); let missing = filter(fieldsLike('spellName#'), s => entryNamed('spell', ddbSpellName(s.value)) == null); let coins = filter(map(['PP', 'GP', 'EP', 'SP', 'CP'], c => let n = intOf(field(c)) ?? 0; if n > 0 then text(n) + ' ' + c else ''), x => x != ''); let gear = map(fieldsLike('Eq Name#'), e => let q = intOf(field('Eq Qty' + e.n)) ?? 1; if q == 1 then e.value else e.value + ' ×' + q); join(filter(['Armor Class ' + field('AC') + ' on the sheet: it is set as heavy armor with that base AC, so pick the armor actually worn under Armor.', join(map(sections(field('ProficienciesLang')), s => (if s.heading == '' then '' else s.heading + ': ') + s.text), '\\n'), if len(coins) > 0 then 'Coins: ' + join(coins, ', ') else '', if len(gear) > 0 then 'Equipment: ' + join(gear, ', ') else '', if field('AdditionalSenses') != '' then 'Senses: ' + field('AdditionalSenses') else '', if field('Defenses') != '' then 'Defenses: ' + field('Defenses') else '', if len(missing) > 0 then 'Spells not in the Data Set: ' + join(map(missing, s => s.value + ' (' + lower(trim(replace((headingAbove(s, heads)).value ?? '', '===', ''))) + ')'), ', ') else ''], x => x != ''), '\\n\\n')"
+          }
+        }
+      ]
+    },
     "foundry": {
       "systems": [
         "dnd5e"

@@ -1,7 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { get, post, put, del } from '../api.js';
+import { readPdfFields } from '../import-sources.js';
 import EntryForm from '../components/EntryForm.jsx';
 import { DerivedPanel, ProblemsPanel, RollPanel } from '../components/EntryPanels.jsx';
+
+/** A name as entries are matched by: any case, no marks such as "[R]", single spaces. */
+const nameKey = (n) => String(n ?? '').toLowerCase().replace(/\[[a-z]\]/g, '').replace(/[’']/g, "'").replace(/\s+/g, ' ').trim();
 
 export default function DataSetsArea({ ruleSet: rs, session }) {
   const kinds = Object.keys(rs?.kinds ?? {});
@@ -10,6 +14,9 @@ export default function DataSetsArea({ ruleSet: rs, session }) {
   const [counts, setCounts] = useState({});
   const [editing, setEditing] = useState(null); // {id, version, value, owner}
   const [error, setError] = useState(null);
+  const [imported, setImported] = useState(null); // {file, problems} for the entry being edited, from a sheet import
+  const [busy, setBusy] = useState(false);
+  const fileInput = useRef(null);
   const k = kinds.includes(kind) ? kind : kinds[0];
   const base = rs ? `/datasets/${encodeURIComponent(rs.id)}` : '';
   const gm = session.user.gm;
@@ -20,7 +27,30 @@ export default function DataSetsArea({ ruleSet: rs, session }) {
     setEntries(list.entries);
     setCounts(c.counts);
   };
-  useEffect(() => { if (rs) { setEditing(null); setError(null); refresh().catch((e) => setError(e.message)); } }, [rs?.id, k]);
+  useEffect(() => { if (rs) { setEditing(null); setImported(null); setError(null); refresh().catch((e) => setError(e.message)); } }, [rs?.id, k]);
+
+  // Sheet import: the Rule Set's imports.pdfForm rules turn a filled-in PDF form into an entry, which opens here
+  // unsaved so it can be checked first. Names of other entries (weapons, spells) are matched in this Data Set.
+  const sheetRules = rs?.compiled.imports?.pdfForm ?? [];
+  const sheetKinds = new Set(sheetRules.map((r) => r.kind));
+  const importSheet = async (file) => {
+    setError(null); setBusy(true);
+    try {
+      const fields = await readPdfFields(await file.arrayBuffer());
+      const lists = new Map();
+      await Promise.all(kinds.map(async (id) => {
+        const { entries: es } = await get(`${base}/${id}`);
+        lists.set(id, new Map(es.map((e) => [nameKey(e.title), e.id])));
+      }));
+      const r = rs.importDoc('pdfForm', 'Sheet', fields, { entryNamed: (kindId, name) => lists.get(kindId)?.get(nameKey(name)) ?? null });
+      if (!r || r.kind !== k) {
+        const labels = sheetRules.map((x) => x.label ?? rs.kinds[x.kind].label).join(', ');
+        throw new Error(`${file.name} is not a sheet the ${rs.name} Rule Set can import (it imports: ${labels}).`);
+      }
+      setEditing({ id: null, version: null, value: r.value });
+      setImported({ file: file.name, problems: r.problems });
+    } catch (e) { setError(e.message); } finally { setBusy(false); }
+  };
   if (!rs) return <div className="content">No Rule Set is loaded.</div>;
 
   const open = async (id) => {
@@ -28,6 +58,7 @@ export default function DataSetsArea({ ruleSet: rs, session }) {
     try {
       const e = await get(`${base}/entry/${id}`);
       setEditing({ id: e.id, version: e.version, owner: e.owner, value: rs.clean(k, e.data).value });
+      setImported(null);
     } catch (err) { setError(err.message); }
   };
   const v = editing ? rs.validate(k, editing.value) : null;
@@ -38,6 +69,7 @@ export default function DataSetsArea({ ruleSet: rs, session }) {
         ? await put(`${base}/entry/${editing.id}`, { data: v.value, version: editing.version })
         : await post(`${base}/${k}`, { data: v.value });
       setEditing({ id: e.id, version: e.version, owner: e.owner, value: rs.clean(k, e.data).value });
+      setImported(null);
       await refresh();
     } catch (err) { setError(err.message); }
   };
@@ -60,8 +92,16 @@ export default function DataSetsArea({ ruleSet: rs, session }) {
         </p>
       </aside>
       <aside className="sidebar">
-        <div style={{ padding: '0 14px 8px' }}>
-          {canWrite && <button className="btn primary" onClick={() => setEditing({ id: null, version: null, value: rs.defaults(k) })}>New {rs.kinds[k].label}</button>}
+        <div style={{ padding: '0 14px 8px', display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {canWrite && <button className="btn primary" onClick={() => { setImported(null); setEditing({ id: null, version: null, value: rs.defaults(k) }); }}>New {rs.kinds[k].label}</button>}
+          {canWrite && sheetKinds.has(k) && (
+            <>
+              <button className="btn" disabled={busy} title={`From a PDF: ${sheetRules.filter((r) => r.kind === k).map((r) => r.label ?? r.kind).join(', ')}`}
+                onClick={() => fileInput.current?.click()}>{busy ? 'Reading…' : 'Import sheet…'}</button>
+              <input ref={fileInput} type="file" accept="application/pdf,.pdf" hidden
+                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importSheet(f); }} />
+            </>
+          )}
         </div>
         {entries.length === 0 && <p className="muted" style={{ padding: '0 14px' }}>No {(rs.kinds[k].plural ?? k).toLowerCase()} yet.</p>}
         {entries.map((e) => (
@@ -72,6 +112,12 @@ export default function DataSetsArea({ ruleSet: rs, session }) {
       </aside>
       <section className="content">
         {error && <div className="card bad">{error}</div>}
+        {editing && !editing.id && imported && (
+          <div className="card">
+            Read from <b>{imported.file}</b>. Check it, then Save; nothing is stored until you do. The PDF stayed in this browser.
+            {imported.problems.length > 0 && <ul style={{ margin: '8px 0 0' }}>{imported.problems.map((p, i) => <li key={i}>{p}</li>)}</ul>}
+          </div>
+        )}
         {!editing && <p className="muted">Pick an entry{canWrite ? ' or make a new one' : ''}. Its form, values and checks all come from the {rs.name} Rule Set, and the server checks it again on save.</p>}
         {editing && (
           <div className="editor">

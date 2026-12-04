@@ -115,6 +115,12 @@ Player's, so 5e monsters or Twin Sixes threats). The rules it works by:
 
 Not yet: pictures from webpages and PDFs, and with them maps (grid, labels as hot spots, creature tokens).
 
+Import sheet: in the Data Sets area, Import sheet… on a kind whose Rule Set has `imports.pdfForm` rules reads a
+filled-in PDF form in the browser (the PDF is not uploaded) and opens the entry unsaved, to check before Save. The 5e
+Rule Set reads D&D Beyond character sheets: weapons and spells found in the Data Set become links to those entries,
+other attacks become features with their attack bonus and damage, and the rest goes to the notes. The mapping is all
+in the Rule Set (see `docs/ruleset-format.md`); `src/test/fixtures/ddb-*.json` are the fields of two real exports.
+
 ## License of game content
 
 The 5e Rule Set includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC,

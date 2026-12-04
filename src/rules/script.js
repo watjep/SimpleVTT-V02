@@ -594,6 +594,14 @@ export function builtins({ rng = Math.random } = {}) {
       return m ? Number(m[0]) : null;
     }),
     b('join', ([xs, sep]) => list(xs, 'join').map(display).join(sep ?? ', ')),
+    // Text: lower('Fire') is 'fire'; split('a / b', '/') is ['a', 'b'] (each part trimmed); replace swaps every copy
+    // of a text (no patterns); slice works on text and lists (a negative index counts from the end).
+    b('lower', ([t]) => display(t).toLowerCase()),
+    b('upper', ([t]) => display(t).toUpperCase()),
+    b('trim', ([t]) => display(t).trim()),
+    b('split', ([t, sep]) => display(t).split(sep == null ? /\s+/ : display(sep)).map((s) => s.trim()).filter(Boolean)),
+    b('replace', ([t, from, to]) => (display(from) ? display(t).split(display(from)).join(display(to ?? '')) : display(t))),
+    b('slice', ([x, a, z]) => (typeof x === 'string' ? x : list(x, 'slice')).slice(a == null ? 0 : num(a, 'slice'), z == null ? undefined : num(z, 'slice'))),
     b('text', ([x]) => display(x)),
     b('number', ([x]) => { const n = Number(x); return Number.isFinite(n) ? n : null; }),
     b('signed', ([x]) => { const n = num(x, 'signed'); return n >= 0 ? `+${n}` : `−${-n}`; }),

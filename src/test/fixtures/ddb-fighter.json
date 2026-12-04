@@ -1,0 +1,890 @@
+[
+ {
+  "name": "CharacterName",
+  "value": "HakuFighter"
+ },
+ {
+  "name": "CLASS  LEVEL",
+  "value": "Fighter 7"
+ },
+ {
+  "name": "PLAYER NAME",
+  "value": "Stommps"
+ },
+ {
+  "name": "RACE",
+  "value": "Human"
+ },
+ {
+  "name": "BACKGROUND",
+  "value": "Ice Fisher"
+ },
+ {
+  "name": "EXPERIENCE POINTS",
+  "value": "(Milestone)"
+ },
+ {
+  "name": "STR",
+  "value": "18"
+ },
+ {
+  "name": "DEX",
+  "value": "14"
+ },
+ {
+  "name": "CON",
+  "value": "16"
+ },
+ {
+  "name": "INT",
+  "value": "8"
+ },
+ {
+  "name": "WIS",
+  "value": "12"
+ },
+ {
+  "name": "CHA",
+  "value": "8"
+ },
+ {
+  "name": "StrProf",
+  "value": "•"
+ },
+ {
+  "name": "ST Strength",
+  "value": "+7"
+ },
+ {
+  "name": "DexProf",
+  "value": ""
+ },
+ {
+  "name": "ST Dexterity",
+  "value": "+2"
+ },
+ {
+  "name": "ConProf",
+  "value": "•"
+ },
+ {
+  "name": "ST Constitution",
+  "value": "+6"
+ },
+ {
+  "name": "IntProf",
+  "value": ""
+ },
+ {
+  "name": "ST Intelligence",
+  "value": "-1"
+ },
+ {
+  "name": "WisProf",
+  "value": ""
+ },
+ {
+  "name": "ST Wisdom",
+  "value": "+1"
+ },
+ {
+  "name": "ChaProf",
+  "value": ""
+ },
+ {
+  "name": "ST Charisma",
+  "value": "-1"
+ },
+ {
+  "name": "Defenses",
+  "value": "Resistances - Fire"
+ },
+ {
+  "name": "AcrobaticsProf",
+  "value": "P"
+ },
+ {
+  "name": "Acrobatics",
+  "value": "+5"
+ },
+ {
+  "name": "AnimalHandlingProf",
+  "value": "P"
+ },
+ {
+  "name": "Animal",
+  "value": "+4"
+ },
+ {
+  "name": "ArcanaProf",
+  "value": ""
+ },
+ {
+  "name": "Arcana",
+  "value": "-1"
+ },
+ {
+  "name": "AthleticsProf",
+  "value": "P"
+ },
+ {
+  "name": "Athletics",
+  "value": "+7"
+ },
+ {
+  "name": "DeceptionProf",
+  "value": ""
+ },
+ {
+  "name": "Deception",
+  "value": "-1"
+ },
+ {
+  "name": "HistoryProf",
+  "value": ""
+ },
+ {
+  "name": "History",
+  "value": "-1"
+ },
+ {
+  "name": "InsightProf",
+  "value": ""
+ },
+ {
+  "name": "Insight",
+  "value": "+1"
+ },
+ {
+  "name": "IntimidationProf",
+  "value": ""
+ },
+ {
+  "name": "Intimidation",
+  "value": "-1"
+ },
+ {
+  "name": "InvestigationProf",
+  "value": ""
+ },
+ {
+  "name": "Investigation",
+  "value": "-1"
+ },
+ {
+  "name": "MedicineProf",
+  "value": ""
+ },
+ {
+  "name": "Medicine",
+  "value": "+1"
+ },
+ {
+  "name": "NatureProf",
+  "value": ""
+ },
+ {
+  "name": "Nature",
+  "value": "-1"
+ },
+ {
+  "name": "PerceptionProf",
+  "value": "P"
+ },
+ {
+  "name": "Perception",
+  "value": "+4"
+ },
+ {
+  "name": "PerformanceProf",
+  "value": ""
+ },
+ {
+  "name": "Performance",
+  "value": "-1"
+ },
+ {
+  "name": "PersuasionProf",
+  "value": ""
+ },
+ {
+  "name": "Persuasion",
+  "value": "-1"
+ },
+ {
+  "name": "ReligionProf",
+  "value": ""
+ },
+ {
+  "name": "Religion",
+  "value": "-1"
+ },
+ {
+  "name": "SleightOfHandProf",
+  "value": ""
+ },
+ {
+  "name": "SleightofHand",
+  "value": "+2"
+ },
+ {
+  "name": "StealthProf",
+  "value": ""
+ },
+ {
+  "name": "Stealth ",
+  "value": "+2"
+ },
+ {
+  "name": "SurvivalProf",
+  "value": "P"
+ },
+ {
+  "name": "Survival",
+  "value": "+4"
+ },
+ {
+  "name": "AdditionalSenses",
+  "value": "Blindsight 10 ft."
+ },
+ {
+  "name": "Init",
+  "value": "+5"
+ },
+ {
+  "name": "AC",
+  "value": "18"
+ },
+ {
+  "name": "ProfBonus",
+  "value": "+3"
+ },
+ {
+  "name": "Speed",
+  "value": "30 ft. (Walking)"
+ },
+ {
+  "name": "MaxHP",
+  "value": "67"
+ },
+ {
+  "name": "CurrentHP",
+  "value": ""
+ },
+ {
+  "name": "TempHP",
+  "value": "--"
+ },
+ {
+  "name": "Total",
+  "value": "7d10"
+ },
+ {
+  "name": "ProficienciesLang",
+  "value": "=== ARMOR === \nHeavy Armor, Light Armor, Medium Armor, Shields \n\n=== WEAPONS === \nMartial Weapons, Simple Weapons \n\n=== TOOLS === \nWoodcarver's Tools \n\n=== LANGUAGES === \nCommon, Draconic, Goblin, Orc"
+ },
+ {
+  "name": "Actions1",
+  "value": "=== ACTIONS === \nStandard Actions \n     Attack, Magic, Dash, Disengage, Dodge, Help, Hide, Ready, Search, Utilize, Opportunity Attack, Grapple, Shove, Improvise, Two-Weapon Fighting, Interact with an Object, Study, Influence \n\n=== BONUS ACTIONS === \nPole Strike \n     Immediately after you attack with a Quarterstaff, a Spear, or a weapon with the Heavy and Reach properties, you can use a Bonus Action to make a melee attack. This deals 1d4 Bludgeoning damage. \n\nSecond Wind • 3 / Long Rest \n     You can draw upon a limited well of physical and"
+ },
+ {
+  "name": "Actions2",
+  "value": "mental stamina and regain 1d10+7 HP. \n\nYou can use this 3 times per Long Rest, and can regain one expended use when you finish a Short Rest. \n\nSecond Wind: Tactical Shift \n     Whenever you activate your Second Wind with a Bonus Action, you can move up to 15 ft. without provoking Opportunity Attacks. \n\n=== REACTIONS === \nReactive Strike \n     While holding a a Quarterstaff, a Spear, or a weapon with the Heavy and Reach properties, you can take a Reaction to make one melee attack against"
+ },
+ {
+  "name": "Wpn Name",
+  "value": "Maul"
+ },
+ {
+  "name": "Wpn1 AtkBonus",
+  "value": "+7"
+ },
+ {
+  "name": "Wpn1 Damage",
+  "value": "2d6+4 Bludgeoning"
+ },
+ {
+  "name": "Wpn Notes 1",
+  "value": "Martial, Heavy, Two-Handed, Topple"
+ },
+ {
+  "name": "Wpn Name 2",
+  "value": "Unarmed Strike"
+ },
+ {
+  "name": "Wpn2 AtkBonus ",
+  "value": "+7"
+ },
+ {
+  "name": "Wpn2 Damage ",
+  "value": "5 Bludgeoning"
+ },
+ {
+  "name": "Wpn Notes 2",
+  "value": ""
+ },
+ {
+  "name": "Wpn Name 3",
+  "value": ""
+ },
+ {
+  "name": "Wpn3 AtkBonus  ",
+  "value": ""
+ },
+ {
+  "name": "Wpn3 Damage ",
+  "value": ""
+ },
+ {
+  "name": "Wpn Notes 3",
+  "value": ""
+ },
+ {
+  "name": "Wpn Name 4",
+  "value": ""
+ },
+ {
+  "name": "Wpn4 AtkBonus",
+  "value": ""
+ },
+ {
+  "name": "Wpn4 Damage",
+  "value": ""
+ },
+ {
+  "name": "Wpn Notes 4",
+  "value": ""
+ },
+ {
+  "name": "Wpn Name 5",
+  "value": ""
+ },
+ {
+  "name": "Wpn5 AtkBonus",
+  "value": ""
+ },
+ {
+  "name": "Wpn5 Damage",
+  "value": ""
+ },
+ {
+  "name": "Wpn Notes 5",
+  "value": ""
+ },
+ {
+  "name": "Wpn Name 6",
+  "value": ""
+ },
+ {
+  "name": "Wpn6 AtkBonus",
+  "value": ""
+ },
+ {
+  "name": "Wpn6 Damage",
+  "value": ""
+ },
+ {
+  "name": "Wpn Notes 6",
+  "value": ""
+ },
+ {
+  "name": "FeaturesTraits1",
+  "value": "=== FIGHTER FEATURES === \n\n* Core Fighter Traits • PHB-2024 91 \n\n* Fighting Style • PHB-2024 91 \nYou gain a Fighting Style feat of your choice, and whenever you gain a Fighter level, you can replace the feat you chose with a different Fighting Style feat. \n\n* Second Wind • PHB-2024 91 \nAs a Bonus Action, you can draw upon a limited well of physical and mental stamina and regain 1d10+7 HP. \n\nYou can use this 3 times per Long Rest, and can regain one expended use when you finish a Short Rest. \n\n   | 3 / Long Rest • 1 Bonus Action \n\n* Weapon Mastery • PHB-2024 91 \n\n* Action Surge • PHB-2024 91 \nOn your turn you can take one additional action, except the Magic action. \n\nYou can use this feature 1 time(s) until you finish a Short or Long Rest. \n\n   | 1 / Short Rest • Special \n\n* Tactical Mind • PHB-2024 91 \nWhen you fail an ability check, you can expend a use of Second Wind, and instead of regaining HP, you roll 1d10 and add the result to the ability check. If the check still fails, this use of Second Wind isn’t expended. \n\n   | Special \n\n* Fighter Subclass • PHB-2024 92"
+ },
+ {
+  "name": "FeaturesTraits2",
+  "value": "| Champion \n\n* Improved Critical • PHB-2024 96 \nYour attack rolls with weapons and Unarmed Strikes can score a Critical Hit on a d20 roll of 19-20. \n\n   | Special \n\n* Remarkable Athlete • PHB-2024 96 \nYou have Advantage on Initiative and Strength (Athletic) checks.  \n\nImmediately after you score a Critical Hit, you can move up to half your Speed without provoking Opportunity Attacks. \n\n* 4: Weapon Mastery • PHB-2024 91 \n\n* Ability Score Improvement • PHB-2024 92 \n\n* Extra Attack • PHB-2024 92 \nYou can attack 2 times instead of once whenever you take the Attack action on your turn. \n\n* Tactical Shift • PHB-2024 92 \nWhenever you activate your Second Wind with a Bonus Action, you can move up to 15 ft. without provoking Opportunity Attacks. \n\n   | Second Wind: Tactical Shift: 1 Bonus Action \n\n* 6: Ability Score Improvement • PHB-2024 92 \n\n* Additional Fighting Style • PHB-2024 96 \n\n\n=== HUMAN SPECIES TRAITS === \n\n* Size • PHB-2024 194 \nYour Size is Medium or Small, chosen when you select this species."
+ },
+ {
+  "name": "FeaturesTraits3",
+  "value": "* Speed • PHB-2024 194 \nYour Speed is 30 ft. \n\n* Resourceful • PHB-2024 194 \nYou gain Heroic Inspiration whenever you finish a Long Rest. \n\n* Skillful • PHB-2024 193 \nYou gain proficiency in one skill of your choice. \n\n* Versatile • PHB-2024 194 \nYou gain an Origin feat of your choice. \n\n* Languages • PHB-2024 37 \nYour character knows at least three languages: Common plus two languages you roll or choose from the Standard Languages table. Knowledge of a language means your character can communicate in it, read it, and write it. \n\n\n=== FEATS === \n\n* Blind Fighting • PHB-2024 209 \nYou have Blindsight with a range of 10 ft. \n\n* Great Weapon Fighting • PHB-2024 209 \nWhen you roll damage for an attack you make with a Melee weapon that you are holding with two hands, you can treat any 1 or 2 on a damage die as a 3. The weapon must have the Two-Handed or Versatile property. \n\n* Dragonscarred • FRHoF 39 \nAbility Score Increase. +1 Con. or Cha. \nDamage Resistance. Choose Acid, Cold, Fire, Lightning, or Poison and gain Resistance to the chosen damage type. \nFearsome Power. When you deal damage as part of the Attack or Magic action on your turn, you can use"
+ },
+ {
+  "name": "CP",
+  "value": "0"
+ },
+ {
+  "name": "SP",
+  "value": "0"
+ },
+ {
+  "name": "EP",
+  "value": "0"
+ },
+ {
+  "name": "GP",
+  "value": "75"
+ },
+ {
+  "name": "PP",
+  "value": "0"
+ },
+ {
+  "name": "Eq Name0",
+  "value": "Shield"
+ },
+ {
+  "name": "Eq Qty0",
+  "value": "1"
+ },
+ {
+  "name": "Eq Name1",
+  "value": "Plate"
+ },
+ {
+  "name": "Eq Qty1",
+  "value": "1"
+ },
+ {
+  "name": "Eq Name2",
+  "value": "Dagger"
+ },
+ {
+  "name": "Eq Qty2",
+  "value": "1"
+ },
+ {
+  "name": "Eq Name3",
+  "value": "Greatclub"
+ },
+ {
+  "name": "Eq Qty3",
+  "value": "1"
+ },
+ {
+  "name": "Eq Name4",
+  "value": "Greataxe"
+ },
+ {
+  "name": "Eq Qty4",
+  "value": "1"
+ },
+ {
+  "name": "Eq Name5",
+  "value": "Maul"
+ },
+ {
+  "name": "Eq Qty5",
+  "value": "1"
+ },
+ {
+  "name": "Eq Name6",
+  "value": "Scimitar"
+ },
+ {
+  "name": "Eq Qty6",
+  "value": "1"
+ },
+ {
+  "name": "Eq Name7",
+  "value": "Shortsword"
+ },
+ {
+  "name": "Eq Qty7",
+  "value": "1"
+ },
+ {
+  "name": "Eq Name8",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty8",
+  "value": ""
+ },
+ {
+  "name": "Eq Name9",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty9",
+  "value": ""
+ },
+ {
+  "name": "Eq Name10",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty10",
+  "value": ""
+ },
+ {
+  "name": "Eq Name11",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty11",
+  "value": ""
+ },
+ {
+  "name": "Eq Name12",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty12",
+  "value": ""
+ },
+ {
+  "name": "Eq Name13",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty13",
+  "value": ""
+ },
+ {
+  "name": "Eq Name14",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty14",
+  "value": ""
+ },
+ {
+  "name": "Eq Name15",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty15",
+  "value": ""
+ },
+ {
+  "name": "Eq Name16",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty16",
+  "value": ""
+ },
+ {
+  "name": "Eq Name17",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty17",
+  "value": ""
+ },
+ {
+  "name": "Eq Name18",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty18",
+  "value": ""
+ },
+ {
+  "name": "Eq Name19",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty19",
+  "value": ""
+ },
+ {
+  "name": "Eq Name20",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty20",
+  "value": ""
+ },
+ {
+  "name": "Eq Name21",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty21",
+  "value": ""
+ },
+ {
+  "name": "Eq Name22",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty22",
+  "value": ""
+ },
+ {
+  "name": "Eq Name23",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty23",
+  "value": ""
+ },
+ {
+  "name": "Eq Name24",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty24",
+  "value": ""
+ },
+ {
+  "name": "Eq Name25",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty25",
+  "value": ""
+ },
+ {
+  "name": "FeaturesTraits4",
+  "value": "Dragon’s Terror as a Bonus Action this turn. \n\n* Polearm Master • PHB-2024 206 \nAbility Score Increase. Increase your Dex. or Str. by 1. \n\nPole Strike. Immediately after you attack with a Quarterstaff, a Spear, or a weapon with the Heavy and Reach properties, you can use a Bonus Action to make a melee attack. This deals 1d4 Bludgeoning damage. \n\nReactive Strike. While holding a a Quarterstaff, a Spear, or a weapon with the Heavy and Reach properties, you can take a Reaction to make one melee attack against a creature that enters into that weapon's reach. \n\n   | Pole Strike: 1 Bonus Action \n\n   | Reactive Strike: 1 Reaction \n\n* Cult of the Dragon Initiate • FRHoF 37 \nYou gain the following benefits. \n\nDragon’s Tongue. You know Draconic.  \n\nDragon’s Terror. You can take a Magic action to instill terror in a creature you can see within 30 ft. of yourself. The target must succeed on a Wis. saving throw (DC 12) or have the Frightened condition until the end of your next turn. On a success or when the effect ends for a target, the target is immune to this effect for 24 hours. \n\nInspired by Fear. When you cause a creature to have the Frightened condition and you are the source of its fear, you can gain Heroic Inspiration if you lack it. Once you use this benefit, you can’t use it again until you finish a Short or Long Rest. \n\n   | Draconic • FRHoF"
+ },
+ {
+  "name": "FeaturesTraits5",
+  "value": "| Dragon’s Terror: 1 Action \n\n   | Inspired by Fear: 1 / Short Rest • Special \n\n* Alert • PHB-2024 200 \nInitiative Proficiency. When you roll Initiative, add +3 to the roll. \n\nInitiative Swap. Immediately after you roll Initiative, you can swap your Initiative with the Initiative of one willing ally in the same combat. You can’t make this swap if you or the ally has the Incapacitated condition. \n\n* Weapon Mastery • PHB-2024 91 \n\n   | Glaive (Graze) •  \nGraze. If your attack roll with a Glaive misses a creature, you can deal damage to it equal to the ability modifier used to make the attack. This damage is the same type dealt by the Glaive, and can only be increased by increasing the ability modifier. \n\n   | Maul (Topple) •  \nTopple. If you hit a creature with a Maul, you can force it to make a Con. saving throw (DC 8 + 3 + the ability modifier used to make the attack). On a failed save, the creature has the Prone condition. \n\n   | Trident (Topple) •  \nTopple. If you hit a creature with a Trident, you can force it to make a Con. saving throw (DC 8 + 3 + the ability modifier used to make the attack). On a failed save, the creature has the Prone condition. \n\n   | Topple (Trident): 1 Action \n\n   | Graze (Glaive): 1 Action \n\n   | Topple (Maul): 1 Action"
+ },
+ {
+  "name": "FeaturesTraits6",
+  "value": "* 4: Weapon Mastery • PHB-2024 91 \n\n   | Lance (Topple) •  \nTopple. If you hit a creature with a Lance, you can force it to make a Con. saving throw (DC 8 + 3 + the ability modifier used to make the attack). On a failed save, the creature has the Prone condition. \n\n   | Topple (Lance): 1 Action \n\n* Ice Fisher Ability Score Increase • FRHoF 31 \n\n   | Increase two scores (+2 / +1) •"
+ },
+ {
+  "name": "Eq Name26",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty26",
+  "value": ""
+ },
+ {
+  "name": "Eq Name27",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty27",
+  "value": ""
+ },
+ {
+  "name": "Eq Name28",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty28",
+  "value": ""
+ },
+ {
+  "name": "Eq Name29",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty29",
+  "value": ""
+ },
+ {
+  "name": "Eq Name30",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty30",
+  "value": ""
+ },
+ {
+  "name": "Eq Name31",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty31",
+  "value": ""
+ },
+ {
+  "name": "Eq Name32",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty32",
+  "value": ""
+ },
+ {
+  "name": "Eq Name33",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty33",
+  "value": ""
+ },
+ {
+  "name": "Eq Name34",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty34",
+  "value": ""
+ },
+ {
+  "name": "Eq Name35",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty35",
+  "value": ""
+ },
+ {
+  "name": "Eq Name36",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty36",
+  "value": ""
+ },
+ {
+  "name": "Eq Name37",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty37",
+  "value": ""
+ },
+ {
+  "name": "Eq Name38",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty38",
+  "value": ""
+ },
+ {
+  "name": "Eq Name39",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty39",
+  "value": ""
+ },
+ {
+  "name": "Eq Name40",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty40",
+  "value": ""
+ },
+ {
+  "name": "Eq Name41",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty41",
+  "value": ""
+ },
+ {
+  "name": "Eq Name42",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty42",
+  "value": ""
+ },
+ {
+  "name": "Eq Name43",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty43",
+  "value": ""
+ },
+ {
+  "name": "Eq Name44",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty44",
+  "value": ""
+ },
+ {
+  "name": "Eq Name45",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty45",
+  "value": ""
+ },
+ {
+  "name": "Eq Name46",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty46",
+  "value": ""
+ },
+ {
+  "name": "Eq Name47",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty47",
+  "value": ""
+ },
+ {
+  "name": "Eq Name48",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty48",
+  "value": ""
+ },
+ {
+  "name": "Eq Name49",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty49",
+  "value": ""
+ },
+ {
+  "name": "Eq Name50",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty50",
+  "value": ""
+ },
+ {
+  "name": "Eq Name51",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty51",
+  "value": ""
+ },
+ {
+  "name": "Eq Name52",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty52",
+  "value": ""
+ },
+ {
+  "name": "Eq Name53",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty53",
+  "value": ""
+ },
+ {
+  "name": "Eq Name54",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty54",
+  "value": ""
+ },
+ {
+  "name": "Eq Name55",
+  "value": ""
+ },
+ {
+  "name": "Eq Qty55",
+  "value": ""
+ },
+ {
+  "name": "spellCastingAbility0",
+  "value": ""
+ },
+ {
+  "name": "spellCastingClass0",
+  "value": ""
+ }
+]

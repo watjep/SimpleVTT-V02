@@ -105,3 +105,42 @@ export async function blocksFromPdf(bytes, onProgress = () => {}) {
   }
   return { blocks, title: (await doc.getMetadata().catch(() => null))?.info?.Title?.trim() || blocks.find((b) => b.type === 'heading')?.text || '' };
 }
+
+/**
+ * A PDF's form fields, for sheet imports (imports.pdfForm in a Rule Set): [{name, value, page, rect}] in document
+ * order. A field shown on several pages counts once, with its first filled-in copy. The PDF never leaves this browser.
+ */
+export async function readPdfFields(bytes) {
+  if (bytes.byteLength > MAX_PDF_BYTES) throw new Error('That PDF is larger than 50 MB.');
+  let lib;
+  try { lib = await pdfjs(); } catch { throw new Error('The PDF reader could not be loaded. Check the internet connection and try again.'); }
+  let doc;
+  try {
+    doc = await lib.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, enableXfa: false }).promise;
+  } catch (e) {
+    throw new Error(e?.name === 'PasswordException' ? 'This PDF is password protected.' : 'That file could not be read as a PDF.');
+  }
+  try {
+    // Each page's form widgets (D&D Beyond's export has no top-level field list, so getFieldObjects finds nothing).
+    const out = [];
+    const seen = new Map();
+    for (let p = 1; p <= Math.min(doc.numPages, 50); p++) {
+      const page = await doc.getPage(p);
+      for (const a of await page.getAnnotations({ intent: 'display' })) {
+        if (a.subtype !== 'Widget' || !a.fieldName) continue;
+        const raw = a.fieldValue;
+        let value = Array.isArray(raw) ? raw.join(', ') : raw == null ? '' : String(raw);
+        if (a.checkBox || a.radioButton) value = value && value !== 'Off' ? value : '';
+        const had = seen.get(a.fieldName);
+        if (had) { if (!had.value.trim() && value.trim()) Object.assign(had, { value, page: p, rect: a.rect ? [...a.rect] : undefined }); continue; }
+        const f = { name: a.fieldName, value, page: p, rect: Array.isArray(a.rect) ? [...a.rect] : undefined };
+        seen.set(a.fieldName, f);
+        out.push(f);
+      }
+      page.cleanup();
+    }
+    return out;
+  } finally {
+    doc.destroy();
+  }
+}
