@@ -49,7 +49,8 @@ Foundry VTT import: in the Module Editor, **Import Foundry…** takes a module's
 packs (LevelDB from Foundry v11 on, and older NeDB `.db` files, Adventures included) and turns Scenes into maps
 (background image, grid, notes as hot spots, tokens), Journal Entries into story pages, and Actors and Items into
 Data Set entries through the Rule Set's `imports.foundry` rules (5e maps the dnd5e system's NPCs, characters,
-weapons, armor, spells and gear). Images go into a new Assets folder. Walls, lights, roll tables, playlists and
+weapons, armor, spells and gear; an NPC's weapons, attacks, saves and damaging spells come with their attack bonus,
+save DC and damage, so the table can roll them). Images go into a new Assets folder. Walls, lights, roll tables, playlists and
 macros are not imported yet.
 
 Actions as data: tokens keep live state (hit points, temporary HP, conditions) that the Rule Set describes, with
@@ -124,6 +125,11 @@ printed on it. The browser then finds the grid lines in the picture's own pixels
 becomes a hot spot that opens that page; the creatures counted on that page get hidden tokens around it, linked to
 their stat block or Data Set entry. A map with no Player version is flagged (Players would see its labels), and a pair
 whose two versions differ in size uses the Player version for both, with nothing placed on it.
+
+Catalogs: a Rule Set can bring ready-made entries. In the Data Sets area a GM adds a catalog with one button; the
+5e Rule Set brings the 339 SRD 5.2 spells and the effects they put on their targets. Entries already there (by name)
+are kept. A spell that deals two damage types (Flame Strike, Ice Storm) rolls and applies each through the target's
+resistances.
 
 Import sheet: in the Data Sets area, Import sheet… on a kind whose Rule Set has `imports.pdfForm` rules reads a
 filled-in PDF form in the browser (the PDF is not uploaded) and opens the entry unsaved, to check before Save. The 5e

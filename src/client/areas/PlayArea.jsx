@@ -807,7 +807,7 @@ function Dice({ gm, send, rolls, presets }) {
             )) : (
             <div className="muted mono">
               {r.parts.map((pt, i) => (
-                <span key={i}>{i > 0 && ' + '}{pt.count}d{pt.sides} [{pt.rolls.map((x, j) => (
+                <span key={i}>{pt.neg ? (i > 0 ? ' − ' : '−') : i > 0 && ' + '}{pt.count}d{pt.sides} [{pt.rolls.map((x, j) => (
                   <span key={j} className={pt.kept.includes(j) ? '' : 'die-dropped'}>{j > 0 && ', '}{x}</span>))}]</span>
               ))}
               {r.mod ? ` ${r.mod > 0 ? '+' : '−'} ${Math.abs(r.mod)}` : ''}
@@ -824,7 +824,7 @@ function DiceParts({ parts, mod }) {
   return (
     <>
       {parts.map((pt, i) => (
-        <span key={i}>{i > 0 && ' + '}[{pt.rolls.map((x, j) => (
+        <span key={i}>{pt.neg ? (i > 0 ? ' − ' : '−') : i > 0 && ' + '}[{pt.rolls.map((x, j) => (
           <span key={j} className={pt.kept.includes(j) ? '' : 'die-dropped'}>{j > 0 && ', '}{x}</span>))}]</span>
       ))}
       {mod ? ` ${mod > 0 ? '+' : '−'} ${Math.abs(mod)}` : ''}

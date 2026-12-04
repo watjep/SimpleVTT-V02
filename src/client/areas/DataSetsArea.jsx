@@ -16,6 +16,9 @@ export default function DataSetsArea({ ruleSet: rs, session }) {
   const [error, setError] = useState(null);
   const [imported, setImported] = useState(null); // {file, problems} for the entry being edited, from a sheet import
   const [busy, setBusy] = useState(false);
+  const [catalogs, setCatalogs] = useState([]); // bundled with the Rule Set, GMs only
+  const [loading, setLoading] = useState(null); // the catalog being added
+  const [catalogNote, setCatalogNote] = useState(null);
   const fileInput = useRef(null);
   const k = kinds.includes(kind) ? kind : kinds[0];
   const base = rs ? `/datasets/${encodeURIComponent(rs.id)}` : '';
@@ -23,9 +26,20 @@ export default function DataSetsArea({ ruleSet: rs, session }) {
   const canWrite = gm || !!rs?.kinds[k]?.players;
 
   const refresh = async () => {
-    const [list, c] = await Promise.all([get(`${base}/${k}`), get(base)]);
+    const [list, c, cat] = await Promise.all([get(`${base}/${k}`), get(base), gm ? get(`${base}/catalogs`) : { catalogs: [] }]);
     setEntries(list.entries);
     setCounts(c.counts);
+    setCatalogs(cat.catalogs);
+  };
+  const kindsText = (n) => Object.entries(n).map(([id, x]) => `${x} ${(x === 1 ? rs.kinds[id]?.label : rs.kinds[id]?.plural ?? id).toLowerCase()}`).join(' and ');
+  const addCatalog = async (c) => {
+    setError(null); setCatalogNote(null); setLoading(c.id);
+    try {
+      const r = await post(`${base}/catalogs/${encodeURIComponent(c.id)}`, {});
+      const added = kindsText(r.added);
+      setCatalogNote(`${c.name}: ${added ? `added ${added}` : 'nothing new to add'}${Object.keys(r.kept).length ? `; kept the ${kindsText(r.kept)} already here` : ''}.`);
+      await refresh();
+    } catch (e) { setError(e.message); } finally { setLoading(null); }
   };
   useEffect(() => { if (rs) { setEditing(null); setImported(null); setError(null); refresh().catch((e) => setError(e.message)); } }, [rs?.id, k]);
 
@@ -87,6 +101,29 @@ export default function DataSetsArea({ ruleSet: rs, session }) {
             <span>{rs.kinds[id].plural ?? rs.kinds[id].label}</span><span className="muted">{counts[id] ?? 0}</span>
           </button>
         ))}
+        {gm && catalogs.length > 0 && (
+          <div className="catalogs">
+            <h4>Catalogs</h4>
+            {catalogs.map((c) => {
+              const total = Object.values(c.counts).reduce((a, b) => a + b, 0);
+              const have = Object.values(c.present).reduce((a, b) => a + b, 0);
+              return (
+                <div key={c.id} className="catalog" title={`${c.description}
+
+${c.license}`}>
+                  <div><b>{c.name}</b></div>
+                  <div className="muted">{kindsText(c.counts)}{have > 0 ? `; ${have === total ? 'all' : have} here` : ''}</div>
+                  {have < total && (
+                    <button className="btn" disabled={!!loading} onClick={() => addCatalog(c)}>
+                      {loading === c.id ? 'Adding…' : have ? `Add the missing ${total - have}` : 'Add to the Data Set'}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+            {catalogNote && <p className="muted">{catalogNote}</p>}
+          </div>
+        )}
         <p className="muted" style={{ fontSize: 12, padding: '10px 14px' }}>
           One shared Data Set per server. {gm ? 'As a GM you see and change every entry.' : 'You see and change your own characters.'}
         </p>

@@ -218,3 +218,9 @@ table.grid code { white-space: pre-wrap; word-break: break-word; }
 .import-picture .warn { color: #ffd34d; font-size: 12px; }
 .import-picture .muted { font-size: 12px; }
 .import-confirm { border: 1px solid #ffd34d; border-radius: var(--radius); padding: 10px; margin: 8px 0; }
+
+/* Data Sets: catalogs bundled with the Rule Set */
+.catalogs { padding: 6px 14px 0; font-size: 13px; }
+.catalogs h4 { margin: 8px 0 6px; padding: 0; }
+.catalog { display: grid; gap: 4px; padding: 6px 0 8px; border-bottom: 1px solid var(--border, #ddd); }
+.catalog .btn { justify-self: start; }

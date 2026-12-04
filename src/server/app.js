@@ -9,7 +9,7 @@ import { HttpError, readJson, send, parseCookies, sameOrigin, serveFile } from '
 import { acceptUpgrade } from './ws.js';
 import { hashPassword, checkPasswordOrDummy, newSessionToken, hashToken } from './auth.js';
 import { createLibrary } from './assets.js';
-import { bundledRuleSets, createRuleSets, createDataSets, createModules } from './data.js';
+import { bundledRuleSets, bundledCatalogs, createRuleSets, createDataSets, createModules } from './data.js';
 import { createTables } from './table.js';
 import { importFoundry } from './foundry/import.js';
 import { writeCapped } from './assets.js';
@@ -52,7 +52,7 @@ export function createApp({ dbPath, assetDir, staticDir = null, log = console.er
   const db = openDb(dbPath);
   const library = createLibrary({ db, assetDir });
   const ruleSets = createRuleSets({ db, bundled: bundledRuleSets(join(SRC, 'rulesets')) });
-  const dataSets = createDataSets({ db, ruleSets });
+  const dataSets = createDataSets({ db, ruleSets, catalogs: bundledCatalogs(join(SRC, 'rulesets')) });
   const modules = createModules({ db, ruleSets });
   const tables = createTables({ db, ruleSets, dataSets, modules, log });
   const ai = createAi({ db, log, ...aiOptions });
@@ -253,6 +253,11 @@ export function createApp({ dbPath, assetDir, staticDir = null, log = console.er
     if (p[0] === 'datasets') {
       const rsId = p[1];
       if (req.method === 'GET' && p.length === 2) return send(res, 200, { counts: dataSets.counts(user, rsId) });
+      // Catalogs: ready-made entries bundled with the Rule Set (GET lists them, POST adds one's missing entries).
+      if (p[2] === 'catalogs') {
+        if (req.method === 'GET' && p.length === 3) return send(res, 200, { catalogs: dataSets.catalogs(user, rsId) });
+        if (req.method === 'POST' && p.length === 4) return send(res, 200, dataSets.loadCatalog(user, rsId, p[3]));
+      }
       if (p[2] === 'entry' && p.length === 4) {
         if (req.method === 'GET') return send(res, 200, qs('refs') ? dataSets.readWithRefs(user, rsId, p[3]) : dataSets.read(user, rsId, p[3]));
         if (req.method === 'PUT') { const b = await readJson(req, { max: MAX_ENTRY }); return send(res, 200, dataSets.update(user, rsId, p[3], b.data, b.version)); }

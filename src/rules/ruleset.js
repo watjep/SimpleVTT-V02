@@ -30,8 +30,8 @@ export const FORMAT = 'simplevtt.ruleset/1';
 
 /** Per import format, the names a formula sees besides the Rule Set's own: the outside document and helper functions. */
 export const IMPORT_NAMES = {
-  foundry: ['doc', 'system', 'items', 'markdown', 'firstDice', 'image'],
-  pdfForm: ['doc', 'field', 'fieldsLike', 'headingAbove', 'intOf', 'joinText', 'sections', 'outline', 'firstDice', 'entryNamed'],
+  foundry: ['doc', 'system', 'items', 'markdown', 'image'],
+  pdfForm: ['doc', 'field', 'fieldsLike', 'headingAbove', 'intOf', 'joinText', 'sections', 'outline', 'entryNamed'],
 };
 /** Per import format, the kinds of document it has (a rule's `from`). */
 const IMPORT_FORMATS = { foundry: ['Actor', 'Item'], pdfForm: ['Sheet'] };
@@ -538,6 +538,24 @@ export class RuleSet {
   }
 
   /**
+   * A copy of an entry's value with every ref replaced by `fn(kind, value)` (null drops it). Catalogs name the
+   * entries they refer to by title, and this turns those titles into entry ids.
+   */
+  mapRefs(kindId, value, fn) {
+    const walk = (spec, v) => {
+      const s = this.resolve(spec);
+      if (v == null) return v;
+      if (s.type === 'ref') return fn(s.kind, v);
+      if (s.type === 'list' && Array.isArray(v)) return v.map((x) => walk(s.of, x));
+      if (s.type === 'object' && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, s.fields[k] ? walk(s.fields[k], x) : x]));
+      if (s.type === 'record' && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(s.of, x)]));
+      return v;
+    };
+    const k = this.kind(kindId);
+    return Object.fromEntries(Object.entries(value ?? {}).map(([f, v]) => [f, k.fields[f] ? walk(k.fields[f], v) : v]));
+  }
+
+  /**
    * A token as actions see it: its entry's fields and derived values, plus name, kind, live state, its token id
    * and the aura effects of other tokens it stands in.
    */
@@ -684,13 +702,12 @@ export class RuleSet {
   importDoc(format, from, doc, helpers = {}) {
     const rules = this.compiled.imports?.[format] ?? [];
     const native = (name, fn) => new Native(name, (args) => fn(...args));
-    const firstDice = native('firstDice', (t) => (/\d+d\d+(\s*[+-]\s*\d+(?!d))?/i.exec(String(t ?? ''))?.[0].replace(/\s+/g, ' ') ?? null));
     let vars;
     if (format === 'pdfForm') {
       // doc is the form's fields, [{name, value, page, rect}]; see pdf-form.js.
       const f = formHelpers(doc);
       vars = {
-        doc: f.fields, firstDice,
+        doc: f.fields,
         field: native('field', (n) => f.field(n)),
         fieldsLike: native('fieldsLike', (p) => f.fieldsLike(p)),
         headingAbove: native('headingAbove', (x, hs) => f.headingAbove(x, hs)),
@@ -702,7 +719,7 @@ export class RuleSet {
       };
     } else {
       vars = {
-        doc, system: doc?.system ?? doc?.data ?? {}, items: Array.isArray(doc?.items) ? doc.items : [], firstDice,
+        doc, system: doc?.system ?? doc?.data ?? {}, items: Array.isArray(doc?.items) ? doc.items : [],
         markdown: native('markdown', (h) => (helpers.markdown ? helpers.markdown(h) : String(h ?? ''))),
         image: native('image', (src) => helpers.image?.(src) ?? null),
       };

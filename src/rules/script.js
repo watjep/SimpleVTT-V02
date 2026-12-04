@@ -31,7 +31,7 @@ export class Dice {
   plus(n) { return new Dice(this.terms, this.mod + n); }
   add(d) { return new Dice([...this.terms, ...d.terms], this.mod + d.mod); }
   toString() {
-    const t = this.terms.map((x) => `${x.count}d${x.sides}${x.keep ? `k${x.keep.high ? 'h' : 'l'}${x.keep.n}` : ''}`).join(' + ');
+    const t = this.terms.map((x, i) => `${x.neg ? (i ? ' - ' : '-') : i ? ' + ' : ''}${x.count}d${x.sides}${x.keep ? `k${x.keep.high ? 'h' : 'l'}${x.keep.n}` : ''}`).join('');
     if (!t) return String(this.mod);
     return this.mod > 0 ? `${t} + ${this.mod}` : this.mod < 0 ? `${t} - ${-this.mod}` : t;
   }
@@ -40,9 +40,9 @@ export class Dice {
     let min = this.mod, max = this.mod, avg = this.mod;
     for (const t of this.terms) {
       const n = t.keep ? t.keep.n : t.count;
-      min += n;
-      max += n * t.sides;
-      avg += t.keep ? keepAverage(t) : (n * (t.sides + 1)) / 2;
+      const a = t.keep ? keepAverage(t) : (n * (t.sides + 1)) / 2;
+      // A negative term (a penalty such as -1d4) takes away from the total.
+      if (t.neg) { min -= n * t.sides; max -= n; avg -= a; } else { min += n; max += n * t.sides; avg += a; }
     }
     return { min, max, avg };
   }
@@ -56,8 +56,8 @@ export class Dice {
         kept = [...kept].sort((a, b) => (t.keep.high ? rolls[b] - rolls[a] : rolls[a] - rolls[b])).slice(0, t.keep.n);
       }
       const sum = kept.reduce((s, i) => s + rolls[i], 0);
-      total += sum;
-      return { count: t.count, sides: t.sides, rolls, kept: kept.sort((a, b) => a - b), sum };
+      total += t.neg ? -sum : sum;
+      return { count: t.count, sides: t.sides, rolls, kept: kept.sort((a, b) => a - b), sum: t.neg ? -sum : sum, ...(t.neg ? { neg: true } : {}) };
     });
     return { dice: this.toString(), total, parts, mod: this.mod };
   }
@@ -89,7 +89,7 @@ function keepAverage(t) {
 
 const DICE_RE = /^(\d+)d(\d+)(?:k([hl])(\d+))?/;
 
-/** Parses plain dice notation such as "2d6+3" or "1d8 + 1d6 - 1" (no other operators). Null if it isn't dice. */
+/** Parses plain dice notation such as "2d6+3", "1d8 + 1d6 - 1" or "-1d4" (no other operators). Null if it isn't dice. */
 export function parseDice(text) {
   const s = String(text).replace(/\s+/g, '');
   if (!s) return null;
@@ -100,10 +100,9 @@ export function parseDice(text) {
     const rest = s.slice(i);
     const m = DICE_RE.exec(rest);
     if (m) {
-      if (sign < 0) return null;
       const t = diceTerm(Number(m[1]), Number(m[2]), m[3], m[4]);
       if (!t) return null;
-      terms.push(t);
+      terms.push(sign < 0 ? { ...t, neg: true } : t);
       i += m[0].length;
     } else {
       const n = /^\d+/.exec(rest);
@@ -593,6 +592,8 @@ export function builtins({ rng = Math.random } = {}) {
       const m = /-?\d+(\.\d+)?/.exec(hay.slice(i + display(w).length, i + display(w).length + 40));
       return m ? Number(m[0]) : null;
     }),
+    // firstDice('Hit: 5 (1d6 + 2) slashing') is '1d6 + 2': the first dice in a text, or null.
+    b('firstDice', ([t]) => (/\d+d\d+(\s*[+-]\s*\d+(?!d))?/i.exec(display(t ?? ''))?.[0].replace(/\s+/g, ' ') ?? null)),
     b('join', ([xs, sep]) => list(xs, 'join').map(display).join(sep ?? ', ')),
     // Text: lower('Fire') is 'fire'; split('a / b', '/') is ['a', 'b'] (each part trimmed); replace swaps every copy
     // of a text (no patterns); slice works on text and lists (a negative index counts from the end).

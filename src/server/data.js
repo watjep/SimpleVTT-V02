@@ -1,7 +1,7 @@
 // Rule Sets, Data Sets and modules on the server. Every Data Set entry is checked by its Rule Set before it is
 // stored, and every module by the module format, so the browser is never trusted to have checked.
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, basename } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { loadRuleSet, RuleSetError } from '../rules/ruleset.js';
 import { cleanModule, ModuleError } from '../shared/module-format.js';
@@ -14,6 +14,24 @@ export function bundledRuleSets(dir) {
   return readdirSync(dir, { withFileTypes: true })
     .filter((d) => d.isDirectory() && existsSync(join(dir, d.name, 'ruleset.json')))
     .map((d) => JSON.parse(readFileSync(join(dir, d.name, 'ruleset.json'), 'utf8')));
+}
+
+/**
+ * The catalogs bundled with each Rule Set: every src/rulesets/<id>/catalogs/<name>.json, a list of ready-made
+ * entries (such as the SRD spells) a GM can add to the Data Set. Map of Rule Set id -> catalogs.
+ */
+export function bundledCatalogs(dir) {
+  const out = new Map();
+  for (const d of readdirSync(dir, { withFileTypes: true })) {
+    const folder = join(dir, d.name, 'catalogs');
+    if (!d.isDirectory() || !existsSync(join(dir, d.name, 'ruleset.json')) || !existsSync(folder)) continue;
+    const { id } = JSON.parse(readFileSync(join(dir, d.name, 'ruleset.json'), 'utf8'));
+    out.set(id, readdirSync(folder).filter((f) => f.endsWith('.json')).sort().map((f) => {
+      const c = JSON.parse(readFileSync(join(folder, f), 'utf8'));
+      return { id: basename(f, '.json'), name: String(c.name ?? f), description: String(c.description ?? ''), license: String(c.license ?? ''), entries: Array.isArray(c.entries) ? c.entries : [] };
+    }));
+  }
+  return out;
 }
 
 export function createRuleSets({ db, bundled }) {
@@ -55,7 +73,7 @@ export function createRuleSets({ db, bundled }) {
  * Rule Set marks `"players": true` (characters in 5e). Everyone may read entries of kinds marked `"shared": true`
  * (catalogs such as weapons and spells), so players can pick from them.
  */
-export function createDataSets({ db, ruleSets }) {
+export function createDataSets({ db, ruleSets, catalogs = new Map() }) {
   const row = (r) => r && { id: r.id, kind: r.kind, title: r.title, ownerId: r.ownerId, owner: r.owner, version: r.version, updatedAt: r.updatedAt, data: JSON.parse(r.data) };
   const COLS = 'e.id, e.kind, e.title, e.owner_id AS ownerId, u.username AS owner, e.version, e.updated_at AS updatedAt, e.data';
   const get = (rsId, id) => row(db.q(`SELECT ${COLS} FROM entries e LEFT JOIN accounts u ON u.id = e.owner_id WHERE e.ruleset_id = ? AND e.id = ?`).get(rsId, id));
@@ -72,6 +90,17 @@ export function createDataSets({ db, ruleSets }) {
     const v = rs.validate(kind, data);
     if (!v.ok) throw new HttpError(400, v.errors[0].message, {}, { errors: v.errors });
     return v.value;
+  };
+
+  /** Titles as catalogs match them: any case, single spaces. */
+  const titleKey = (t) => String(t ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const titlesByKind = (rsId) => {
+    const out = new Map();
+    for (const r of db.q('SELECT kind, title FROM entries WHERE ruleset_id = ?').all(rsId)) {
+      if (!out.has(r.kind)) out.set(r.kind, new Set());
+      out.get(r.kind).add(titleKey(r.title));
+    }
+    return out;
   };
 
   return {
@@ -138,6 +167,60 @@ export function createDataSets({ db, ruleSets }) {
       db.q('UPDATE entries SET data = ?, title = ?, version = version + 1, updated_at = ? WHERE id = ?')
         .run(JSON.stringify(value), rs.titleOf(e.kind, value), Date.now(), id);
       return get(rsId, id);
+    },
+    /** The Rule Set's bundled catalogs, with how many of their entries the Data Set already has (by title). */
+    catalogs(user, rsId) {
+      const rs = ruleSets.get(rsId);
+      if (!user.gm) return [];
+      const have = titlesByKind(rsId);
+      return (catalogs.get(rsId) ?? []).map((c) => {
+        const counts = {}, present = {};
+        for (const e of c.entries) {
+          if (!rs.kinds[e?.kind]) continue;
+          counts[e.kind] = (counts[e.kind] ?? 0) + 1;
+          if (have.get(e.kind)?.has(titleKey(rs.titleOf(e.kind, e.data)))) present[e.kind] = (present[e.kind] ?? 0) + 1;
+        }
+        return { id: c.id, name: c.name, description: c.description, license: c.license, counts, present };
+      });
+    },
+    /**
+     * Adds a catalog's entries that the Data Set doesn't have yet (matched by kind and title), in the catalog's
+     * order. A catalog names the entries its refs point at by title (a spell's effect), so those become ids here.
+     * Entries already present are left as the GM may have changed them.
+     */
+    loadCatalog(user, rsId, catalogId) {
+      const rs = ruleSets.get(rsId);
+      if (!user.gm) throw new HttpError(403, 'Only a GM can add catalogs.');
+      const c = (catalogs.get(rsId) ?? []).find((x) => x.id === catalogId);
+      if (!c) throw notFound();
+      const added = {}, kept = {};
+      let unlinked = 0;
+      db.tx(() => {
+        const have = new Map();
+        for (const r of db.q('SELECT id, kind, title FROM entries WHERE ruleset_id = ?').all(rsId)) {
+          if (!have.has(r.kind)) have.set(r.kind, new Map());
+          if (!have.get(r.kind).has(titleKey(r.title))) have.get(r.kind).set(titleKey(r.title), r.id);
+        }
+        const now = Date.now();
+        for (const e of c.entries) {
+          if (!rs.kinds[e?.kind]) continue;
+          const withIds = rs.mapRefs(e.kind, e.data, (kind, title) => {
+            const id = have.get(kind)?.get(titleKey(title)) ?? null;
+            if (!id) unlinked++;
+            return id;
+          });
+          const { value } = rs.clean(e.kind, withIds);
+          const title = rs.titleOf(e.kind, value);
+          if (!have.has(e.kind)) have.set(e.kind, new Map());
+          if (have.get(e.kind).has(titleKey(title))) { kept[e.kind] = (kept[e.kind] ?? 0) + 1; continue; }
+          const id = randomUUID();
+          db.q('INSERT INTO entries (id, ruleset_id, kind, owner_id, title, data, version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)')
+            .run(id, rsId, e.kind, user.id, title, JSON.stringify(value), now, now);
+          have.get(e.kind).set(titleKey(title), id);
+          added[e.kind] = (added[e.kind] ?? 0) + 1;
+        }
+      });
+      return { added, kept, unlinked };
     },
     remove(user, rsId, id) {
       const rs = ruleSets.get(rsId);

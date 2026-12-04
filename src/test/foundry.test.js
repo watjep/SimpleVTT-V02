@@ -115,6 +115,7 @@ test('the 5e Rule Set maps Foundry dnd5e Actors and Items onto its kinds', () =>
   assert.equal(v.cr, '1');
   assert.deepEqual(v.actions.map((a) => a.name), ['Scimitar']);
   assert.match(v.actions[0].text, /\*Melee Weapon Attack:\* \+4 to hit, 1d6\+2 slashing\./);
+  assert.deepEqual([v.actions[0].toHit, v.actions[0].damage, v.actions[0].damageType], [4, '1d6 + 2', 'slashing'], 'the Scimitar can be rolled');
   assert.deepEqual(v.bonusActions.map((a) => a.name), ['Nimble Escape']);
   assert.deepEqual(v.traits.map((a) => a.name), ['Keen Ears']);
   assert.equal(v.notes, 'The *boss* of the hollow.');
@@ -137,6 +138,35 @@ test('the 5e Rule Set maps Foundry dnd5e Actors and Items onto its kinds', () =>
   assert.equal(potion.value.category, 'potion');
   assert.equal(potion.value.description, 'Regain 2d4+2 HP.');
   assert.equal(ruleSet.importDoc('foundry', 'Item', docs.Item.find((d) => d.name === 'Fighter'), md), null, 'class items have no rule');
+});
+
+test('Foundry monster attacks, saves and spells become features the table can roll', () => {
+  const abil = (o) => Object.fromEntries(Object.entries(o).map(([k, x]) => [k, { value: x }]));
+  const act = (type, more) => ({ a1: { type, activation: { type: 'action' }, ...more } });
+  const item = (name, type, system) => ({ name, type, system: { description: { value: '' }, ...system } });
+  // A dnd5e 4 NPC as the SRD compendium stores it: numbers come from its scores, CR and activities.
+  const doc = { name: 'Bandit Captain', type: 'npc', items: [
+    item('Scimitar', 'weapon', { properties: ['fin'], damage: { base: { number: 1, denomination: 6, types: ['slashing'] } },
+      activities: act('attack', { attack: { ability: '', bonus: '', type: { value: 'melee', classification: 'weapon' } }, damage: { includeBase: true, parts: [] } }) }),
+    item('Poison Spray', 'spell', { level: 0, activities: act('save', { save: { ability: ['con'], dc: { calculation: 'spellcasting' } }, damage: { parts: [{ number: 1, denomination: 12, types: ['poison'] }] } }) }),
+    item('Fire Bolt', 'spell', { level: 0, activities: act('attack', { attack: { type: { value: 'ranged', classification: 'spell' } }, damage: { parts: [{ number: 1, denomination: 10, types: ['fire'] }] } }) }),
+    item('Mage Armor', 'spell', { level: 1, activities: act('utility') }),
+    item('Legacy Bow', 'weapon', { actionType: 'rwak', attackBonus: '1', activation: { type: 'action' }, damage: { parts: [['1d8 + @mod', 'piercing']] } }),
+    // A 2024 stat block in text only.
+    item('Spores', 'feat', { activation: { type: 'action' }, description: { value: '<p><em>Constitution Saving Throw:</em> DC 12, each creature in a 10-foot Emanation. <em>Failure:</em> 9 (2d8) Poison damage.</p>' } }),
+  ], system: { abilities: abil({ str: 15, dex: 16, con: 14, int: 14, wis: 11, cha: 14 }), details: { cr: 2 }, attributes: { hp: { max: 52 }, spellcasting: 'int' } } };
+  const v = ruleSet.importDoc('foundry', 'Actor', doc, { markdown: htmlToMarkdown }).value;
+  assert.deepEqual(v.actions.map((a) => a.name), ['Scimitar', 'Poison Spray', 'Fire Bolt', 'Legacy Bow', 'Spores'], 'spells that roll nothing stay out');
+  const { attacks, saveEffects } = ruleSet.derive('monster', v).values;
+  assert.deepEqual(attacks, [
+    { name: 'Scimitar', toHit: 5, damage: '1d6 + 3', damageType: 'slashing' },
+    { name: 'Fire Bolt', toHit: 4, damage: '1d10', damageType: 'fire' },
+    { name: 'Legacy Bow', toHit: 6, damage: '1d8 + 3', damageType: 'piercing' },
+  ]);
+  assert.deepEqual(saveEffects, [
+    { name: 'Poison Spray', dc: 12, ability: 'con', damage: '1d12', damageType: 'poison' },
+    { name: 'Spores', dc: 12, ability: 'con', damage: '2d8', damageType: 'poison' },
+  ]);
 });
 
 test('a Rule Set\'s import rules are checked when it loads', () => {

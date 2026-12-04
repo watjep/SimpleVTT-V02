@@ -181,6 +181,17 @@ with an `effect` puts it on its target on a hit, a failed save, or always when i
 cantrip: spell attack or saving throw, damage, healing, extra dice for a higher slot, cantrip dice at levels 5, 11
 and 17, and a spell slot used), `forceSave`, `takeDamage`, `heal` and `tempHp`.
 
+## Catalogs
+
+A Rule Set can bring ready-made Data Set entries: each `catalogs/<name>.json` file next to `ruleset.json` is one
+catalog, `{name, description, license, entries}`, where each entry is `{kind, data}`. In the Data Sets area a GM
+sees each catalog with how many of its entries are already there, and **Add to the Data Set** adds the missing
+ones in the file's order. Entries are matched by kind and title, so one the GM already has (or changed) is left as
+it is, and adding a catalog twice adds nothing. A ref field in a catalog names its entry by title rather than id
+(a spell's `"effect": "Blessed"`), so put the entries refs point at earlier in the file. The 5e Rule Set's
+`catalogs/srd-spells.json` holds the 339 SRD 5.2 spells (damage and healing, saves and spell attacks, areas,
+higher-level dice) and the 119 effects they put on their targets.
+
 ## Imports
 
 A Rule Set says how content from other tools becomes its entries, so importers stay free of any game system.
@@ -209,7 +220,6 @@ see the Rule Set's own names plus:
 | `system` | `doc.system` (or `doc.data` in modules from before Foundry v10) |
 | `items` | The document's embedded items, a list |
 | `markdown(html)` | Foundry HTML as story Markdown, with enrichers such as `@UUID[...]{Label}` and `[[/r 1d6]]` resolved |
-| `firstDice(text)` | The first dice in a text (`"1d6 + @mod"` gives `"1d6"`), or null |
 | `image(path)` | The asset id an image of the module was stored as, or null |
 
 A formula that fails, or a value that does not fit its field, leaves that field at its default; the import
@@ -232,7 +242,6 @@ Rule Set's own names plus:
 | `joinText(texts)` | Text a form split over several fields joined back |
 | `sections(text)` | `=== HEADING ===` sections: `[{heading, text}]` |
 | `outline(text)` | Named items: `* Name • Source` lines start one, `=== HEADING ===` starts a group: `[{group, name, source, text}]` |
-| `firstDice(text)` | The first dice in a text, or null |
 | `entryNamed(kind, name)` | The id of the Data Set entry of that kind with that name (any case), or null, for ref fields |
 
 The 5e Rule Set's rule reads D&D Beyond's 2024 character sheet: classes, abilities, saves, skills, hit points,
@@ -253,7 +262,7 @@ The language of every `body`, `formula`, `when`, `require` and message placehold
 - Dice arithmetic: `1d8 + 3` adds to the modifier, `1d8 + 1d6` joins dice, `(1d8 + 3) * 2` doubles the dice only
   (a critical hit).
 - Builtins: `floor ceil round abs min max clamp`, `len keys values has`, `map filter find any all count sum flat` (`sum` adds dice too; `flat` joins a list of lists),
-  `mapValues record seq join text number numberAfter signed typeOf error`, for text `lower upper trim split replace slice`
+  `mapValues record seq join text number numberAfter signed typeOf error`, for text `lower upper trim split replace slice firstDice` (`firstDice('Hit: 5 (1d6 + 2) slashing')` is `'1d6 + 2'`, or null)
   (`split(t, sep)` trims each part, `split(t)` splits at spaces; `replace` swaps every copy of a plain text; `slice` takes
   text or a list, negative counts from the end), and for dice `asDice roll average highest lowest dice`.
 - Scripts are sandboxed: they see only these names, read only own properties of plain data, and stop with an
