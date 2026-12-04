@@ -11,10 +11,16 @@ All code, including package.json and the tests, lives in `src/`. Run from there:
 ```
 cd src
 npm install
-npm run dev      # http://localhost:5173
-npm test         # Rule Set engine and 5e Rule Set tests
-npm run build    # production build into src/dist/
+npm run dev      # API server on :3000 plus Vite on http://localhost:5173
+npm test         # Rule Set engine, 5e Rule Set and server tests
+npm start        # build into src/dist/ and serve everything on http://localhost:3000
 ```
+
+The server needs Node 22.13 or later (it uses the built-in `node:sqlite`) and has no npm dependencies. It keeps
+its database and uploaded files in `data/` at the repo root (git ignores it); set `VTT_DATA` to use another
+folder and `PORT` for another port. Make an account, then make a game: whoever makes a game is its GM, and a GM
+of any game can use Assets, Data Sets and the Module Editor for the whole server. Players join with the game's
+name and password.
 
 ## Layout
 
@@ -23,6 +29,8 @@ npm run build    # production build into src/dist/
 | `src/client/` | The React + Vite shell: the six areas (`areas/`) and the schema-driven entry form (`components/`) |
 | `src/rules/` | The Rule Set engine (`ruleset.js`) and VTT Script, the small rules language (`script.js`) |
 | `src/rulesets/` | Bundled Rule Sets; `dnd5e-srd-5.2/` is 5e from the SRD 5.2 |
+| `src/server/` | The Node server: accounts, games, the asset library, Data Sets, modules and the live table over WebSocket |
+| `src/shared/` | Code both sides use, such as the module format (`module-format.js`) |
 | `src/renderer/` | The Map Renderer: plain canvas code, outside React |
 | `docs/ruleset-format.md` | The Rule Set format and VTT Script |
 | `src/test/` | `node --test` tests |
@@ -30,9 +38,13 @@ npm run build    # production build into src/dist/
 
 ## Status
 
-First milestone: the shell with the six areas, the Rule Set format with its scripting language, and 5e
-(SRD 5.2) as the first Rule Set. Data Set entries are kept in the browser until the server is built. Assets,
-the Module Editor and the Play table are next.
+Done: the shell with the six areas, the Rule Set format with VTT Script, 5e (SRD 5.2) as the first Rule Set,
+and, moved over from V01 onto the new shell, the server with accounts and games, the asset library (folders,
+uploads checked by content, "Open to Players" folders), Data Sets stored on the server, the Module Editor (maps
+with Player and GM images, grid, hot spots, token placements, story pages) and the Play table (show a module
+map, tokens linked to Data Set entries, rolls from the Rule Set, dice log, secret GM rolls, pings, hot spots).
+
+Next: Foundry VTT module import, fog of war and lighting in the Map Renderer, and encounters with initiative.
 
 ## License of game content
 

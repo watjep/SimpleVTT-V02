@@ -1,8 +1,8 @@
 // Hosts a Map Renderer inside React: React owns the canvas element, the renderer owns everything drawn on it.
-import { useEffect, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { MapRenderer } from '../../renderer/map-renderer.js';
 
-export default function MapCanvas({ src, grid, tokens = [], onReady }) {
+const MapCanvas = forwardRef(function MapCanvas({ src, grid, tokens, hotspots, selected, onTokenDrop, onTokenClick, onCellClick, onCellDrag, onReady }, ref) {
   const canvas = useRef(null);
   const renderer = useRef(null);
 
@@ -12,10 +12,16 @@ export default function MapCanvas({ src, grid, tokens = [], onReady }) {
     onReady?.(r);
     return () => { r.destroy(); renderer.current = null; };
   }, []);
+  useImperativeHandle(ref, () => ({ get renderer() { return renderer.current; } }), []);
 
-  useEffect(() => { renderer.current?.setMap({ src, grid }).catch(() => {}); }, [src]);
-  useEffect(() => { renderer.current?.setGrid(grid); }, [grid]);
+  useEffect(() => { renderer.current?.setHandlers({ onTokenDrop, onTokenClick, onCellClick, onCellDrag }); });
+  useEffect(() => { renderer.current?.setMap({ src: src ?? null, grid }).catch(() => {}); }, [src]);
+  useEffect(() => { renderer.current?.setGrid(grid ?? {}); }, [JSON.stringify(grid)]);
   useEffect(() => { renderer.current?.setTokens(tokens); }, [tokens]);
+  useEffect(() => { renderer.current?.setHotspots(hotspots); }, [hotspots]);
+  useEffect(() => { renderer.current?.setSelected(selected ?? null); }, [selected]);
 
   return <canvas ref={canvas} />;
-}
+});
+
+export default MapCanvas;

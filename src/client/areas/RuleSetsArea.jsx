@@ -6,7 +6,7 @@ import { DerivedPanel, ProblemsPanel, RollPanel } from '../components/EntryPanel
 
 const TABS = ['Overview', 'Kinds', 'Enums', 'Tables', 'Functions', 'Rolls', 'Script console'];
 
-export default function RuleSetsArea({ ruleSet: activeRuleSet, ruleSets, onRuleSetsChanged, onPickRuleSet }) {
+export default function RuleSetsArea({ ruleSet: activeRuleSet, ruleSets, session, onRuleSetsChanged, onPickRuleSet }) {
   const [shownId, setShownId] = useState(activeRuleSet?.id);
   const [tab, setTab] = useState('Overview');
   const [loadProblems, setLoadProblems] = useState(null);
@@ -18,7 +18,7 @@ export default function RuleSetsArea({ ruleSet: activeRuleSet, ruleSets, onRuleS
     const f = e.target.files[0];
     e.target.value = '';
     if (!f) return;
-    const r = addRuleSet(await f.text());
+    const r = await addRuleSet(await f.text());
     setLoadProblems(r.ok ? null : { name: f.name, problems: r.problems });
     if (r.ok) onRuleSetsChanged();
   };
@@ -38,7 +38,9 @@ export default function RuleSetsArea({ ruleSet: activeRuleSet, ruleSets, onRuleS
         })}
         <div style={{ padding: '10px 14px' }}>
           <input ref={file} type="file" accept=".json,application/json" hidden onChange={onFile} />
-          <button className="btn" onClick={() => file.current.click()}>Load a Rule Set file…</button>
+          {session.user?.gm
+            ? <button className="btn" onClick={() => file.current.click()}>Add a Rule Set file…</button>
+            : <p className="muted" style={{ fontSize: 12 }}>GMs can add Rule Set files to the server.</p>}
           <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>A Rule Set is one JSON file. It is checked as it loads; nothing is code.</p>
         </div>
       </aside>
@@ -59,7 +61,7 @@ export default function RuleSetsArea({ ruleSet: activeRuleSet, ruleSets, onRuleS
             <div className="row" style={{ marginBottom: 6 }}>
               <h2 className="grow" style={{ margin: 0 }}>{rs.name} <span className="muted" style={{ fontSize: 13 }}>{rs.id} · v{rs.version}</span></h2>
               {activeRuleSet?.id !== rs.id && <button className="btn" onClick={() => onPickRuleSet(rs.id)}>Use this Rule Set</button>}
-              {!shown.bundled && <button className="btn" onClick={() => { removeRuleSet(rs.id); onRuleSetsChanged(); setShownId(null); }}>Remove</button>}
+              {!shown.bundled && session.user?.gm && <button className="btn" onClick={async () => { await removeRuleSet(rs.id); onRuleSetsChanged(); setShownId(null); }}>Remove</button>}
             </div>
             <div className="tabs">{TABS.map((t) => <button key={t} className={t === tab ? 'tab active' : 'tab'} onClick={() => setTab(t)}>{t}</button>)}</div>
             {tab === 'Overview' && <Overview rs={rs} />}

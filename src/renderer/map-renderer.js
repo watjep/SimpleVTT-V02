@@ -1,34 +1,45 @@
-// The Map Renderer: draws a map, its grid and its tokens on a canvas. Plain JavaScript with no React, so it
-// can grow fog of war, lighting and effects without the UI framework in the drawing loop. The React shell only
-// gives it a canvas and calls its methods.
+// The Map Renderer: draws a map, its grid, hot spots and tokens on a canvas, and turns pointer input into
+// map-level events (a token dropped on a cell, a cell clicked). Plain JavaScript with no React, so fog of war,
+// lighting and effects can grow here without the UI framework in the drawing loop. The React shell only gives it
+// a canvas and calls its methods.
 //
-//   const r = new MapRenderer(canvas);
+//   const r = new MapRenderer(canvas, { onTokenDrop: (id, x, y) => …, onCellClick: (cell, e) => … });
 //   r.setMap({ src: url, grid: { size: 50, offsetX: 0, offsetY: 0, feet: 5 } });
-//   r.setTokens([{ id: 'a', x: 10, y: 4, size: 1, label: 'Haku', color: '#d8a24a' }]); // x, y in grid cells
+//   r.setTokens([{ id: 'a', x: 10, y: 4, size: 1, name: 'Haku', color: '#d8a24a', hidden: false, movable: true }]);
+//   r.setHotspots([{ id: 'h', x: 3, y: 3, w: 2, h: 2, title: 'Pool', players: false }]);
 //   r.destroy();
+// Token and hot spot positions are in grid cells.
 
 const DEFAULT_GRID = { size: 50, offsetX: 0, offsetY: 0, feet: 5, show: true, color: '#000000', opacity: 0.35 };
+const BLANK = { width: 30 * 50, height: 20 * 50 }; // the area drawn when a map has no image
+const PING_MS = 1600;
 
 export class MapRenderer {
   /** @param {HTMLCanvasElement} canvas */
-  constructor(canvas, { onView = null } = {}) {
+  constructor(canvas, { onView = null, onTokenDrop = null, onTokenClick = null, onCellClick = null, onCellDrag = null } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.image = null;
+    this.src = null;
     this.grid = { ...DEFAULT_GRID };
     this.tokens = [];
-    this.view = { x: 0, y: 0, scale: 1 }; // map pixel at the canvas origin, and screen pixels per map pixel
-    this.onView = onView;
+    this.hotspots = [];
+    this.pings = [];
+    this.selected = null;
+    this.preview = null; // a rectangle being drawn {x, y, w, h} in cells
+    this.view = { x: 0, y: 0, scale: 1 };
+    this.handlers = { onView, onTokenDrop, onTokenClick, onCellClick, onCellDrag };
     this.dirty = true;
     this.frame = 0;
     this.drag = null;
     this.listeners = [];
-    this.resize = new ResizeObserver(() => this.fitCanvas());
+    this.resize = new ResizeObserver(() => { this.fitCanvas(); if (!this.fitted) this.fit(); });
     this.resize.observe(canvas);
     this.on(canvas, 'pointerdown', (e) => this.pointerDown(e));
     this.on(window, 'pointermove', (e) => this.pointerMove(e));
-    this.on(window, 'pointerup', () => { this.drag = null; });
+    this.on(window, 'pointerup', (e) => this.pointerUp(e));
     this.on(canvas, 'wheel', (e) => this.wheel(e), { passive: false });
+    this.on(canvas, 'contextmenu', (e) => e.preventDefault());
     this.fitCanvas();
     this.loop();
   }
@@ -38,31 +49,50 @@ export class MapRenderer {
     this.listeners.push(() => target.removeEventListener(type, fn, opts));
   }
 
-  /** Shows a map image with its grid. Resolves once the image has loaded. */
+  /** Sets the handlers (they can change as the host re-renders). */
+  setHandlers(h) { Object.assign(this.handlers, h); }
+
+  /** Shows a map image (or none) with its grid. Resolves once the image has loaded. */
   setMap({ src, grid = {} }) {
     this.grid = { ...DEFAULT_GRID, ...grid };
+    this.invalidate();
+    if (src === this.src) return Promise.resolve(this.image);
+    this.src = src;
+    if (!src) { this.image = null; this.fit(); return Promise.resolve(null); }
     return new Promise((resolve, reject) => {
       const img = new Image();
-      img.onload = () => { this.image = img; this.fit(); resolve(img); };
+      img.onload = () => {
+        if (this.src !== src) return resolve(null);
+        const first = !this.image;
+        this.image = img;
+        if (first || !this.fitted) this.fit();
+        this.invalidate();
+        resolve(img);
+      };
       img.onerror = () => reject(new Error(`Could not load map ${src}`));
       img.src = src;
     });
   }
 
   setGrid(grid) { this.grid = { ...this.grid, ...grid }; this.invalidate(); }
-  setTokens(tokens) { this.tokens = tokens; this.invalidate(); }
+  setTokens(tokens) { this.tokens = tokens ?? []; this.invalidate(); }
+  setHotspots(hotspots) { this.hotspots = hotspots ?? []; this.invalidate(); }
+  setSelected(id) { this.selected = id; this.invalidate(); }
+  setPreview(rect) { this.preview = rect; this.invalidate(); }
+  /** Shows a short-lived ring at a cell. */
+  ping(x, y, color = '#ffd34d') { this.pings.push({ x, y, color, at: performance.now() }); this.invalidate(); }
   invalidate() { this.dirty = true; }
+
+  size() { return this.image ? { width: this.image.width, height: this.image.height } : BLANK; }
 
   /** Zooms so the whole map fits the canvas. */
   fit() {
     const { width, height } = this.cssSize();
-    if (!this.image || !width || !height) return;
-    const scale = Math.min(width / this.image.width, height / this.image.height) * 0.98;
-    this.view = {
-      scale,
-      x: -(width / scale - this.image.width) / 2,
-      y: -(height / scale - this.image.height) / 2,
-    };
+    if (!width || !height) return;
+    const m = this.size();
+    const scale = Math.min(width / m.width, height / m.height) * 0.98;
+    this.view = { scale, x: -(width / scale - m.width) / 2, y: -(height / scale - m.height) / 2 };
+    this.fitted = true;
     this.changed();
   }
 
@@ -79,30 +109,83 @@ export class MapRenderer {
     this.invalidate();
   }
 
-  /** The grid cell under a canvas point (CSS pixels). */
-  cellAt(px, py) {
-    const mx = this.view.x + px / this.view.scale;
-    const my = this.view.y + py / this.view.scale;
+  /** Map pixel under a client point. */
+  mapPoint(e) {
+    const r = this.canvas.getBoundingClientRect();
+    return { x: this.view.x + (e.clientX - r.left) / this.view.scale, y: this.view.y + (e.clientY - r.top) / this.view.scale };
+  }
+  /** Grid cell under a client point. */
+  cellAt(e) {
+    const p = this.mapPoint(e);
     const g = this.grid;
-    return { x: Math.floor((mx - g.offsetX) / g.size), y: Math.floor((my - g.offsetY) / g.size) };
+    return { x: Math.floor((p.x - g.offsetX) / g.size), y: Math.floor((p.y - g.offsetY) / g.size) };
+  }
+  tokenAt(e) {
+    const p = this.mapPoint(e);
+    const g = this.grid;
+    for (let i = this.tokens.length - 1; i >= 0; i--) {
+      const t = this.tokens[i];
+      const n = t.size ?? 1;
+      const x0 = g.offsetX + t.x * g.size, y0 = g.offsetY + t.y * g.size;
+      if (p.x >= x0 && p.x < x0 + n * g.size && p.y >= y0 && p.y < y0 + n * g.size) return t;
+    }
+    return null;
   }
 
   pointerDown(e) {
-    this.drag = { sx: e.clientX, sy: e.clientY, vx: this.view.x, vy: this.view.y };
+    const token = e.button === 0 ? this.tokenAt(e) : null;
+    const cell = this.cellAt(e);
+    // Left button on a movable token drags it; with a cell drag handler it draws a rectangle; otherwise it pans.
+    const mode = token ? 'token' : e.button === 0 && this.handlers.onCellDrag && !e.altKey ? 'rect' : 'pan';
+    this.drag = { mode, token, start: cell, cell, sx: e.clientX, sy: e.clientY, vx: this.view.x, vy: this.view.y, moved: false, shift: e.shiftKey };
+    this.canvas.setPointerCapture?.(e.pointerId);
   }
 
   pointerMove(e) {
-    if (!this.drag) return;
-    const s = this.view.scale;
-    this.view.x = this.drag.vx - (e.clientX - this.drag.sx) / s;
-    this.view.y = this.drag.vy - (e.clientY - this.drag.sy) / s;
-    this.changed();
+    const d = this.drag;
+    if (!d) return;
+    if (Math.abs(e.clientX - d.sx) + Math.abs(e.clientY - d.sy) > 4) d.moved = true;
+    if (!d.moved) return;
+    if (d.mode === 'pan' || (d.mode === 'token' && !d.token.movable)) {
+      const s = this.view.scale;
+      this.view.x = d.vx - (e.clientX - d.sx) / s;
+      this.view.y = d.vy - (e.clientY - d.sy) / s;
+      this.changed();
+    } else if (d.mode === 'token') {
+      const p = this.mapPoint(e);
+      const g = this.grid;
+      const n = d.token.size ?? 1;
+      d.cell = { x: Math.round((p.x - g.offsetX) / g.size - n / 2), y: Math.round((p.y - g.offsetY) / g.size - n / 2) };
+      this.invalidate();
+    } else if (d.mode === 'rect') {
+      d.cell = this.cellAt(e);
+      this.preview = rectOf(d.start, d.cell);
+      this.invalidate();
+    }
+  }
+
+  pointerUp(e) {
+    const d = this.drag;
+    if (!d) return;
+    this.drag = null;
+    const h = this.handlers;
+    if (d.mode === 'token' && d.token.movable && d.moved) {
+      if (d.cell.x !== d.token.x || d.cell.y !== d.token.y) h.onTokenDrop?.(d.token.id, d.cell.x, d.cell.y);
+    } else if (d.mode === 'rect' && d.moved) {
+      const r = rectOf(d.start, d.cell);
+      this.preview = null;
+      h.onCellDrag?.(r, e);
+    } else if (!d.moved) {
+      if (d.token) h.onTokenClick?.(d.token, e);
+      else h.onCellClick?.(d.start, e);
+    }
+    this.invalidate();
   }
 
   wheel(e) {
     e.preventDefault();
-    const rect = this.canvas.getBoundingClientRect();
-    const px = e.clientX - rect.left, py = e.clientY - rect.top;
+    const r = this.canvas.getBoundingClientRect();
+    const px = e.clientX - r.left, py = e.clientY - r.top;
     const before = { x: this.view.x + px / this.view.scale, y: this.view.y + py / this.view.scale };
     const scale = Math.min(8, Math.max(0.05, this.view.scale * Math.exp(-e.deltaY * 0.0015)));
     this.view = { scale, x: before.x - px / scale, y: before.y - py / scale };
@@ -111,11 +194,12 @@ export class MapRenderer {
 
   changed() {
     this.invalidate();
-    this.onView?.({ ...this.view });
+    this.handlers.onView?.({ ...this.view });
   }
 
   loop() {
     this.frame = requestAnimationFrame(() => this.loop());
+    if (this.pings.length) this.dirty = true;
     if (!this.dirty) return;
     this.dirty = false;
     this.draw();
@@ -127,20 +211,26 @@ export class MapRenderer {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#0d0e11';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    if (!this.image) return;
     const { x, y, scale } = this.view;
     ctx.setTransform(scale * dpr, 0, 0, scale * dpr, -x * scale * dpr, -y * scale * dpr);
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(this.image, 0, 0);
-    this.drawGrid(scale * dpr);
-    this.drawTokens();
+    const m = this.size();
+    if (this.image) {
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(this.image, 0, 0);
+    } else {
+      ctx.fillStyle = '#1b1e24';
+      ctx.fillRect(0, 0, m.width, m.height);
+    }
+    this.drawGrid(scale * dpr, m);
+    this.drawHotspots(scale);
+    this.drawTokens(scale);
+    this.drawPings();
   }
 
-  drawGrid(pxScale) {
+  drawGrid(pxScale, m) {
     const g = this.grid;
     if (!g.show || g.size < 2) return;
     const { ctx } = this;
-    const w = this.image.width, h = this.image.height;
     ctx.save();
     ctx.globalAlpha = g.opacity;
     ctx.strokeStyle = g.color;
@@ -148,34 +238,102 @@ export class MapRenderer {
     ctx.beginPath();
     const x0 = ((g.offsetX % g.size) + g.size) % g.size;
     const y0 = ((g.offsetY % g.size) + g.size) % g.size;
-    for (let gx = x0; gx <= w; gx += g.size) { ctx.moveTo(gx, 0); ctx.lineTo(gx, h); }
-    for (let gy = y0; gy <= h; gy += g.size) { ctx.moveTo(0, gy); ctx.lineTo(w, gy); }
+    for (let gx = x0; gx <= m.width; gx += g.size) { ctx.moveTo(gx, 0); ctx.lineTo(gx, m.height); }
+    for (let gy = y0; gy <= m.height; gy += g.size) { ctx.moveTo(0, gy); ctx.lineTo(m.width, gy); }
     ctx.stroke();
     ctx.restore();
   }
 
-  drawTokens() {
+  cellRect(r) {
+    const g = this.grid;
+    return [g.offsetX + r.x * g.size, g.offsetY + r.y * g.size, r.w * g.size, r.h * g.size];
+  }
+
+  drawHotspots(scale) {
     const { ctx } = this;
     const g = this.grid;
+    const all = this.preview ? [...this.hotspots, { ...this.preview, preview: true }] : this.hotspots;
+    for (const h of all) {
+      const [x, y, w, hh] = this.cellRect(h);
+      ctx.save();
+      ctx.fillStyle = h.preview ? 'rgba(106,168,232,0.25)' : h.players ? 'rgba(108,196,138,0.18)' : 'rgba(216,162,74,0.18)';
+      ctx.strokeStyle = h.preview ? '#6aa8e8' : h.players ? '#6cc48a' : '#d8a24a';
+      ctx.lineWidth = (h.id && h.id === this.selected ? 4 : 2) / scale;
+      ctx.setLineDash([8 / scale, 5 / scale]);
+      ctx.fillRect(x, y, w, hh);
+      ctx.strokeRect(x, y, w, hh);
+      if (h.title) {
+        ctx.setLineDash([]);
+        const fs = Math.max(11 / scale, g.size * 0.3);
+        ctx.font = `600 ${fs}px system-ui, sans-serif`;
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = 'rgba(0,0,0,0.65)';
+        const tw = ctx.measureText(h.title).width;
+        ctx.fillRect(x + 3 / scale, y + 3 / scale, tw + 8 / scale, fs + 6 / scale);
+        ctx.fillStyle = '#fff';
+        ctx.fillText(h.title, x + 7 / scale, y + 6 / scale);
+      }
+      ctx.restore();
+    }
+  }
+
+  drawTokens(scale) {
+    const { ctx } = this;
+    const g = this.grid;
+    const d = this.drag;
     for (const t of this.tokens) {
       const n = t.size ?? 1;
-      const cx = g.offsetX + (t.x + n / 2) * g.size;
-      const cy = g.offsetY + (t.y + n / 2) * g.size;
+      const at = d?.mode === 'token' && d.moved && d.token.id === t.id && t.movable ? d.cell : t;
+      const cx = g.offsetX + (at.x + n / 2) * g.size;
+      const cy = g.offsetY + (at.y + n / 2) * g.size;
       const r = (n * g.size) / 2 - 3;
+      ctx.save();
+      ctx.globalAlpha = t.hidden ? 0.45 : 1;
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.fillStyle = t.color ?? '#6aa8e8';
       ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#111';
+      ctx.lineWidth = (t.id === this.selected ? 4 : 2.5) / Math.min(1, scale);
+      ctx.strokeStyle = t.id === this.selected ? '#ffffff' : '#111';
       ctx.stroke();
-      if (t.label) {
-        ctx.font = `600 ${Math.max(10, g.size * 0.28)}px system-ui, sans-serif`;
+      const label = initials(t.name);
+      if (label) {
+        ctx.font = `700 ${Math.max(10, n * g.size * 0.32)}px system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = '#111';
-        ctx.fillText(t.label.slice(0, 2).toUpperCase(), cx, cy);
+        ctx.fillText(label, cx, cy + 1);
       }
+      if (t.name && scale * g.size > 28) {
+        ctx.font = `600 ${Math.max(9, g.size * 0.22)}px system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        const tw = ctx.measureText(t.name).width;
+        const ty = cy + r + 3;
+        ctx.fillStyle = 'rgba(0,0,0,0.7)';
+        ctx.fillRect(cx - tw / 2 - 4, ty - 1, tw + 8, g.size * 0.22 + 5);
+        ctx.fillStyle = '#fff';
+        ctx.fillText(t.name, cx, ty + 1);
+      }
+      ctx.restore();
+    }
+  }
+
+  drawPings() {
+    const now = performance.now();
+    this.pings = this.pings.filter((p) => now - p.at < PING_MS);
+    const { ctx } = this;
+    const g = this.grid;
+    for (const p of this.pings) {
+      const k = (now - p.at) / PING_MS;
+      ctx.save();
+      ctx.globalAlpha = 1 - k;
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = g.size * 0.12;
+      ctx.beginPath();
+      ctx.arc(g.offsetX + (p.x + 0.5) * g.size, g.offsetY + (p.y + 0.5) * g.size, g.size * (0.4 + k * 1.6), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
   }
 
@@ -186,3 +344,6 @@ export class MapRenderer {
     this.listeners = [];
   }
 }
+
+const rectOf = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x) + 1, h: Math.abs(a.y - b.y) + 1 });
+const initials = (name = '') => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '';

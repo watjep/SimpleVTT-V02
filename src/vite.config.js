@@ -9,6 +9,11 @@ const repo = fileURLToPath(new URL('..', import.meta.url)); // the repository: s
 export default defineConfig({
   root: 'client',
   plugins: [react()],
-  server: { port: 5173, fs: { allow: [repo] } },
+  server: {
+    port: 5173,
+    fs: { allow: [repo] },
+    // The API server (npm run dev starts it on 3000).
+    proxy: { '/api': 'http://localhost:3000', '/ws': { target: 'ws://localhost:3000', ws: true } },
+  },
   build: { outDir: '../dist', emptyOutDir: true },
 });

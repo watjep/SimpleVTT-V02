@@ -384,6 +384,7 @@
       "label": "Character",
       "plural": "Characters",
       "token": true,
+      "players": true,
       "title": "name",
       "fields": {
         "name": { "type": "text", "label": "Name", "max": 80, "required": true },

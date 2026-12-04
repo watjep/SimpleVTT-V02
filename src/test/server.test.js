@@ -1,0 +1,182 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createApp } from '../server/app.js';
+
+const dir = mkdtempSync(join(tmpdir(), 'vtt-'));
+let server, base;
+const RS = 'dnd5e-srd-5.2';
+const PNG = readFileSync(new URL('../../artifacts/5.9-croaker-cave-player.png', import.meta.url));
+
+before(async () => {
+  server = createApp({ dbPath: join(dir, 'vtt.db'), assetDir: join(dir, 'assets'), log: () => {} });
+  await new Promise((r) => server.listen(0, r));
+  base = `http://localhost:${server.address().port}`;
+});
+after(async () => {
+  server.closeAllConnections();
+  await new Promise((r) => server.close(r));
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+});
+
+/** A signed-in client with its own cookie. */
+function client() {
+  let cookie = '';
+  const call = async (method, path, body, headers = {}) => {
+    const raw = body instanceof Uint8Array;
+    const res = await fetch(base + path, {
+      method,
+      headers: { Origin: base, Cookie: cookie, ...(body && !raw ? { 'Content-Type': 'application/json' } : {}), ...headers },
+      body: body ? (raw ? body : JSON.stringify(body)) : undefined,
+    });
+    const set = res.headers.get('set-cookie');
+    if (set) cookie = set.split(';')[0];
+    const text = await res.text();
+    return { status: res.status, body: text && res.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text };
+  };
+  return { call, get cookie() { return cookie; } };
+}
+
+const gm = client();
+const player = client();
+let gameId, folderId, assetId, charId, playerCharId, moduleId;
+
+test('accounts and games', async () => {
+  assert.equal((await gm.call('POST', '/api/register', { username: 'Gemma', password: 'password1' })).status, 201);
+  assert.equal((await player.call('POST', '/api/register', { username: 'Pat', password: 'password2' })).status, 201);
+  assert.equal((await gm.call('POST', '/api/register', { username: 'gemma', password: 'password1' })).status, 409);
+  const g = await gm.call('POST', '/api/games', { room: 'Croaker Cave', password: 'frog', ruleSetId: RS });
+  assert.equal(g.status, 201);
+  gameId = g.body.id;
+  assert.equal((await player.call('POST', '/api/games/join', { room: 'Croaker Cave', password: 'nope' })).status, 401);
+  const j = await player.call('POST', '/api/games/join', { room: 'croaker cave', password: 'frog' });
+  assert.equal(j.body.games[0].role, 'player');
+  const me = await gm.call('GET', '/api/me');
+  assert.equal(me.body.user.gm, true);
+});
+
+test('cross-site writes are refused', async () => {
+  const res = await fetch(`${base}/api/games`, { method: 'POST', headers: { Origin: 'http://evil.example', Cookie: gm.cookie, 'Content-Type': 'application/json' }, body: '{}' });
+  assert.equal(res.status, 403);
+});
+
+test('asset library: folders, upload, Open to Players', async () => {
+  const tree = await gm.call('GET', '/api/library/tree');
+  const f = await gm.call('POST', '/api/library/folders', { parent: tree.body.rootId, name: 'Maps' });
+  folderId = f.body.id;
+  const up = await gm.call('POST', `/api/assets?folder=${folderId}&name=croaker.png`, new Uint8Array(PNG), { 'Content-Type': 'image/png' });
+  assert.equal(up.status, 201, JSON.stringify(up.body));
+  assert.equal(up.body.width, 2550);
+  assetId = up.body.id;
+  const bad = await gm.call('POST', `/api/assets?folder=${folderId}&name=x.exe`, new Uint8Array([77, 90, 1, 2]), { 'Content-Type': 'application/octet-stream' });
+  assert.equal(bad.status, 415);
+  // Players see nothing until the folder is open.
+  assert.equal((await player.call('GET', `/api/assets/${assetId}/file`)).status, 404);
+  assert.equal((await player.call('GET', '/api/library/tree')).body.folders.length, 0);
+  await gm.call('POST', '/api/library/folders/players', { id: folderId, players: true });
+  assert.equal((await player.call('GET', `/api/assets/${assetId}/file`)).status, 200);
+  assert.equal((await player.call('POST', '/api/library/folders/players', { id: folderId, players: false })).status, 403);
+  await gm.call('POST', '/api/library/folders/players', { id: folderId, players: false });
+});
+
+test('Data Sets are checked by the Rule Set and scoped by owner', async () => {
+  const goblin = { name: 'Goblin', hp: 7, hitDice: '2d6', cr: '1/4' };
+  assert.equal((await player.call('POST', `/api/datasets/${RS}/monster`, { data: goblin })).status, 403);
+  const bad = await gm.call('POST', `/api/datasets/${RS}/monster`, { data: { ...goblin, hp: 40 } });
+  assert.equal(bad.status, 400);
+  assert.match(bad.body.error, /can't be rolled/);
+  const m = await gm.call('POST', `/api/datasets/${RS}/monster`, { data: goblin });
+  assert.equal(m.status, 201);
+  assert.equal(m.body.title, 'Goblin');
+  charId = m.body.id;
+  const pc = await player.call('POST', `/api/datasets/${RS}/character`, { data: { name: 'HakuFighter' } });
+  assert.equal(pc.status, 201);
+  playerCharId = pc.body.id;
+  assert.equal((await player.call('GET', `/api/datasets/${RS}/monster`)).body.entries.length, 0);
+  assert.equal((await gm.call('GET', `/api/datasets/${RS}/character`)).body.entries.length, 1);
+  const upd = await player.call('PUT', `/api/datasets/${RS}/entry/${playerCharId}`, { data: { name: 'Haku' }, version: 1 });
+  assert.equal(upd.body.version, 2);
+  assert.equal((await player.call('PUT', `/api/datasets/${RS}/entry/${playerCharId}`, { data: { name: 'Old' }, version: 1 })).status, 409);
+});
+
+test('modules are checked by the module format', async () => {
+  const doc = {
+    manifest: { name: 'Croaker Cave', ruleSet: { id: RS, version: '0.1.0' } },
+    maps: [{ id: 'cave', name: 'Cave', player: assetId, gm: assetId, grid: { size: 50 },
+      hotspots: [{ id: 'h1', x: 3, y: 3, w: 2, h: 2, title: 'Pool', text: 'Secret', players: false }],
+      tokens: [{ id: 't1', name: '', entry: { kind: 'monster', id: charId }, x: 10, y: 5, hidden: true }] }],
+    story: [{ id: 'intro', title: 'Intro', text: 'You smell frogs.' }],
+  };
+  assert.equal((await player.call('POST', '/api/modules', { data: doc })).status, 403);
+  const bad = await gm.call('POST', '/api/modules', { data: { ...doc, maps: [{ ...doc.maps[0], grid: { size: 1 } }] } });
+  assert.equal(bad.status, 400);
+  const m = await gm.call('POST', '/api/modules', { data: doc });
+  assert.equal(m.status, 201, JSON.stringify(m.body));
+  moduleId = m.body.id;
+  const s = await gm.call('PUT', `/api/modules/${moduleId}`, { data: { ...doc, manifest: { ...doc.manifest, name: 'Croaker Cave 2' } }, version: 1 });
+  assert.equal(s.body.name, 'Croaker Cave 2');
+});
+
+/** Opens the table socket for a client and collects its messages. */
+async function connect(c) {
+  const ws = new WebSocket(`${base.replace('http', 'ws')}/ws?game=${gameId}`, { headers: { Cookie: c.cookie, Origin: base } });
+  const msgs = [];
+  const waiters = [];
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); msgs.push(m); waiters.splice(0).forEach((w) => w()); };
+  await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+  const next = async (t) => {
+    for (;;) {
+      const i = msgs.findIndex((m) => m.t === t);
+      if (i >= 0) return msgs.splice(i, 1)[0];
+      await new Promise((r) => waiters.push(r));
+    }
+  };
+  return { ws, next, send: (m) => ws.send(JSON.stringify(m)), msgs };
+}
+
+test('the table: maps, hidden tokens, moves, rolls', async () => {
+  const g = await connect(gm);
+  const p = await connect(player);
+  assert.equal((await g.next('hello')).role, 'gm');
+  assert.equal((await p.next('hello')).role, 'player');
+  g.send({ t: 'showMap', moduleId, mapId: 'cave' });
+  const gs = await g.next('state');
+  const ps = await p.next('state');
+  assert.equal(gs.tokens.length, 1);
+  assert.equal(gs.tokens[0].name, 'Goblin');
+  assert.equal(ps.tokens.length, 0, 'the hidden goblin is not sent to Players');
+  assert.equal(ps.map.gm, null);
+  assert.equal(ps.map.hotspots.length, 0);
+  // Map images: the Player image for members, the GM image for the GM only.
+  assert.equal((await player.call('GET', `/api/games/${gameId}/map/player`)).status, 200);
+  assert.equal((await player.call('GET', `/api/games/${gameId}/map/gm`)).status, 404);
+  // The player places and moves their own character; they can't move the goblin.
+  p.send({ t: 'addToken', entryId: playerCharId, x: 2, y: 2 });
+  const mine = (await p.next('state')).tokens.find((t) => t.mine);
+  assert.equal(mine.name, 'Haku');
+  p.send({ t: 'move', id: mine.id, x: 4, y: 3 });
+  assert.equal((await p.next('state')).tokens.find((t) => t.id === mine.id).x, 4);
+  p.send({ t: 'move', id: gs.tokens[0].id, x: 0, y: 0 });
+  assert.match((await p.next('error')).message, /gone/);
+  // Rolls: a Rule Set roll for a token's entry, and a free formula; secret GM rolls stay with the GM.
+  p.send({ t: 'roll', roll: 'abilityCheck', token: mine.id, params: { ability: 'str', mode: 'advantage' } });
+  const r = (await g.next('roll')).roll;
+  assert.equal(r.label, 'Haku: Ability check (Strength, Advantage)');
+  assert.equal(r.dice, '2d20kh1');
+  await p.next('roll');
+  g.send({ t: 'roll', formula: '2d6 + 3', secret: true });
+  const sr = (await g.next('roll')).roll;
+  assert.ok(sr.total >= 5 && sr.total <= 15);
+  g.send({ t: 'roll', formula: 'mod(18)' });
+  assert.equal((await g.next('roll')).roll.total, 4);
+  assert.ok(!p.msgs.some((m) => m.t === 'roll' && m.roll.secret), 'Players never get the secret roll');
+  g.ws.close(); p.ws.close();
+});
+
+test('strangers cannot open the table', async () => {
+  const s = client();
+  await s.call('POST', '/api/register', { username: 'Stranger', password: 'password3' });
+  await assert.rejects(connect(s));
+});

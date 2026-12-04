@@ -1,47 +1,278 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { get, post } from '../api.js';
 import MapCanvas from '../components/MapCanvas.jsx';
-import { CROAKER_CAVE } from '../samples.js';
-import { listEntries } from '../datasets.js';
 
-const COLORS = ['#d8a24a', '#6aa8e8', '#6cc48a', '#c58ae0', '#ef6f6c', '#e0d36a'];
+export default function PlayArea({ ruleSets, session, route, onSessionChanged }) {
+  const gameId = Number(route[0]) || null;
+  const game = session.games.find((g) => g.id === gameId);
+  if (!game) return <Lobby ruleSets={ruleSets} session={session} onSessionChanged={onSessionChanged} />;
+  const rs = ruleSets.find((r) => r.ruleSet?.id === game.ruleSetId)?.ruleSet;
+  if (!rs) return <div className="content bad">This game's Rule Set ({game.ruleSetId}) is not on this server.</div>;
+  return <Table key={game.id} game={game} rs={rs} session={session} />;
+}
 
-export default function PlayArea({ ruleSet: rs }) {
-  const [gmView, setGmView] = useState(false);
-  const [placed, setPlaced] = useState([]); // [{kind, id}]
-  const grid = useMemo(() => ({ ...CROAKER_CAVE.grid }), []);
-  const pieces = rs ? Object.keys(rs.kinds).filter((k) => rs.kinds[k].token).flatMap((k) => listEntries(rs.id, k).map((e) => ({ kind: k, ...e }))) : [];
-
-  // Until the table is ported, tokens line up along the cave's entrance row.
-  const tokens = placed.map((p, i) => {
-    const e = pieces.find((x) => x.id === p.id);
-    return { id: p.id, x: 4 + i * 2, y: 4, size: 1, label: e ? rs.titleOf(p.kind, e.data) : '?', color: COLORS[i % COLORS.length] };
-  });
-
+function Lobby({ ruleSets, session, onSessionChanged }) {
+  const [form, setForm] = useState({ room: '', password: '', ruleSetId: ruleSets.find((r) => r.ruleSet)?.ruleSet.id ?? '' });
+  const [error, setError] = useState(null);
+  const go = (id) => { location.hash = `/play/${id}`; };
+  const submit = (path) => async (e) => {
+    e.preventDefault();
+    setError(null);
+    try { const r = await post(path, form); await onSessionChanged(); go(r.id); } catch (err) { setError(err.message); }
+  };
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   return (
-    <div className="map-split">
-      <div className="map-host">
-        <MapCanvas src={gmView ? CROAKER_CAVE.gm : CROAKER_CAVE.player} grid={grid} tokens={tokens} />
-        <div className="map-toolbar">
-          <strong>{CROAKER_CAVE.name}</strong>
-          <label className="row" style={{ gap: 4 }}><input type="checkbox" checked={gmView} onChange={(e) => setGmView(e.target.checked)} /> GM map</label>
-          <span className="muted">Drag to pan, wheel to zoom</span>
+    <div className="content">
+      <div style={{ maxWidth: 720 }}>
+        <h2>Your games</h2>
+        {session.games.length === 0 && <p className="muted">No games yet. Make one to be its GM, or join one with its name and password.</p>}
+        {session.games.map((g) => (
+          <button key={g.id} className="side-item card" style={{ marginBottom: 8 }} onClick={() => go(g.id)}>
+            <span><strong>{g.room}</strong> <span className="muted">{ruleSets.find((r) => r.ruleSet?.id === g.ruleSetId)?.ruleSet.name ?? g.ruleSetId}</span></span>
+            <span className="pill">{g.role === 'gm' ? 'GM' : 'Player'}</span>
+          </button>
+        ))}
+        {error && <div className="card bad">{error}</div>}
+        <div className="row" style={{ alignItems: 'flex-start', marginTop: 16 }}>
+          <form className="card grow form" onSubmit={submit('/games')}>
+            <h3>Make a game</h3>
+            <input placeholder="Game name" value={form.room} onChange={set('room')} />
+            <input placeholder="Join password for Players" type="password" value={form.password} onChange={set('password')} autoComplete="new-password" />
+            <select value={form.ruleSetId} onChange={set('ruleSetId')}>
+              {ruleSets.filter((r) => r.ruleSet).map((r) => <option key={r.ruleSet.id} value={r.ruleSet.id}>{r.ruleSet.name}</option>)}
+            </select>
+            <div><button className="btn primary">Make game (you are its GM)</button></div>
+          </form>
+          <form className="card grow form" onSubmit={submit('/games/join')}>
+            <h3>Join a game</h3>
+            <input placeholder="Game name" value={form.room} onChange={set('room')} />
+            <input placeholder="Password" type="password" value={form.password} onChange={set('password')} autoComplete="current-password" />
+            <div><button className="btn primary">Join as a Player</button></div>
+          </form>
         </div>
       </div>
-      <aside className="sidebar">
-        <h3>Table</h3>
-        <p className="muted">The V01 table (tokens, dice, roles, sync) is ported onto Rule Set data next. For now this shows the Map Renderer with your Data Set characters and monsters as tokens.</p>
-        <h4>Put on the map</h4>
-        {pieces.length === 0 && <p className="muted">Make a character or monster in Data Sets first.</p>}
-        {pieces.map((p) => {
-          const on = placed.some((x) => x.id === p.id);
-          return (
-            <label key={p.id}>
-              <span>{rs.titleOf(p.kind, p.data)} <span className="muted">{rs.kinds[p.kind].label}</span></span>
-              <input type="checkbox" checked={on} onChange={() => setPlaced(on ? placed.filter((x) => x.id !== p.id) : [...placed, { kind: p.kind, id: p.id }])} />
-            </label>
-          );
-        })}
+    </div>
+  );
+}
+
+/** The live table: one WebSocket to the server, which holds the state. */
+function useTable(gameId) {
+  const [state, setState] = useState({ status: 'connecting', map: null, tokens: [], rolls: [], who: [], error: null });
+  const ws = useRef(null);
+  const listeners = useRef(new Set());
+  useEffect(() => {
+    let closed = false, retry = 0, timer = null;
+    const open = () => {
+      const s = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?game=${gameId}`);
+      ws.current = s;
+      s.onopen = () => { retry = 0; };
+      s.onmessage = (e) => {
+        const m = JSON.parse(e.data);
+        listeners.current.forEach((f) => f(m));
+        setState((st) => {
+          switch (m.t) {
+            case 'hello': return { ...st, status: 'open', role: m.role, accountId: m.accountId, map: m.map, tokens: m.tokens, rolls: m.rolls, error: null };
+            case 'state': return { ...st, map: m.map, tokens: m.tokens, error: null };
+            case 'roll': return { ...st, rolls: [...st.rolls, m.roll].slice(-100) };
+            case 'presence': return { ...st, who: m.who };
+            case 'error': return { ...st, error: m.message };
+            default: return st;
+          }
+        });
+      };
+      s.onclose = () => {
+        if (closed) return;
+        setState((st) => ({ ...st, status: 'reconnecting' }));
+        timer = setTimeout(open, Math.min(10000, 500 * 2 ** retry++));
+      };
+    };
+    open();
+    return () => { closed = true; clearTimeout(timer); ws.current?.close(); };
+  }, [gameId]);
+  const send = (m) => { if (ws.current?.readyState === 1) ws.current.send(JSON.stringify(m)); };
+  const listen = (f) => { listeners.current.add(f); return () => listeners.current.delete(f); };
+  return [state, send, listen];
+}
+
+function Table({ game, rs, session }) {
+  const [st, send, listen] = useTable(game.id);
+  const [selected, setSelected] = useState(null);
+  const [spot, setSpot] = useState(null);
+  const [gmImage, setGmImage] = useState(false);
+  const canvas = useRef(null);
+  const gm = st.role === 'gm';
+
+  useEffect(() => listen((m) => { if (m.t === 'ping') canvas.current?.renderer?.ping(m.x, m.y); }), []);
+
+  const tokens = useMemo(() => st.tokens.map((t) => ({ ...t, movable: gm || t.mine })), [st.tokens, gm]);
+  const sel = st.tokens.find((t) => t.id === selected);
+  const map = st.map;
+  const which = gmImage && map?.gm ? 'gm' : 'player';
+  const src = map && (map.player || map.gm) ? `/api/games/${game.id}/map/${which}?a=${which === 'gm' ? map.gm : map.player}` : null;
+
+  return (
+    <div className="map-split play">
+      <div className="map-host">
+        <MapCanvas ref={canvas} src={src} grid={map?.grid} tokens={tokens} hotspots={map?.hotspots ?? []} selected={selected}
+          onTokenDrop={(id, x, y) => send({ t: 'move', id, x, y })}
+          onTokenClick={(t) => setSelected(t.id)}
+          onCellClick={(cell, e) => {
+            if (e.shiftKey) return send({ t: 'ping', x: cell.x, y: cell.y });
+            const h = map?.hotspots.find((z) => cell.x >= z.x && cell.x < z.x + z.w && cell.y >= z.y && cell.y < z.y + z.h);
+            setSpot(h ?? null);
+            setSelected(null);
+          }} />
+        <div className="map-toolbar">
+          <strong>{game.room}</strong>
+          <span className="muted">{map ? map.name : 'No map on show'}</span>
+          {gm && map?.gm && <label className="row" style={{ gap: 4 }}><input type="checkbox" checked={gmImage} onChange={(e) => setGmImage(e.target.checked)} /> GM image</label>}
+          <span className="muted">Shift-click to ping</span>
+          {st.status !== 'open' && <span className="bad">{st.status === 'connecting' ? 'Connecting…' : 'Reconnecting…'}</span>}
+        </div>
+        {spot && (
+          <div className="card hotspot-card">
+            <div className="row"><strong className="grow">{spot.title || 'Hot spot'}</strong><button className="btn small" onClick={() => setSpot(null)}>✕</button></div>
+            {spot.text && <p style={{ whiteSpace: 'pre-wrap', marginTop: 8 }}>{spot.text}</p>}
+            {gm && !spot.players && <div className="muted">Only you see this hot spot.</div>}
+          </div>
+        )}
+      </div>
+      <aside className="sidebar play-side">
+        {st.error && <div className="card bad">{st.error}</div>}
+        <div className="muted" style={{ marginBottom: 8 }}>
+          {gm ? 'You are the GM.' : 'You are a Player.'} At the table: {st.who.map((w) => w.name).join(', ') || '…'}
+        </div>
+        {gm && <ShowMap rs={rs} send={send} map={map} />}
+        <AddToken rs={rs} gm={gm} session={session} send={send} />
+        {sel && <TokenPanel key={sel.id} t={sel} rs={rs} gm={gm} send={send} onClose={() => setSelected(null)} />}
+        <Dice gm={gm} send={send} rolls={st.rolls} />
       </aside>
+    </div>
+  );
+}
+
+function ShowMap({ rs, send, map }) {
+  const [mods, setMods] = useState([]);
+  const [pick, setPick] = useState('');
+  useEffect(() => {
+    get('/modules').then(async (r) => {
+      setMods(await Promise.all(r.modules.filter((m) => m.ruleSetId === rs.id).map((m) => get(`/modules/${m.id}`))));
+    }).catch(() => {});
+  }, [rs.id]);
+  const options = mods.flatMap((m) => m.data.maps.map((mp) => ({ key: `${m.id}|${mp.id}`, label: `${m.name}: ${mp.name}` })));
+  return (
+    <div className="card">
+      <h4>Map on show</h4>
+      <div className="row">
+        <select className="grow" value={pick} onChange={(e) => setPick(e.target.value)}>
+          <option value="">{options.length ? 'Pick a module map…' : 'Make maps in the Module Editor'}</option>
+          {options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+        </select>
+        <button className="btn primary" disabled={!pick} onClick={() => { const [moduleId, mapId] = pick.split('|'); send({ t: 'showMap', moduleId, mapId }); }}>Show</button>
+      </div>
+      {map && <p className="muted" style={{ marginTop: 6, marginBottom: 0 }}>Showing a map resets its tokens to the module's placements; Players' own tokens stay.</p>}
+    </div>
+  );
+}
+
+function AddToken({ rs, gm, session, send }) {
+  const [entries, setEntries] = useState([]);
+  const [pick, setPick] = useState('');
+  const kinds = Object.keys(rs.kinds).filter((k) => rs.kinds[k].token);
+  useEffect(() => {
+    Promise.all(kinds.map((k) => get(`/datasets/${encodeURIComponent(rs.id)}/${k}`).then((r) => r.entries)))
+      .then((all) => setEntries(all.flat())).catch(() => {});
+  }, [rs.id]);
+  const mine = gm ? entries : entries.filter((e) => e.owner === session.user.name);
+  return (
+    <div className="card">
+      <h4>{gm ? 'Add a token' : 'Put your character on the map'}</h4>
+      <div className="row">
+        <select className="grow" value={pick} onChange={(e) => setPick(e.target.value)}>
+          <option value="">{mine.length ? 'Pick…' : gm ? 'Make entries in Data Sets' : 'Make a character in Data Sets'}</option>
+          {mine.map((e) => <option key={e.id} value={e.id}>{e.title} ({rs.kinds[e.kind].label})</option>)}
+        </select>
+        <button className="btn" disabled={!pick} onClick={() => send({ t: 'addToken', entryId: pick, x: 2, y: 2 })}>Add</button>
+      </div>
+    </div>
+  );
+}
+
+function ParamInputs({ rs, roll, params, setParams }) {
+  return Object.entries(roll.params ?? {}).map(([n, spec]) => {
+    const s = rs.resolve(spec);
+    const v = params[n] ?? rs.defaultOf(spec);
+    if (s.type === 'enum') return (
+      <select key={n} value={v} title={s.label} onChange={(e) => setParams({ ...params, [n]: e.target.value })}>
+        {rs.enumValues(s).map((x) => <option key={x.id} value={x.id}>{x.name ?? x.id}</option>)}
+      </select>
+    );
+    if (s.type === 'bool') return <label key={n} className="row" style={{ gap: 4 }}><input type="checkbox" checked={!!v} onChange={(e) => setParams({ ...params, [n]: e.target.checked })} />{s.label}</label>;
+    return null;
+  });
+}
+
+function TokenPanel({ t, rs, gm, send, onClose }) {
+  const rolls = t.entry ? rs.rollsFor(t.entry.kind) : [];
+  const [rollId, setRollId] = useState(rolls[0]?.[0] ?? '');
+  const [params, setParams] = useState({});
+  const roll = rs.rolls[rollId];
+  return (
+    <div className="card">
+      <div className="row"><h4 className="grow" style={{ margin: 0 }}>{t.name}</h4><button className="btn small" onClick={onClose}>✕</button></div>
+      {t.entry && <div className="muted" style={{ margin: '4px 0 8px' }}>{rs.kinds[t.entry.kind]?.label}{t.hidden ? ' · hidden from Players' : ''}</div>}
+      {roll && (gm || t.mine) && (
+        <div className="row" style={{ marginBottom: 8 }}>
+          <select value={rollId} onChange={(e) => { setRollId(e.target.value); setParams({}); }}>
+            {rolls.map(([id, r]) => <option key={id} value={id}>{r.label}</option>)}
+          </select>
+          <ParamInputs rs={rs} roll={roll} params={params} setParams={setParams} />
+          <button className="btn primary" onClick={() => send({ t: 'roll', roll: rollId, token: t.id, params })}>Roll</button>
+        </div>
+      )}
+      {(gm || t.mine) && (
+        <div className="row">
+          {gm && <button className="btn small" onClick={() => send({ t: 'edit', id: t.id, patch: { hidden: !t.hidden } })}>{t.hidden ? 'Show to Players' : 'Hide from Players'}</button>}
+          {gm && <label className="row" style={{ gap: 4 }}>Size <input type="number" min={1} max={10} value={t.size} onChange={(e) => send({ t: 'edit', id: t.id, patch: { size: Number(e.target.value) } })} /></label>}
+          <button className="btn small" onClick={() => { send({ t: 'remove', id: t.id }); onClose(); }}>Remove</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Dice({ gm, send, rolls }) {
+  const [formula, setFormula] = useState('1d20');
+  const [secret, setSecret] = useState(false);
+  const log = useRef(null);
+  useEffect(() => { log.current?.scrollTo(0, log.current.scrollHeight); }, [rolls.length]);
+  return (
+    <div className="card">
+      <h4>Dice</h4>
+      <form className="row" onSubmit={(e) => { e.preventDefault(); send({ t: 'roll', formula, secret }); }}>
+        <input className="grow mono" value={formula} onChange={(e) => setFormula(e.target.value)} title="Dice such as 2d6+3, or any VTT Script formula" />
+        {gm && <label className="row" style={{ gap: 4 }} title="Only you see it"><input type="checkbox" checked={secret} onChange={(e) => setSecret(e.target.checked)} /> Secret</label>}
+        <button className="btn primary">Roll</button>
+      </form>
+      <div className="row" style={{ margin: '6px 0', gap: 4 }}>
+        {['1d20', '2d20kh1', '2d20kl1', '1d4', '1d6', '1d8', '1d10', '1d12', '1d100'].map((d) => (
+          <button key={d} className="btn small" onClick={() => send({ t: 'roll', formula: d, secret })}>{d === '2d20kh1' ? 'Adv' : d === '2d20kl1' ? 'Dis' : d}</button>
+        ))}
+      </div>
+      <div className="roll-log" ref={log}>
+        {rolls.map((r) => (
+          <div className="roll-entry" key={r.id}>
+            <div className="row"><span className="grow"><strong>{r.by}</strong> {r.label}{r.secret && <span className="pill" style={{ marginLeft: 6 }}>secret</span>}</span><span className="roll-total">{r.total}</span></div>
+            <div className="muted mono">
+              {r.parts.map((pt, i) => (
+                <span key={i}>{i > 0 && ' + '}{pt.count}d{pt.sides} [{pt.rolls.map((x, j) => (
+                  <span key={j} className={pt.kept.includes(j) ? '' : 'die-dropped'}>{j > 0 && ', '}{x}</span>))}]</span>
+              ))}
+              {r.mod ? ` ${r.mod > 0 ? '+' : '−'} ${Math.abs(r.mod)}` : ''}
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
