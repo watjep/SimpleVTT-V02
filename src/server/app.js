@@ -264,7 +264,7 @@ export function createApp({ dbPath, assetDir, staticDir = null, log = console.er
       // Catalogs: ready-made entries bundled with the Rule Set (GET lists them, POST adds one's missing entries).
       if (p[2] === 'catalogs') {
         if (req.method === 'GET' && p.length === 3) return send(res, 200, { catalogs: dataSets.catalogs(user, rsId) });
-        if (req.method === 'POST' && p.length === 4) return send(res, 200, dataSets.loadCatalog(user, rsId, p[3]));
+        if (req.method === 'POST' && p.length === 4) return send(res, 200, dataSets.loadCatalog(user, rsId, p[3], { replace: !!(await readJson(req)).replace }));
       }
       if (p[2] === 'entry' && p.length === 4) {
         if (req.method === 'GET') return send(res, 200, qs('refs') ? dataSets.readWithRefs(user, rsId, p[3]) : dataSets.read(user, rsId, p[3]));

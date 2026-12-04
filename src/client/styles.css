@@ -235,3 +235,6 @@ table.results td { border-top: 1px solid var(--line, #2a2e36); padding: 4px 8px;
 table.results td.mono { white-space: nowrap; width: 1%; }
 .side-item > * { pointer-events: none; }
 .marquee { position: fixed; z-index: 50; pointer-events: none; border: 1px solid var(--accent); background: rgba(216, 162, 74, 0.15); }
+.list-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 0 14px 8px; font-size: 13px; }
+.list-tools label { display: flex; gap: 4px; align-items: center; }
+.list-tools select { max-width: 130px; }

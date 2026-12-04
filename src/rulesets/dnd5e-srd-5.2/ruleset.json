@@ -776,6 +776,7 @@
       "vision": { "darkvision": "numberAfter(senses ?? '', 'darkvision') ?? 0" },
       "plural": "Monsters",
       "token": true,
+      "list": { "sort": ["cr"], "filter": ["creatureType"] },
       "title": "name",
       "fields": {
         "name": { "type": "text", "label": "Name", "max": 80, "required": true },

@@ -64,6 +64,20 @@ test('a GM adds a catalog once; refs by title become entry ids; entries already 
     // The weapons and armor catalog is there too.
     const gear = dataSets.loadCatalog(gm, id, 'srd-gear');
     assert.deepEqual(gear.added, { weapon: 38, armor: 13 });
+    // A reimport puts the catalog's version back over a changed entry, keeping its id.
+    const club = dataSets.list(gm, id, 'weapon').find((e) => e.title === 'Club');
+    const changed = dataSets.read(gm, id, club.id);
+    dataSets.update(gm, id, club.id, { ...changed.data, damage: '1d12' }, changed.version);
+    assert.deepEqual(dataSets.loadCatalog(gm, id, 'srd-gear').kept, { weapon: 38, armor: 13 });
+    assert.equal(dataSets.read(gm, id, club.id).data.damage, '1d12');
+    const re = dataSets.loadCatalog(gm, id, 'srd-gear', { replace: true });
+    assert.deepEqual([re.added, re.replaced], [{}, { weapon: 38, armor: 13 }]);
+    assert.equal(dataSets.read(gm, id, club.id).data.damage, '1d4');
+    // Monsters list with the fields their list sorts and filters by.
+    dataSets.loadCatalog(gm, id, 'srd-monsters');
+    const red = dataSets.list(gm, id, 'monster').find((e) => e.title === 'Adult Red Dragon');
+    assert.deepEqual(red.fields, { cr: '17', creatureType: 'dragon' });
+    assert.equal(dataSets.list(gm, id, 'weapon')[0].fields, undefined);
   } finally { db.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
