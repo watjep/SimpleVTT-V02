@@ -162,7 +162,7 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
     const extra = Object.entries(r.params ?? {}).map(([n, spec]) => {
       const v = params[n] ?? rs.defaultOf(spec);
       const s = rs.resolve(spec);
-      if (s.type === 'enum') { const hit = rs.enumValues(s).find((x) => x.id === v); return hit && hit.id !== 'normal' ? hit.name : null; }
+      if (s.type === 'enum') { const hit = rs.enumValues(s).find((x) => x.id === v); return hit && !(spec.roller && hit.id === rs.defaultOf(spec)) ? hit.name : null; }
       return s.type === 'bool' && v ? s.label : null;
     }).filter(Boolean);
     return `${r.label}${extra.length ? ` (${extra.join(', ')})` : ''}`;

@@ -12,6 +12,7 @@
 //              rolls dice and says how the live state of tokens changes (each kind's `state`, such as hit points)
 //   imports    how outside formats map onto kinds (imports.foundry: Foundry VTT Actors and Items -> entries)
 //   clock      the game clock: seconds in a round of a fight, and the time a game starts at
+//   dice       the quick dice buttons at the table: [{label, formula}]
 // A token kind may also have `combat`: the roll it makes for initiative, a formula for initiative ties, and a
 // formula for how far it moves in a turn, and `vision`: a formula for how far it sees in the dark (feet).
 // Any kind may have `area`: a formula giving the area it covers on a map ({shape: circle|cone|line|square, size,
@@ -220,6 +221,16 @@ export function loadRuleSet(json) {
     const known = new Set([...globalNames, ...Object.keys(params), 'actor', ...(a.target ? ['target'] : [])]);
     const tree = typeof a.formula === 'string' ? compile(a.formula, where, known) : (p(`${where} needs a formula`), null);
     if (tree) compiled.actions[id] = { tree, options };
+  }
+
+  // Quick dice: buttons the dice panel shows, each a label and a formula that only uses globals.
+  if (json.dice != null) {
+    if (!Array.isArray(json.dice)) p('dice: needs a list of {label, formula}');
+    else json.dice.forEach((d, i) => {
+      if (typeof d?.label !== 'string' || !d.label) p(`dice[${i}]: needs a label`);
+      if (typeof d?.formula !== 'string' || !d.formula) p(`dice[${i}]: needs a formula`);
+      else compile(d.formula, `dice[${i}].formula`, globalNames);
+    });
   }
 
   // Imports: per outside format, a list of rules {from, when, kind, fields: {field: formula}}; the first rule
@@ -607,6 +618,12 @@ export class RuleSet {
   }
 
   /** True when the Rule Set says how to import this outside format. */
+  /** The quick dice buttons at the table: [{label, formula}]; plain dice when the Rule Set names none. */
+  get dice() {
+    const d = Array.isArray(this.json.dice) ? this.json.dice.filter((x) => x?.label && typeof x.formula === 'string') : [];
+    return d.length ? d : ['1d4', '1d6', '1d8', '1d10', '1d12', '1d20', '1d100'].map((f) => ({ label: f, formula: f }));
+  }
+
   /** The game clock: {roundSeconds, start} (seconds; a game starts at `start` on day 1). */
   get clock() {
     const c = this.json.clock ?? {};

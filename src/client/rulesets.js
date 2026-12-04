@@ -2,9 +2,10 @@
 // the server can't be reached.
 import { loadRuleSet } from '../rules/ruleset.js';
 import srd52 from '../rulesets/dnd5e-srd-5.2/ruleset.json';
+import twinSixes from '../rulesets/twin-sixes/ruleset.json';
 import { get, post, del } from './api.js';
 
-const BUNDLED = [srd52];
+const BUNDLED = [srd52, twinSixes];
 
 function loadAll(list) {
   return list.map(({ json, bundled }) => {

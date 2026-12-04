@@ -982,7 +982,7 @@
       "kinds": ["character", "monster"],
       "params": {
         "ability": { "type": "enum", "enum": "ability", "label": "Ability" },
-        "mode": { "type": "enum", "enum": "rollMode", "label": "Roll" }
+        "mode": { "type": "enum", "enum": "rollMode", "label": "Roll", "roller": true }
       },
       "formula": "d20(mode) + mods[ability] + (if has(keys(self), 'exhaustion') then -2 * self.exhaustion else 0)"
     },
@@ -991,7 +991,7 @@
       "kinds": ["character", "monster"],
       "params": {
         "ability": { "type": "enum", "enum": "ability", "label": "Ability" },
-        "mode": { "type": "enum", "enum": "rollMode", "label": "Roll" }
+        "mode": { "type": "enum", "enum": "rollMode", "label": "Roll", "roller": true }
       },
       "formula": "d20(mode) + saves[ability] + (if has(keys(self), 'exhaustion') then -2 * self.exhaustion else 0)"
     },
@@ -1000,20 +1000,20 @@
       "kinds": ["character", "monster"],
       "params": {
         "skill": { "type": "enum", "enum": "skill", "label": "Skill" },
-        "mode": { "type": "enum", "enum": "rollMode", "label": "Roll" }
+        "mode": { "type": "enum", "enum": "rollMode", "label": "Roll", "roller": true }
       },
       "formula": "d20(mode) + skillBonus[skill] + (if has(keys(self), 'exhaustion') then -2 * self.exhaustion else 0)"
     },
     "initiative": {
       "label": "Initiative",
       "kinds": ["character", "monster"],
-      "params": { "mode": { "type": "enum", "enum": "rollMode", "label": "Roll" } },
+      "params": { "mode": { "type": "enum", "enum": "rollMode", "label": "Roll", "roller": true } },
       "formula": "d20(mode) + initiative"
     },
     "deathSave": {
       "label": "Death saving throw",
       "kinds": ["character"],
-      "params": { "mode": { "type": "enum", "enum": "rollMode", "label": "Roll" } },
+      "params": { "mode": { "type": "enum", "enum": "rollMode", "label": "Roll", "roller": true } },
       "formula": "d20(mode) + d20Penalty"
     },
     "monsterHp": {
@@ -1167,6 +1167,7 @@
       "formula": "{text: actor.name + (if amount > actor.state.tempHp then ' gains ' + text(amount) + ' Temporary Hit Points.' else ' keeps its ' + text(actor.state.tempHp) + ' Temporary Hit Points (they do not add up).'), changes: [{to: 'actor', set: {tempHp: max(amount, actor.state.tempHp)}}]}"
     }
   },
+  "dice": [{ "label": "1d20", "formula": "1d20" }, { "label": "Adv", "formula": "2d20kh1" }, { "label": "Dis", "formula": "2d20kl1" }, { "label": "1d4", "formula": "1d4" }, { "label": "1d6", "formula": "1d6" }, { "label": "1d8", "formula": "1d8" }, { "label": "1d10", "formula": "1d10" }, { "label": "1d12", "formula": "1d12" }, { "label": "1d100", "formula": "1d100" }],
   "clock": { "roundSeconds": 6, "start": 28800 },
   "imports": {
     "foundry": {

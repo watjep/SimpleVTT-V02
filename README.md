@@ -28,7 +28,7 @@ name and password.
 | --- | --- |
 | `src/client/` | The React + Vite shell: the six areas (`areas/`) and the schema-driven entry form (`components/`) |
 | `src/rules/` | The Rule Set engine (`ruleset.js`) and VTT Script, the small rules language (`script.js`) |
-| `src/rulesets/` | Bundled Rule Sets; `dnd5e-srd-5.2/` is 5e from the SRD 5.2 |
+| `src/rulesets/` | Bundled Rule Sets; `dnd5e-srd-5.2/` is 5e from the SRD 5.2, `twin-sixes/` a small original game |
 | `src/server/` | The Node server: accounts, games, the asset library, Data Sets, modules and the live table over WebSocket |
 | `src/shared/` | Code both sides use, such as the module format (`module-format.js`) |
 | `src/renderer/` | The Map Renderer: plain canvas code, outside React |
@@ -89,10 +89,19 @@ square, with a size in feet, a color and a label), or take one from a spell's ar
 tokens in it. Auras glow softly and stop at walls. Lights can be colored. Tokens cast a soft shadow. The GM sets
 the weather over the map: rain, snow, fog, or ash and embers, light to heavy.
 
-Next on the plan (P2): a second, small Rule Set to prove the core isn't 5e-shaped, and AI import.
+A second Rule Set, Twin Sixes, proves the core isn't 5e-shaped. It is a small original 2d6 game (CC0): heroes
+have four stats (Might, Grace, Wits, Heart) that add up to at most 4, roll 2d6 + a stat, and read the total as a band (10+ a
+clean hit, 7 to 9 a hit at a cost, 6 or less a miss). An edge rolls 3d6 and keeps the best two, a snag the worst
+two. Heroes and threats track harm and conditions (shaken, pinned, inspired, out); gear and powers are shared
+entries, and powers can have an area. It runs on the same table, fights, GM requests and areas as 5e, with no
+code of its own: everything is in `src/rulesets/twin-sixes/ruleset.json`.
+
+Next on the plan (P2): AI import.
 
 ## License of game content
 
 The 5e Rule Set includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC,
 available at https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0
 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.
+
+Twin Sixes is original to SimpleVTT and dedicated to the public domain (CC0 1.0).

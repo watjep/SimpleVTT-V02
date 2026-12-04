@@ -23,6 +23,7 @@ parse and use only names it can see. All problems are listed at once (`RuleSetEr
 | `rolls` | Named rolls and the dice they make |
 | `actions` | What tokens do at the table: attack, force a save, take damage, heal |
 | `clock` | `{roundSeconds, start}`: seconds in a round of a fight (6), and the time a game starts at (28800 = 08:00 on day 1) |
+| `dice` | The quick dice buttons at the table: a list of `{label, formula}` (5e: 1d20, Adv `2d20kh1`, Dis `2d20kl1`...). Plain dice when left out |
 | `imports` | How outside formats map onto kinds (`imports.foundry` for Foundry VTT modules) |
 
 ## Enums
@@ -135,7 +136,7 @@ whose cap is above 0.
 ```json
 "savingThrow": {
   "label": "Saving throw", "kinds": ["character", "monster"],
-  "params": { "ability": { "type": "enum", "enum": "ability" }, "mode": { "type": "enum", "enum": "rollMode" } },
+  "params": { "ability": { "type": "enum", "enum": "ability" }, "mode": { "type": "enum", "enum": "rollMode", "roller": true } },
   "formula": "d20(mode) + saves[ability]"
 }
 ```
@@ -143,8 +144,9 @@ whose cap is above 0.
 The formula gives dice (or a number). It sees the params, and the names that every kind in `kinds` has.
 
 At the table the GM can ask tokens for any roll whose `kinds` include a token kind (a GM request): the GM fixes
-some params (such as `ability`) and an optional DC; each token's owner picks the rest (such as `mode`). A roll
-succeeds when its total is at least the DC.
+some params (such as `ability`) and an optional DC; each token's owner picks the params marked `"roller": true`
+(such as `mode`). A roll succeeds when its total is at least the DC. A roller param left at its default is not
+named in the log (a plain roll reads "Ability check (Strength)", not "(Strength, Normal)").
 
 ## Actions
 

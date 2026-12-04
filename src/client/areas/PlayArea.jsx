@@ -197,7 +197,7 @@ function Table({ game, rs, session }) {
         {gm && map && <Fog send={send} fog={st.fog} tool={fogTool} setTool={setFogTool} />}
         <AddToken rs={rs} gm={gm} session={session} send={send} />
         {sel && <TokenPanel key={sel.id} t={sel} rs={rs} gm={gm} send={send} tokens={st.tokens} fight={st.fight} onClose={() => setSelected(null)} />}
-        <Dice gm={gm} send={send} rolls={st.rolls} />
+        <Dice gm={gm} send={send} rolls={st.rolls} presets={rs.dice} />
       </aside>
     </div>
   );
@@ -274,8 +274,8 @@ function AskRoll({ rs, send, tokens }) {
   const [targets, setTargets] = useState([]);
   const roll = rs.rolls[rollId];
   const able = tokens.filter((t) => t.entry && (roll?.kinds ?? []).includes(t.entry.kind));
-  // The roll mode is the roller's to pick (advantage and so on); the GM fixes the rest, such as the ability.
-  const fixedRoll = roll && { ...roll, params: Object.fromEntries(Object.entries(roll.params ?? {}).filter(([n]) => n !== 'mode')) };
+  // Params marked `roller` (5e's roll mode, an edge) are the roller's to pick; the GM fixes the rest, such as the ability.
+  const fixedRoll = roll && { ...roll, params: Object.fromEntries(Object.entries(roll.params ?? {}).filter(([, spec]) => !spec.roller)) };
   const toggle = (id) => setTargets(targets.includes(id) ? targets.filter((x) => x !== id) : [...targets, id]);
   if (!open) return <div className="card"><div className="row"><h4 className="grow" style={{ margin: 0 }}>Ask for a roll</h4><button className="btn small" onClick={() => setOpen(true)}>Open</button></div></div>;
   return (
@@ -780,8 +780,8 @@ function Actions({ t, rs, send, tokens }) {
   );
 }
 
-function Dice({ gm, send, rolls }) {
-  const [formula, setFormula] = useState('1d20');
+function Dice({ gm, send, rolls, presets }) {
+  const [formula, setFormula] = useState(presets[0]?.formula ?? '1d20');
   const [secret, setSecret] = useState(false);
   const log = useRef(null);
   useEffect(() => { log.current?.scrollTo(0, log.current.scrollHeight); }, [rolls.length]);
@@ -794,8 +794,8 @@ function Dice({ gm, send, rolls }) {
         <button className="btn primary">Roll</button>
       </form>
       <div className="row" style={{ margin: '6px 0', gap: 4 }}>
-        {['1d20', '2d20kh1', '2d20kl1', '1d4', '1d6', '1d8', '1d10', '1d12', '1d100'].map((d) => (
-          <button key={d} className="btn small" onClick={() => send({ t: 'roll', formula: d, secret })}>{d === '2d20kh1' ? 'Adv' : d === '2d20kl1' ? 'Dis' : d}</button>
+        {presets.map((d) => (
+          <button key={d.label} className="btn small" title={d.formula} onClick={() => send({ t: 'roll', formula: d.formula, secret })}>{d.label}</button>
         ))}
       </div>
       <div className="roll-log" ref={log}>

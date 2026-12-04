@@ -120,8 +120,8 @@ test('modules are checked by the module format', async () => {
 });
 
 /** Opens the table socket for a client and collects its messages. */
-async function connect(c) {
-  const ws = new WebSocket(`${base.replace('http', 'ws')}/ws?game=${gameId}`, { headers: { Cookie: c.cookie, Origin: base } });
+async function connect(c, game = gameId) {
+  const ws = new WebSocket(`${base.replace('http', 'ws')}/ws?game=${game}`, { headers: { Cookie: c.cookie, Origin: base } });
   const msgs = [];
   const waiters = [];
   ws.onmessage = (e) => { const m = JSON.parse(e.data); msgs.push(m); waiters.splice(0).forEach((w) => w()); };
@@ -491,6 +491,43 @@ test('the table: areas and weather', async () => {
     assert.equal(w.weather.strength, 3);
     g.send({ t: 'weather', kind: 'none' });
     await stateOf(p, (m) => m.weather.kind === 'none');
+  } finally { g.ws.close(); p.ws.close(); }
+});
+
+test('a second Rule Set (Twin Sixes) plays through the same table', async () => {
+  const TS = 'twin-sixes';
+  assert.ok((await gm.call('GET', '/api/rulesets')).body.ruleSets.some((r) => r.json.id === TS), 'bundled');
+  const made = await gm.call('POST', '/api/games', { room: 'Twin Table', password: 'twin-pass', ruleSetId: TS });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const tid = made.body.id;
+  await player.call('POST', '/api/games/join', { room: 'Twin Table', password: 'twin-pass' });
+  const blade = await gm.call('POST', `/api/datasets/${TS}/gear`, { data: { name: 'Blade', stat: 'might', damage: 2 } });
+  assert.equal(blade.status, 201, JSON.stringify(blade.body));
+  const ash = await player.call('POST', `/api/datasets/${TS}/hero`, { data: { name: 'Ash', stats: { might: 2, grace: 1, wits: 1, heart: 0 }, gear: [blade.body.id] } });
+  assert.equal(ash.status, 201, JSON.stringify(ash.body));
+  const brute = await gm.call('POST', `/api/datasets/${TS}/threat`, { data: { name: 'Brute', tier: '2', harm: 5, damage: 3 } });
+  const g = await connect(gm, tid);
+  const p = await connect(player, tid);
+  try {
+    await g.next('hello');
+    await p.next('hello');
+    const stateOf = async (c, pred) => { for (;;) { const m = await c.next('state'); if (pred(m)) return m; } };
+    p.send({ t: 'addToken', entryId: ash.body.id, x: 2, y: 2 });
+    g.send({ t: 'addToken', entryId: brute.body.id, x: 3, y: 2 });
+    const gs = await stateOf(g, (m) => m.tokens.length === 2);
+    const hero = gs.tokens.find((t) => t.name === 'Ash'), threat = gs.tokens.find((t) => t.name === 'Brute');
+    assert.deepEqual(hero.state, { harm: 6, conditions: [] });
+    p.send({ t: 'act', action: 'strike', token: hero.id, target: threat.id, params: { gear: 'Blade', edge: 'even' } });
+    const row = (await p.next('roll')).roll;
+    assert.match(row.label, /Ash strikes Brute with Blade: a (clean hit|hit at a cost|miss)/);
+    // A request in Twin Sixes: the GM fixes the stat, the player picks an edge.
+    g.send({ t: 'request', roll: 'move', params: { stat: 'wits' }, dc: 10, targets: [hero.id] });
+    await stateOf(p, (m) => m.request);
+    p.send({ t: 'answerRequest', token: hero.id, params: { stat: 'might', edge: 'edge' } });
+    for (let r; !/^Ash: Roll \+ stat \(Wits, With an edge/.test((r = (await p.next('roll')).roll).label););
+    // Fights use the kind's combat: everyone acts by 2d6 + quickness.
+    g.send({ t: 'startFight' });
+    for (let r; !/A fight begins/.test((r = (await g.next('roll')).roll).label););
   } finally { g.ws.close(); p.ws.close(); }
 });
 
