@@ -165,6 +165,11 @@ export function loadRuleSet(json) {
       c.vision = { darkvision: k.vision.darkvision ? compile(String(k.vision.darkvision), `${where} vision (darkvision)`, known) : null };
     }
     if (k.area) c.area = compile(String(k.area), `${where} area`, known);
+    // The Data Sets list: fields it can sort by (besides the title) and filter by (enum fields).
+    if (k.list) {
+      for (const f of [...(k.list.sort ?? []), ...(k.list.filter ?? [])]) if (!Object.hasOwn(k.fields, f)) p(`${where} list: unknown field "${f}"`);
+      for (const f of k.list.filter ?? []) if (Object.hasOwn(k.fields, f) && k.fields[f].type !== 'enum') p(`${where} list: filter "${f}" must be an enum field`);
+    }
     (k.checks ?? []).forEach((chk, i) => {
       const w = `${where} check ${i + 1}`;
       if (!chk.require || !chk.message) { p(`${w}: a check needs require and message`); return; }

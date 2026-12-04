@@ -191,7 +191,14 @@ it is, and adding a catalog twice adds nothing. A ref field in a catalog names i
 (a spell's `"effect": "Blessed"`), so put the entries refs point at earlier in the file. The 5e Rule Set's
 `catalogs/srd-spells.json` holds the 339 SRD 5.2 spells (damage and healing, saves and spell attacks, areas,
 higher-level dice) and the 119 effects they put on their targets. `catalogs/srd-gear.json` holds the 38 SRD weapons and 13
-armors (with the Shield).
+armors (with the Shield). `catalogs/srd-monsters.json` holds the 329 SRD monsters and animals; each feature's attack
+bonus, save DC and ability, damage and extra damage of other types were read from its stat block text. The list of
+each kind a catalog holds also shows an **Import <catalog name>** button for it, and once every entry is there a
+**Reimport** button, which puts the catalog's version back over each of its entries (same ids, so tokens and refs
+still work; the GM's changes to them are lost, and entries the GM made are not touched).
+
+A kind's `list` sets how the Data Sets list can be ordered and narrowed: `"list": { "sort": ["cr"], "filter": ["creatureType"] }`
+adds sorting by those fields (enum fields sort in the enum's order) besides the title, and a filter for each enum field.
 
 ## Imports
 

@@ -110,6 +110,8 @@ const SCHEMA = `
 `;
 
 export const ROLL_LOG_SIZE = 100;
+/** The asset folders a new library starts with. */
+export const DEFAULT_FOLDERS = ['Maps', 'Tokens', 'Handouts', 'Others'];
 
 export function openDb(path) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
@@ -117,6 +119,13 @@ export function openDb(path) {
   db.exec(SCHEMA);
   if (!db.prepare('SELECT id FROM asset_folders WHERE parent_id IS NULL').get()) {
     db.prepare('INSERT INTO asset_folders (parent_id, name, players, created_at) VALUES (NULL, ?, 0, ?)').run('Library', Date.now());
+  }
+  // A new library starts with the usual folders, once: a GM may rename or delete them afterwards.
+  if (db.prepare('PRAGMA user_version').get().user_version < 1) {
+    const root = db.prepare('SELECT id FROM asset_folders WHERE parent_id IS NULL').get().id;
+    const add = db.prepare('INSERT OR IGNORE INTO asset_folders (parent_id, name, players, created_at) VALUES (?, ?, 0, ?)');
+    for (const name of DEFAULT_FOLDERS) add.run(root, name, Date.now());
+    db.exec('PRAGMA user_version = 1');
   }
   const cache = new Map();
   /** A prepared statement, made once. */

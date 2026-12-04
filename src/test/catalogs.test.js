@@ -64,6 +64,20 @@ test('a GM adds a catalog once; refs by title become entry ids; entries already 
     // The weapons and armor catalog is there too.
     const gear = dataSets.loadCatalog(gm, id, 'srd-gear');
     assert.deepEqual(gear.added, { weapon: 38, armor: 13 });
+    // A reimport puts the catalog's version back over a changed entry, keeping its id.
+    const club = dataSets.list(gm, id, 'weapon').find((e) => e.title === 'Club');
+    const changed = dataSets.read(gm, id, club.id);
+    dataSets.update(gm, id, club.id, { ...changed.data, damage: '1d12' }, changed.version);
+    assert.deepEqual(dataSets.loadCatalog(gm, id, 'srd-gear').kept, { weapon: 38, armor: 13 });
+    assert.equal(dataSets.read(gm, id, club.id).data.damage, '1d12');
+    const re = dataSets.loadCatalog(gm, id, 'srd-gear', { replace: true });
+    assert.deepEqual([re.added, re.replaced], [{}, { weapon: 38, armor: 13 }]);
+    assert.equal(dataSets.read(gm, id, club.id).data.damage, '1d4');
+    // Monsters list with the fields their list sorts and filters by.
+    dataSets.loadCatalog(gm, id, 'srd-monsters');
+    const red = dataSets.list(gm, id, 'monster').find((e) => e.title === 'Adult Red Dragon');
+    assert.deepEqual(red.fields, { cr: '17', creatureType: 'dragon' });
+    assert.equal(dataSets.list(gm, id, 'weapon')[0].fields, undefined);
   } finally { db.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -107,4 +121,51 @@ test('a monster attack or effect with extra damage of another type deals both', 
   assert.match(r.text, /3 Piercing and 0 Poison damage/, r.text);
   r = rs.runAction('forceSave', a, t, { effect: 'Breath', half: true }, { rng });
   assert.match(r.text, /1 Poison and 2 Cold damage/, r.text);
+});
+
+test('the SRD monsters catalog: every stat block passes, and attacks and breath weapons roll', () => {
+  const monsters = JSON.parse(readFileSync(new URL('dnd5e-srd-5.2/catalogs/srd-monsters.json', RULESETS), 'utf8'));
+  assert.equal(monsters.entries.length, 329);
+  for (const e of monsters.entries) {
+    const v = rs.validate('monster', e.data);
+    assert.ok(v.ok, `${e.data.name}: ${v.errors.map((x) => x.message).join('; ')}`);
+  }
+  const red = monsters.entries.find((e) => e.data.name === 'Adult Red Dragon').data;
+  const rend = red.actions.find((a) => a.name === 'Rend');
+  assert.deepEqual([rend.toHit, rend.damage, rend.damageType, rend.extraDamage], [14, '1d10 + 8', 'slashing', [{ dice: '2d4', type: 'fire' }]]);
+  const a = rs.actorRecord('monster', red, { name: 'Red', state: { hp: red.hp, tempHp: 0, effects: [] }, max: { hp: red.hp } });
+  const hero = { ...rs.defaults('character'), name: 'Ada', classes: [{ name: 'Fighter', level: 1, hitDie: 'd10', progression: 'none' }] };
+  const t = rs.actorRecord('character', hero, { name: 'Ada', state: { hp: 300, tempHp: 0, effects: [], conditions: [] }, max: { hp: 300 } });
+  const rng = () => 0.999;
+  let r = rs.runAction('attack', a, t, { attack: 'Rend', mode: 'normal' }, { rng });
+  assert.match(r.text, /a critical hit, 28 Slashing and 16 Fire damage/, r.text);
+  r = rs.runAction('forceSave', a, t, { effect: 'Fire Breath (Recharge 5–6)', half: true }, { rng: () => 0 });
+  assert.match(r.text, /17 Fire damage/, r.text);
+});
+
+test('monster features give conditions and effects; a charge is its own attack', () => {
+  const monsters = JSON.parse(readFileSync(new URL('dnd5e-srd-5.2/catalogs/srd-monsters.json', RULESETS), 'utf8'));
+  const boar = monsters.entries.find((e) => e.data.name === 'Boar').data;
+  assert.deepEqual(boar.actions.map((a) => [a.name, a.damage, a.conditions ?? []]), [['Gore', '1d6 + 1', []], ['Gore (after moving 20+ ft)', '1d6 + 1 + 1d6', ['prone']]]);
+  const a = rs.actorRecord('monster', boar, { name: 'Boar', state: { hp: 13, tempHp: 0, effects: [] }, max: { hp: 13 } });
+  const hero = { ...rs.defaults('character'), name: 'Ada', classes: [{ name: 'Fighter', level: 1, hitDie: 'd10', progression: 'none' }] };
+  const ada = (conditions = []) => rs.actorRecord('character', hero, { name: 'Ada', state: { hp: 40, tempHp: 0, effects: [], conditions }, max: { hp: 40 } });
+  let r = rs.runAction('attack', a, ada(), { attack: 'Gore (after moving 20+ ft)', mode: 'normal', apply: true }, { rng: () => 0.6 });
+  assert.match(r.text, /Ada has the Prone condition/, r.text);
+  assert.deepEqual(r.changes.find((c) => c.set.conditions).set.conditions, ['prone']);
+  // Unticked, or already Prone: no condition is given.
+  r = rs.runAction('attack', a, ada(), { attack: 'Gore (after moving 20+ ft)', mode: 'normal', apply: false }, { rng: () => 0.6 });
+  assert.ok(!r.changes.some((c) => c.set.conditions), r.text);
+  r = rs.runAction('attack', a, ada(['prone']), { attack: 'Gore (after moving 20+ ft)', mode: 'normal', apply: true }, { rng: () => 0.6 });
+  assert.ok(!r.changes.some((c) => c.set.conditions), r.text);
+  // A save that gives a condition, and an effect entry on a feature (a ref, as the table resolves it).
+  const crit = monsters.entries.find((e) => e.data.name === 'Cockatrice').data;
+  const bite = crit.actions.find((x) => x.name === 'Petrifying Bite: Constitution save');
+  assert.deepEqual([bite.saveDc, bite.saveAbility, bite.conditions], [11, 'con', ['restrained']]);
+  const slowed = { name: 'Slowed', rounds: 2, mods: [] };
+  const withFx = rs.withRefs('monster', { ...crit, actions: crit.actions.map((x) => (x === bite ? { ...x, effect: 'fx1' } : x)) }, (kind, id) => (kind === 'effect' && id === 'fx1' ? { id, kind, data: slowed } : null));
+  const c = rs.actorRecord('monster', withFx, { name: 'Cockatrice', state: { hp: 22, tempHp: 0, effects: [] }, max: { hp: 22 } });
+  r = rs.runAction('forceSave', c, ada(), { effect: bite.name, half: true, apply: true }, { rng: () => 0 });
+  assert.match(r.text, /failure\. Ada has the Restrained condition, Ada is under Slowed/, r.text);
+  assert.equal(r.changes.find((x) => x.set.effects).set.effects[0].name, 'Slowed');
 });

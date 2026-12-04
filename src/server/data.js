@@ -111,10 +111,13 @@ export function createDataSets({ db, ruleSets, catalogs = new Map() }) {
       for (const r of rows) if (canSee(user, r, rsId)) out[r.kind] = (out[r.kind] ?? 0) + 1;
       return out;
     },
+    /** A kind's entries without their data, but with the fields the kind's `list` sorts and filters by. */
     list(user, rsId, kind) {
-      ruleSets.get(rsId);
+      const rs = ruleSets.get(rsId);
+      const shown = [...new Set([...(rs.kinds[kind]?.list?.sort ?? []), ...(rs.kinds[kind]?.list?.filter ?? [])])];
       return db.q(`SELECT ${COLS} FROM entries e LEFT JOIN accounts u ON u.id = e.owner_id WHERE e.ruleset_id = ? AND e.kind = ? ORDER BY e.title COLLATE NOCASE`)
-        .all(rsId, kind).map(row).filter((e) => canSee(user, e, rsId)).map(({ data, ...e }) => e);
+        .all(rsId, kind).map(row).filter((e) => canSee(user, e, rsId))
+        .map(({ data, ...e }) => (shown.length ? { ...e, fields: Object.fromEntries(shown.map((f) => [f, data?.[f] ?? null])) } : e));
     },
     read(user, rsId, id) {
       const e = get(rsId, id);
@@ -186,14 +189,15 @@ export function createDataSets({ db, ruleSets, catalogs = new Map() }) {
     /**
      * Adds a catalog's entries that the Data Set doesn't have yet (matched by kind and title), in the catalog's
      * order. A catalog names the entries its refs point at by title (a spell's effect), so those become ids here.
-     * Entries already present are left as the GM may have changed them.
+     * Entries already present are left as the GM may have changed them, unless `replace` is set: then they are
+     * overwritten with the catalog's version (a reimport), keeping their ids so tokens and refs to them still work.
      */
-    loadCatalog(user, rsId, catalogId) {
+    loadCatalog(user, rsId, catalogId, { replace = false } = {}) {
       const rs = ruleSets.get(rsId);
       if (!user.gm) throw new HttpError(403, 'Only a GM can add catalogs.');
       const c = (catalogs.get(rsId) ?? []).find((x) => x.id === catalogId);
       if (!c) throw notFound();
-      const added = {}, kept = {};
+      const added = {}, kept = {}, replaced = {};
       let unlinked = 0;
       db.tx(() => {
         const have = new Map();
@@ -212,7 +216,13 @@ export function createDataSets({ db, ruleSets, catalogs = new Map() }) {
           const { value } = rs.clean(e.kind, withIds);
           const title = rs.titleOf(e.kind, value);
           if (!have.has(e.kind)) have.set(e.kind, new Map());
-          if (have.get(e.kind).has(titleKey(title))) { kept[e.kind] = (kept[e.kind] ?? 0) + 1; continue; }
+          const old = have.get(e.kind).get(titleKey(title));
+          if (old && replace) {
+            db.q('UPDATE entries SET data = ?, title = ?, version = version + 1, updated_at = ? WHERE id = ?').run(JSON.stringify(value), title, now, old);
+            replaced[e.kind] = (replaced[e.kind] ?? 0) + 1;
+            continue;
+          }
+          if (old) { kept[e.kind] = (kept[e.kind] ?? 0) + 1; continue; }
           const id = randomUUID();
           db.q('INSERT INTO entries (id, ruleset_id, kind, owner_id, title, data, version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)')
             .run(id, rsId, e.kind, user.id, title, JSON.stringify(value), now, now);
@@ -220,7 +230,7 @@ export function createDataSets({ db, ruleSets, catalogs = new Map() }) {
           added[e.kind] = (added[e.kind] ?? 0) + 1;
         }
       });
-      return { added, kept, unlinked };
+      return { added, kept, replaced, unlinked };
     },
     remove(user, rsId, id) {
       const rs = ruleSets.get(rsId);

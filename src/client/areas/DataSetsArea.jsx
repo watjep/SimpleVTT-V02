@@ -19,6 +19,8 @@ export default function DataSetsArea({ ruleSet: rs, session }) {
   const [catalogs, setCatalogs] = useState([]); // bundled with the Rule Set, GMs only
   const [loading, setLoading] = useState(null); // the catalog being added
   const [catalogNote, setCatalogNote] = useState(null);
+  const [sortBy, setSortBy] = useState(''); // '' sorts by title; otherwise a field the kind's `list.sort` names
+  const [filters, setFilters] = useState({}); // {field: enum value} from the kind's `list.filter`
   const fileInput = useRef(null);
   const k = kinds.includes(kind) ? kind : kinds[0];
   const base = rs ? `/datasets/${encodeURIComponent(rs.id)}` : '';
@@ -32,15 +34,20 @@ export default function DataSetsArea({ ruleSet: rs, session }) {
     setCatalogs(cat.catalogs);
   };
   const kindsText = (n) => Object.entries(n).map(([id, x]) => `${x} ${(x === 1 ? rs.kinds[id]?.label : rs.kinds[id]?.plural ?? id).toLowerCase()}`).join(' and ');
-  const addCatalog = async (c) => {
+  /** Adds a catalog's missing entries; `replace` (a reimport) also overwrites the ones already here. */
+  const addCatalog = async (c, replace = false) => {
+    if (replace && !confirm(`Reimport ${c.name}? Every entry of it already in the Data Set is replaced with the catalog's version, so changes you made to them are lost. Entries you made yourself are not touched.`)) return;
     setError(null); setCatalogNote(null); setLoading(c.id);
     try {
-      const r = await post(`${base}/catalogs/${encodeURIComponent(c.id)}`, {});
+      const r = await post(`${base}/catalogs/${encodeURIComponent(c.id)}`, { replace });
       const added = kindsText(r.added);
-      setCatalogNote(`${c.name}: ${added ? `added ${added}` : 'nothing new to add'}${Object.keys(r.kept).length ? `; kept the ${kindsText(r.kept)} already here` : ''}.`);
+      const parts = [added ? `added ${added}` : '', Object.keys(r.replaced ?? {}).length ? `refreshed ${kindsText(r.replaced)}` : '',
+        Object.keys(r.kept).length ? `kept the ${kindsText(r.kept)} already here` : ''].filter(Boolean);
+      setCatalogNote(`${c.name}: ${parts.join('; ') || 'nothing new to add'}.`);
       await refresh();
     } catch (e) { setError(e.message); } finally { setLoading(null); }
   };
+  useEffect(() => { setSortBy(''); setFilters({}); }, [rs?.id, k]);
   useEffect(() => { if (rs) { setEditing(null); setImported(null); setError(null); refresh().catch((e) => setError(e.message)); } }, [rs?.id, k]);
 
   // Sheet import: the Rule Set's imports.pdfForm rules turn a filled-in PDF form into an entry, which opens here
@@ -92,6 +99,27 @@ export default function DataSetsArea({ ruleSet: rs, session }) {
     try { await del(`${base}/entry/${editing.id}`); setEditing(null); await refresh(); } catch (err) { setError(err.message); }
   };
 
+  // The list's sort and filters, from the kind's `list` in the Rule Set (5e monsters: by CR, by creature type).
+  const listSorts = rs.kinds[k]?.list?.sort ?? [];
+  const listFilters = rs.kinds[k]?.list?.filter ?? [];
+  const fieldLabel = (f) => rs.kinds[k].fields[f]?.label ?? f;
+  const fieldText = (f, v) => {
+    const spec = rs.kinds[k].fields[f];
+    return spec?.type === 'enum' ? (rs.enumValues(spec).find((x) => x.id === v)?.name ?? v) : String(v);
+  };
+  const sortKey = (f, v) => {
+    const spec = rs.kinds[k].fields[f];
+    if (spec?.type === 'enum') { const i = rs.enumValues(spec).findIndex((x) => x.id === v); return i < 0 ? Infinity : i; }
+    return v;
+  };
+  const shown = entries
+    .filter((e) => listFilters.every((f) => !filters[f] || e.fields?.[f] === filters[f]))
+    .sort((a, b) => {
+      if (!sortBy) return 0;
+      const x = sortKey(sortBy, a.fields?.[sortBy]), y = sortKey(sortBy, b.fields?.[sortBy]);
+      return (x < y ? -1 : x > y ? 1 : 0) || a.title.localeCompare(b.title);
+    });
+
   return (
     <div className="split-3">
       <aside className="sidebar">
@@ -113,15 +141,17 @@ export default function DataSetsArea({ ruleSet: rs, session }) {
 ${c.license}`}>
                   <div><b>{c.name}</b></div>
                   <div className="muted">{kindsText(c.counts)}{have > 0 ? `; ${have === total ? 'all' : have} here` : ''}</div>
-                  {have < total && (
-                    <button className="btn" disabled={!!loading} onClick={() => addCatalog(c)}>
-                      {loading === c.id ? 'Adding…' : have ? `Add the missing ${total - have}` : 'Add to the Data Set'}
-                    </button>
-                  )}
+                  <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
+                    {have < total && (
+                      <button className="btn" disabled={!!loading} onClick={() => addCatalog(c)}>
+                        {loading === c.id ? 'Adding…' : have ? `Add the missing ${total - have}` : 'Add to the Data Set'}
+                      </button>
+                    )}
+                    {have > 0 && <button className="btn" disabled={!!loading} onClick={() => addCatalog(c, true)}>Reimport</button>}
+                  </div>
                 </div>
               );
             })}
-            {catalogNote && <p className="muted">{catalogNote}</p>}
           </div>
         )}
         <p className="muted" style={{ fontSize: 12, padding: '10px 14px' }}>
@@ -139,11 +169,47 @@ ${c.license}`}>
                 onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importSheet(f); }} />
             </>
           )}
+          {gm && catalogs.filter((c) => c.counts[k] && (c.present[k] ?? 0) >= c.counts[k]).map((c) => (
+            <button key={c.id} className="btn" disabled={!!loading} title="Replace this catalog's entries with its own versions again"
+              onClick={() => addCatalog(c, true)}>{loading === c.id ? 'Reimporting…' : `Reimport ${c.name}`}</button>
+          ))}
+          {gm && catalogs.filter((c) => c.counts[k] && (c.present[k] ?? 0) < c.counts[k]).map((c) => (
+            <button key={c.id} className="btn" disabled={!!loading} title={`${c.description}
+
+${c.license}`} onClick={() => addCatalog(c)}>
+              {loading === c.id ? 'Importing…' : `Import ${c.name}${c.present[k] ? ` (${c.counts[k] - c.present[k]} missing)` : ''}`}
+            </button>
+          ))}
         </div>
+        {gm && catalogNote && <p className="muted" style={{ padding: '0 14px' }}>{catalogNote}</p>}
+        {(listSorts.length > 0 || listFilters.length > 0) && entries.length > 0 && (
+          <div className="list-tools">
+            {listSorts.length > 0 && (
+              <label>Sort
+                <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+                  <option value="">{fieldLabel(rs.kinds[k].title ?? 'name')}</option>
+                  {listSorts.map((f) => <option key={f} value={f}>{fieldLabel(f)}</option>)}
+                </select>
+              </label>
+            )}
+            {listFilters.map((f) => (
+              <label key={f}>{fieldLabel(f)}
+                <select value={filters[f] ?? ''} onChange={(e) => setFilters((x) => ({ ...x, [f]: e.target.value }))}>
+                  <option value="">All</option>
+                  {rs.enumValues(rs.kinds[k].fields[f]).filter((v) => entries.some((e) => e.fields?.[f] === v.id))
+                    .map((v) => <option key={v.id} value={v.id}>{v.name ?? v.id}</option>)}
+                </select>
+              </label>
+            ))}
+            {shown.length !== entries.length && <span className="muted">{shown.length} of {entries.length}</span>}
+          </div>
+        )}
         {entries.length === 0 && <p className="muted" style={{ padding: '0 14px' }}>No {(rs.kinds[k].plural ?? k).toLowerCase()} yet.</p>}
-        {entries.map((e) => (
+        {shown.map((e) => (
           <button key={e.id} className={editing?.id === e.id ? 'side-item active' : 'side-item'} onClick={() => open(e.id)}>
-            <span>{e.title}</span>{gm && e.owner && e.owner !== session.user.name && <span className="muted">{e.owner}</span>}
+            <span>{e.title}</span>
+            {sortBy && e.fields?.[sortBy] != null && <span className="muted">{fieldText(sortBy, e.fields[sortBy])}</span>}
+            {!sortBy && gm && e.owner && e.owner !== session.user.name && <span className="muted">{e.owner}</span>}
           </button>
         ))}
       </aside>

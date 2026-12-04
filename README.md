@@ -22,6 +22,10 @@ folder and `PORT` for another port. Make an account, then make a game: whoever m
 of any game can use Assets, Data Sets and the Module Editor for the whole server. Players join with the game's
 name and password.
 
+Assets: the library starts with the folders Maps, Tokens, Handouts and Others. Click a file to select it, or drag a box over files on empty space (Ctrl or Shift adds to the selection). Ctrl-click
+to add or remove one, Shift-click to select a range (Ctrl+A selects all). Drag the selection onto a folder to move
+it there, and press Delete to delete it (after a confirm). Drop files from your computer on the page to upload.
+
 ## Layout
 
 | Path | What |
@@ -133,8 +137,12 @@ their stat block or Data Set entry. A map with no Player version is flagged (Pla
 whose two versions differ in size uses the Player version for both, with nothing placed on it.
 
 Catalogs: a Rule Set can bring ready-made entries. In the Data Sets area a GM adds a catalog with one button; the
-5e Rule Set brings the 339 SRD 5.2 spells and the effects they put on their targets, and the 38 SRD weapons and 13
-armors. Entries already there (by name)
+5e Rule Set brings the 339 SRD 5.2 spells and the effects they put on their targets, the 38 SRD weapons and 13
+armors, and the 329 SRD monsters and animals (each list also has an **Import** button, such as Import SRD 5.2
+monsters on the Monsters list). Monster attacks, breath weapons and other saves come with their bonus, DC and damage,
+so the table rolls them; a hit or failed save also gives the feature's conditions (Prone, Grappled) and effect,
+a charge ("moved 20+ feet straight toward it") is its own attack with the extra damage, and a save a hit forces is
+its own save. Monster spellcasting stays as text. Entries already there (by name)
 are kept. A spell that deals two damage types (Flame Strike, Ice Storm) rolls and applies each through the target's
 resistances.
 

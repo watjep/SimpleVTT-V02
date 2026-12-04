@@ -160,7 +160,9 @@ test('Foundry monster attacks, saves and spells become features the table can ro
   ], system: { abilities: abil({ str: 15, dex: 16, con: 14, int: 14, wis: 11, cha: 14 }), details: { cr: 2 }, attributes: { hp: { max: 52 }, spellcasting: 'int' } } };
   const v = ruleSet.importDoc('foundry', 'Actor', doc, { markdown: htmlToMarkdown }).value;
   assert.deepEqual(v.actions.map((a) => a.name), ['Scimitar', 'Poison Spray', 'Fire Bolt', 'Legacy Bow', 'Spores'], 'spells that roll nothing stay out');
-  const { attacks, saveEffects } = ruleSet.derive('monster', v).values;
+  const strip = (l) => l.map(({ conditions, effect, ...x }) => x);
+  const { attacks: allAttacks, saveEffects: allSaves } = ruleSet.derive('monster', v).values;
+  const attacks = strip(allAttacks), saveEffects = strip(allSaves);
   assert.deepEqual(attacks, [
     { name: 'Scimitar', toHit: 5, damage: '1d6 + 3', damageType: 'slashing', extra: [] },
     { name: 'Fire Bolt', toHit: 4, damage: '1d10', damageType: 'fire', extra: [] },
