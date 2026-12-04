@@ -72,8 +72,8 @@ function useTable(gameId) {
         listeners.current.forEach((f) => f(m));
         setState((st) => {
           switch (m.t) {
-            case 'hello': return { ...st, status: 'open', role: m.role, accountId: m.accountId, map: m.map, tokens: m.tokens, fight: m.fight, clock: m.clock, roundSeconds: m.roundSeconds, request: m.request, handouts: m.handouts ?? [], rolls: m.rolls, error: null };
-            case 'state': return { ...st, map: m.map, tokens: m.tokens, fight: m.fight, clock: m.clock, roundSeconds: m.roundSeconds, request: m.request, handouts: m.handouts ?? [], error: null };
+            case 'hello': return { ...st, status: 'open', role: m.role, accountId: m.accountId, map: m.map, tokens: m.tokens, fight: m.fight, clock: m.clock, roundSeconds: m.roundSeconds, request: m.request, handouts: m.handouts ?? [], fog: m.fog, rolls: m.rolls, error: null };
+            case 'state': return { ...st, map: m.map, tokens: m.tokens, fight: m.fight, clock: m.clock, roundSeconds: m.roundSeconds, request: m.request, handouts: m.handouts ?? [], fog: m.fog, error: null };
             case 'roll': return { ...st, rolls: [...st.rolls, m.roll].slice(-100) };
             case 'presence': return { ...st, who: m.who };
             case 'error': return { ...st, error: m.message };
@@ -100,6 +100,7 @@ function Table({ game, rs, session }) {
   const [selected, setSelected] = useState(null);
   const [spot, setSpot] = useState(null);
   const [gmImage, setGmImage] = useState(false);
+  const [fogTool, setFogTool] = useState(null); // 'reveal' or 'hide' while the GM paints fog
   const canvas = useRef(null);
   const gm = st.role === 'gm';
 
@@ -110,6 +111,7 @@ function Table({ game, rs, session }) {
     const bar = t.entry && t.state && Object.entries(rs.stateSpec(t.entry.kind)).find(([, s]) => s.bar)?.[0];
     return { ...t, movable: gm || t.mine, bar: bar && typeof t.max?.[bar] === 'number' ? { value: t.state[bar], max: t.max[bar] } : null };
   }), [st.tokens, gm, rs]);
+  const fog = useMemo(() => st.fog && { ...st.fog, gm }, [st.fog, gm]);
   const sel = st.tokens.find((t) => t.id === selected);
   const map = st.map;
   const which = gmImage && map?.gm ? 'gm' : 'player';
@@ -118,11 +120,13 @@ function Table({ game, rs, session }) {
   return (
     <div className="map-split play">
       <div className="map-host">
-        <MapCanvas ref={canvas} src={src} grid={map?.grid} tokens={tokens} hotspots={map?.hotspots ?? []} selected={selected}
+        <MapCanvas ref={canvas} src={src} grid={map?.grid} tokens={tokens} hotspots={map?.hotspots ?? []} fog={fog} selected={selected}
           onTokenDrop={(id, x, y) => send({ t: 'move', id, x, y })}
           onTokenClick={(t) => setSelected(t.id)}
+          onCellDrag={gm && fogTool ? (rect) => send({ t: 'fogArea', rect, hide: fogTool === 'hide' }) : undefined}
           onCellClick={(cell, e) => {
             if (e.shiftKey) return send({ t: 'ping', x: cell.x, y: cell.y });
+            if (gm && fogTool) return send({ t: 'fogArea', rect: { x: cell.x, y: cell.y, w: 1, h: 1 }, hide: fogTool === 'hide' });
             const h = map?.hotspots.find((z) => cell.x >= z.x && cell.x < z.x + z.w && cell.y >= z.y && cell.y < z.y + z.h);
             setSpot(h ?? null);
             setSelected(null);
@@ -139,6 +143,12 @@ function Table({ game, rs, session }) {
             <div className="row"><strong className="grow">{spot.title || 'Hot spot'}</strong><button className="btn small" onClick={() => setSpot(null)}>✕</button></div>
             {spot.text && <p style={{ whiteSpace: 'pre-wrap', marginTop: 8 }}>{spot.text}</p>}
             {gm && !spot.players && <div className="muted">Only you see this hot spot.</div>}
+            {gm && st.fog?.on && (
+              <div className="row" style={{ marginTop: 8 }}>
+                <button className="btn small" onClick={() => send({ t: 'fogArea', hotspot: spot.id })}>Reveal this area</button>
+                <button className="btn small" onClick={() => send({ t: 'fogArea', hotspot: spot.id, hide: true })}>Cover it</button>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -153,6 +163,7 @@ function Table({ game, rs, session }) {
         {gm && <AskRoll rs={rs} send={send} tokens={st.tokens} />}
         <Handouts rs={rs} gm={gm} send={send} handouts={st.handouts ?? []} />
         {gm && <ShowMap rs={rs} send={send} map={map} fight={!!st.fight} />}
+        {gm && map && <Fog send={send} fog={st.fog} tool={fogTool} setTool={setFogTool} />}
         <AddToken rs={rs} gm={gm} session={session} send={send} />
         {sel && <TokenPanel key={sel.id} t={sel} rs={rs} gm={gm} send={send} tokens={st.tokens} fight={st.fight} onClose={() => setSelected(null)} />}
         <Dice gm={gm} send={send} rolls={st.rolls} />
@@ -350,6 +361,34 @@ function Handouts({ rs, gm, send, handouts }) {
             : shown.assetKind === 'audio' ? <audio controls src={shown.url} />
             : <a href={shown.url} target="_blank" rel="noreferrer">Open {shown.title}</a>}
         </div>
+      )}
+    </div>
+  );
+}
+
+/** The GM's fog of war tools: fog on or off, and painting cells revealed or covered on the map. */
+function Fog({ send, fog, tool, setTool }) {
+  const on = !!fog?.on;
+  const pick = (t) => setTool(tool === t ? null : t);
+  return (
+    <div className="card">
+      <div className="row">
+        <h4 className="grow" style={{ margin: 0 }}>Fog of war</h4>
+        <label className="row" style={{ gap: 4 }}><input type="checkbox" checked={on} onChange={(e) => { send({ t: 'fog', on: e.target.checked }); if (!e.target.checked) setTool(null); }} />On</label>
+      </div>
+      {on && (
+        <>
+          <div className="row" style={{ marginTop: 8 }}>
+            <button className={`btn small${tool === 'reveal' ? ' btn-on' : ''}`} onClick={() => pick('reveal')}>Reveal</button>
+            <button className={`btn small${tool === 'hide' ? ' btn-on' : ''}`} onClick={() => pick('hide')}>Cover</button>
+            <span className="grow" />
+            <button className="btn small" onClick={() => confirm('Cover the whole map again?') && send({ t: 'fogReset' })}>Cover all</button>
+          </div>
+          <p className="muted" style={{ margin: '6px 0 0' }}>
+            {tool ? `Click a cell or drag a rectangle to ${tool === 'reveal' ? 'reveal' : 'cover'} it; Alt-drag pans.` : 'Pick Reveal or Cover, or click a hot spot to reveal its area.'}
+            {' '}Players see {fog.cells.length ? `${fog.cells.length} revealed cells` : 'nothing yet'}.
+          </p>
+        </>
       )}
     </div>
   );

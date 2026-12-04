@@ -26,6 +26,8 @@ export class MapRenderer {
     this.grid = { ...DEFAULT_GRID };
     this.tokens = [];
     this.hotspots = [];
+    this.fog = null; // {cells: Set of "x,y" revealed cells, gm: bool} or null for no fog
+    this.fogMask = null;
     this.pings = [];
     this.selected = null;
     this.preview = null; // a rectangle being drawn {x, y, w, h} in cells
@@ -78,6 +80,15 @@ export class MapRenderer {
 
   setGrid(grid) { this.grid = { ...this.grid, ...grid }; this.invalidate(); }
   setTokens(tokens) { this.tokens = tokens ?? []; this.invalidate(); }
+  /**
+   * Fog of war: {on, cells: ["x,y", ...] revealed cells, gm}. Players see fog as solid black; the GM sees it as a
+   * dark tint so the map under it stays readable.
+   */
+  setFog(fog) {
+    this.fog = fog?.on ? { cells: new Set(fog.cells ?? []), gm: !!fog.gm } : null;
+    this.fogMask = null;
+    this.invalidate();
+  }
   setHotspots(hotspots) { this.hotspots = hotspots ?? []; this.invalidate(); }
   setSelected(id) { this.selected = id; this.invalidate(); }
   setPreview(rect) { this.preview = rect; this.invalidate(); }
@@ -224,6 +235,7 @@ export class MapRenderer {
       ctx.fillRect(0, 0, m.width, m.height);
     }
     this.drawGrid(scale * dpr, m);
+    this.drawFog(m);
     this.drawHotspots(scale);
     this.drawTokens(scale);
     this.drawPings();
@@ -243,6 +255,42 @@ export class MapRenderer {
     for (let gx = x0; gx <= m.width; gx += g.size) { ctx.moveTo(gx, 0); ctx.lineTo(gx, m.height); }
     for (let gy = y0; gy <= m.height; gy += g.size) { ctx.moveTo(0, gy); ctx.lineTo(m.width, gy); }
     ctx.stroke();
+    ctx.restore();
+  }
+
+  /**
+   * Draws the fog from a mask with one pixel per grid cell, scaled up without smoothing, so the cost doesn't
+   * grow with the number of revealed cells. The mask reaches one cell past each edge of the map.
+   */
+  drawFog(m) {
+    if (!this.fog) return;
+    const g = this.grid;
+    if (g.size < 2) return;
+    const x0 = Math.floor(-g.offsetX / g.size) - 1, y0 = Math.floor(-g.offsetY / g.size) - 1;
+    const cols = Math.ceil((m.width - g.offsetX) / g.size) - x0 + 1, rows = Math.ceil((m.height - g.offsetY) / g.size) - y0 + 1;
+    const key = `${x0},${y0},${cols},${rows}`;
+    if (!this.fogMask || this.fogMask.key !== key) {
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, cols); c.height = Math.max(1, rows);
+      const cx = c.getContext('2d');
+      const img = cx.createImageData(c.width, c.height);
+      for (let i = 0; i < img.data.length; i += 4) { img.data[i] = 13; img.data[i + 1] = 14; img.data[i + 2] = 17; img.data[i + 3] = 255; }
+      for (const k of this.fog.cells) {
+        const [x, y] = k.split(',').map(Number);
+        const cx2 = x - x0, cy2 = y - y0;
+        if (cx2 >= 0 && cy2 >= 0 && cx2 < c.width && cy2 < c.height) img.data[(cy2 * c.width + cx2) * 4 + 3] = 0;
+      }
+      cx.putImageData(img, 0, 0);
+      this.fogMask = { key, canvas: c };
+    }
+    const { ctx } = this;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, m.width, m.height);
+    ctx.clip();
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = this.fog.gm ? 0.55 : 1;
+    ctx.drawImage(this.fogMask.canvas, g.offsetX + x0 * g.size, g.offsetY + y0 * g.size, cols * g.size, rows * g.size);
     ctx.restore();
   }
 

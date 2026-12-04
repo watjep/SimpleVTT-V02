@@ -5,6 +5,8 @@
 // Fights keep an initiative order, turns and rounds, and how far each token moved this turn; the game clock counts
 // seconds from day 1, and rounds of effects run down as it moves on. The GM can ask tokens for a roll against a
 // DC (a request; each token's owner rolls) and share handouts (story pages and files) with the game's Players.
+// Fog of war covers the map for Players until the GM reveals cells, by hand or a hot spot at a time; Players are
+// not sent the tokens and hot spots under it (their own tokens always show).
 import { randomUUID, randomInt } from 'node:crypto';
 import { Dice, parseDice, run, parse, ScriptError, display } from '../rules/script.js';
 import { ROLL_LOG_SIZE } from './db.js';
@@ -35,13 +37,15 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
     const map = state.map && {
       ...state.map,
       gm: gm && state.map.gm ? state.map.gm : null,
-      hotspots: state.map.hotspots.filter((h) => gm || h.players),
+      hotspots: state.map.hotspots.filter((h) => gm || (h.players && !fogged(state, h))),
     };
     const f = state.fight;
-    const seen = (id) => { const t = state.tokens.find((x) => x.id === id); return t && (gm || !t.hidden) ? t : null; };
+    const shows = (t) => gm || (!t.hidden && (t.owner === member.accountId || !fogged(state, { x: t.x, y: t.y, w: t.size ?? 1, h: t.size ?? 1 })));
+    const seen = (id) => { const t = state.tokens.find((x) => x.id === id); return t && shows(t) ? t : null; };
     return {
       map,
-      tokens: state.tokens.filter((t) => gm || !t.hidden).map((t) => {
+      fog: state.map && state.fog?.on ? { on: true, cells: state.fog.cells } : { on: false, cells: [] },
+      tokens: state.tokens.filter(shows).map((t) => {
         const mine = t.owner === member.accountId;
         // Everyone sees a token's markers (conditions and effects) and auras; only the GM and its owner its state.
         const shown = { ...(rs ? looks(rs, t) : {}), active: f?.active === t.id };
@@ -78,6 +82,29 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
     }
   }
   const sendState = (gameId, state) => broadcast(gameId, (m) => ({ t: 'state', ...view(state, m) }));
+
+  // ---- Fog of war ----------------------------------------------------------------------------------------
+  const openCells = new WeakMap(); // fog.cells array -> Set, so a view builds it once
+  /** Whether fog covers every cell of a rectangle {x, y, w, h} (in cells). */
+  function fogged(state, r) {
+    if (!state.fog?.on) return false;
+    let open = openCells.get(state.fog.cells);
+    if (!open) openCells.set(state.fog.cells, (open = new Set(state.fog.cells)));
+    for (let x = r.x; x < r.x + r.w; x++) for (let y = r.y; y < r.y + r.h; y++) if (open.has(`${x},${y}`)) return false;
+    return true;
+  }
+  const MAX_FOG_CELLS = 40000;
+  /** Reveals (or covers again) the cells of a rectangle. */
+  function fogRect(state, r, hide) {
+    const n = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+    if (!r || !n(r.x, -50, 2000) || !n(r.y, -50, 2000) || !n(r.w, 1, 400) || !n(r.h, 1, 400)) throw new Error('That is not an area of the map.');
+    const cells = new Set(state.fog?.cells ?? []);
+    for (let x = r.x; x < r.x + r.w; x++) for (let y = r.y; y < r.y + r.h; y++) {
+      if (hide) cells.delete(`${x},${y}`); else cells.add(`${x},${y}`);
+    }
+    if (cells.size > MAX_FOG_CELLS) throw new Error('That reveals too much: turn fog off instead.');
+    state.fog = { on: state.fog?.on ?? false, cells: [...cells] };
+  }
 
   // ---- Requests and handouts ---------------------------------------------------------------------------
   /**
@@ -294,6 +321,28 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
   }
 
   const ops = {
+    /** The GM turns fog of war on or off: {on}. Revealed cells stay as they are. */
+    fog(member, state, { on }) {
+      gmOnly(member);
+      if (!state.map) throw new Error('Show a map first.');
+      state.fog = { on: !!on, cells: state.fog?.cells ?? [] };
+    },
+    /** The GM reveals an area, or covers it again: {rect: {x, y, w, h} in cells, hide} or {hotspot: id, hide}. */
+    fogArea(member, state, { rect, hotspot, hide }) {
+      gmOnly(member);
+      if (!state.map) throw new Error('Show a map first.');
+      if (hotspot != null) {
+        const h = state.map.hotspots.find((x) => x.id === hotspot);
+        if (!h) throw new Error('That hot spot is gone.');
+        rect = { x: h.x, y: h.y, w: h.w, h: h.h };
+      }
+      fogRect(state, rect, !!hide);
+    },
+    /** The GM covers the whole map again. */
+    fogReset(member, state) {
+      gmOnly(member);
+      state.fog = { on: state.fog?.on ?? false, cells: [] };
+    },
     /**
      * The GM asks tokens for a roll: {roll, params (the ones the GM fixes), dc, secretDc, secretResults, text,
      * targets (token ids)}. A new request replaces the open one.
@@ -486,6 +535,7 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       // Players' own tokens stay; everything from the last map goes.
       state.tokens = [...state.tokens.filter((t) => t.owner != null), ...tokensFor(map, g.ruleSetId)];
       state.fight = null; // a new map ends any fight
+      state.fog = { on: state.fog?.on ?? false, cells: [] }; // and starts it fully fogged, if fog is on
     },
     clearMap(member, state) { gmOnly(member); state.map = null; },
     addToken(member, state, { entryId, x, y }) {

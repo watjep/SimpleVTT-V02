@@ -2,7 +2,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { MapRenderer } from '../../renderer/map-renderer.js';
 
-const MapCanvas = forwardRef(function MapCanvas({ src, grid, tokens, hotspots, selected, onTokenDrop, onTokenClick, onCellClick, onCellDrag, onReady }, ref) {
+const MapCanvas = forwardRef(function MapCanvas({ src, grid, tokens, hotspots, fog, selected, onTokenDrop, onTokenClick, onCellClick, onCellDrag, onReady }, ref) {
   const canvas = useRef(null);
   const renderer = useRef(null);
 
@@ -19,6 +19,7 @@ const MapCanvas = forwardRef(function MapCanvas({ src, grid, tokens, hotspots, s
   useEffect(() => { renderer.current?.setGrid(grid ?? {}); }, [JSON.stringify(grid)]);
   useEffect(() => { renderer.current?.setTokens(tokens); }, [tokens]);
   useEffect(() => { renderer.current?.setHotspots(hotspots); }, [hotspots]);
+  useEffect(() => { renderer.current?.setFog(fog ?? null); }, [fog]);
   useEffect(() => { renderer.current?.setSelected(selected ?? null); }, [selected]);
 
   return <canvas ref={canvas} />;

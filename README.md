@@ -72,7 +72,12 @@ check) with an optional DC, a secret DC and secret results. Each token's owner r
 their own roll mode; the GM rolls for the rest. The log shows who succeeded. The GM also shares story pages and
 files (images, sounds, PDFs) as handouts; every Player can read them, even from folders Players can't open.
 
-Next: fog of war in the Map Renderer.
+Fog of war: the GM turns fog on for the map on show and reveals it by hand (click a cell or drag a rectangle)
+or a hot spot's area at a time, and can cover areas again. Players see unrevealed parts as black and are not sent
+the tokens and hot spots under the fog; their own tokens always show. The GM sees the fog as a dark tint.
+The Player map image itself is still sent whole.
+
+Next: dynamic lighting and vision from walls and light sources (P2).
 
 ## License of game content
 

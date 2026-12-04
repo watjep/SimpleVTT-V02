@@ -383,6 +383,46 @@ test('the table: GM requests and handouts', async () => {
   } finally { g.ws.close(); p.ws.close(); }
 });
 
+test('the table: fog of war', async () => {
+  const g = await connect(gm);
+  const p = await connect(player);
+  try {
+    const hello = await g.next('hello');
+    const ph = await p.next('hello');
+    const mine = ph.tokens.find((t) => t.mine);
+    const goblin = hello.tokens.find((t) => t.entry?.kind === 'monster');
+    const stateOf = async (c, pred) => { for (;;) { const m = await c.next('state'); if (pred(m)) return m; } };
+    // The goblin and the hot spot show to Players until fog goes on.
+    g.send({ t: 'edit', id: goblin.id, patch: { hidden: false } });
+    g.send({ t: 'fog', on: true });
+    let ps = await stateOf(p, (m) => m.fog.on);
+    assert.deepEqual(ps.fog.cells, []);
+    assert.ok(!ps.tokens.some((t) => t.id === goblin.id), 'the goblin is under the fog');
+    assert.ok(ps.tokens.some((t) => t.id === mine.id), 'a Player always sees their own token');
+    p.send({ t: 'fogArea', rect: { x: 0, y: 0, w: 5, h: 5 } });
+    assert.match((await p.next('error')).message, /Only the GM/);
+    // Revealing one cell of the goblin's shows it; covering it again hides it.
+    g.send({ t: 'fogArea', rect: { x: goblin.x, y: goblin.y, w: 2, h: 1 } });
+    ps = await stateOf(p, (m) => m.tokens.some((t) => t.id === goblin.id));
+    assert.deepEqual(ps.fog.cells.sort(), [`${goblin.x},${goblin.y}`, `${goblin.x + 1},${goblin.y}`].sort());
+    g.send({ t: 'fogArea', rect: { x: goblin.x, y: goblin.y, w: 1, h: 1 }, hide: true });
+    ps = await stateOf(p, (m) => m.fog.cells.length === 1);
+    assert.ok(!ps.tokens.some((t) => t.id === goblin.id));
+    // A hot spot reveals its area at once.
+    const gs = await stateOf(g, (m) => m.fog.cells.length === 1);
+    const spot = gs.map.hotspots[0];
+    g.send({ t: 'fogArea', hotspot: spot.id });
+    ps = await stateOf(p, (m) => m.fog.cells.length === 1 + spot.w * spot.h);
+    g.send({ t: 'fogArea', rect: { x: 0, y: 0, w: 401, h: 1 } });
+    assert.match((await g.next('error')).message, /not an area/);
+    g.send({ t: 'fogReset' });
+    ps = await stateOf(p, (m) => m.fog.on && m.fog.cells.length === 0);
+    g.send({ t: 'fog', on: false });
+    ps = await stateOf(p, (m) => !m.fog.on);
+    assert.ok(ps.tokens.some((t) => t.id === goblin.id));
+  } finally { g.ws.close(); p.ws.close(); }
+});
+
 test('strangers cannot open the table', async () => {
   const s = client();
   await s.call('POST', '/api/register', { username: 'Stranger', password: 'password3' });

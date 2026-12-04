@@ -191,3 +191,6 @@ table.grid code { white-space: pre-wrap; word-break: break-word; }
 .handout-reader { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line, #333); max-height: 50vh; overflow: auto; }
 .handout-reader img { max-width: 100%; display: block; margin-top: 6px; border-radius: 6px; }
 .handout-reader audio { width: 100%; margin-top: 6px; }
+
+/* Fog of war */
+.btn.btn-on { outline: 2px solid var(--accent); background: rgba(216, 162, 74, 0.2); }
