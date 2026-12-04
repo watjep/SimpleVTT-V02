@@ -87,3 +87,21 @@ test('dice can carry a penalty die', () => {
   assert.equal(parseDice('-1d4').roll(() => 0.999).total, -4);
   assert.ok(rs.validate('effect', { name: 'Baned', mods: [{ on: 'attack', bonus: '-1d4' }] }).ok);
 });
+
+test('a monster attack or effect with extra damage of another type deals both', () => {
+  const ghoul = { ...rs.defaults('monster'), name: 'Wyrmling', hp: 30, hitDice: '4d8+12',
+    actions: [
+      { name: 'Bite', text: '', toHit: 20, damage: '1d10 + 2', damageType: 'piercing', extraDamage: [{ dice: '1d6', type: 'poison' }] },
+      { name: 'Breath', text: '', saveDc: 30, saveAbility: 'con', damage: '2d6', damageType: 'poison', extraDamage: [{ dice: '2d6', type: 'cold' }] },
+    ] };
+  const a = rs.actorRecord('monster', ghoul, { name: 'Wyrmling', state: { hp: 30, tempHp: 0, effects: [] }, max: { hp: 30 } });
+  const hero = { ...rs.defaults('character'), name: 'Ada', classes: [{ name: 'Fighter', level: 1, hitDie: 'd10', progression: 'none' }] };
+  const t = rs.actorRecord('character', { ...hero, resistances: ['poison'] }, { name: 'Ada', state: { hp: 40, tempHp: 0, effects: [], conditions: [] }, max: { hp: 40 } });
+  // Every die rolls low (a natural 2 still hits at +20); Ada resists poison, so it is halved, rounded down.
+  const rng = () => 0.05;
+  let r = rs.runAction('attack', a, t, { attack: 'Bite', mode: 'normal' }, { rng });
+  assert.deepEqual(r.rolls.map((x) => x.label).slice(1), ['Piercing damage', 'Poison damage']);
+  assert.match(r.text, /3 Piercing and 0 Poison damage/, r.text);
+  r = rs.runAction('forceSave', a, t, { effect: 'Breath', half: true }, { rng });
+  assert.match(r.text, /1 Poison and 2 Cold damage/, r.text);
+});

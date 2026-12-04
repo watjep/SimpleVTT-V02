@@ -154,18 +154,21 @@ test('Foundry monster attacks, saves and spells become features the table can ro
     item('Legacy Bow', 'weapon', { actionType: 'rwak', attackBonus: '1', activation: { type: 'action' }, damage: { parts: [['1d8 + @mod', 'piercing']] } }),
     // A 2024 stat block in text only.
     item('Spores', 'feat', { activation: { type: 'action' }, description: { value: '<p><em>Constitution Saving Throw:</em> DC 12, each creature in a 10-foot Emanation. <em>Failure:</em> 9 (2d8) Poison damage.</p>' } }),
+    item('Venom Bite', 'feat', { activation: { type: 'bonus' }, description: { value: '<p><em>Melee Attack Roll:</em> +5. <em>Hit:</em> 7 (1d8 + 3) Piercing damage plus 7 (2d6) Poison damage.</p>' } }),
   ], system: { abilities: abil({ str: 15, dex: 16, con: 14, int: 14, wis: 11, cha: 14 }), details: { cr: 2 }, attributes: { hp: { max: 52 }, spellcasting: 'int' } } };
   const v = ruleSet.importDoc('foundry', 'Actor', doc, { markdown: htmlToMarkdown }).value;
   assert.deepEqual(v.actions.map((a) => a.name), ['Scimitar', 'Poison Spray', 'Fire Bolt', 'Legacy Bow', 'Spores'], 'spells that roll nothing stay out');
   const { attacks, saveEffects } = ruleSet.derive('monster', v).values;
   assert.deepEqual(attacks, [
-    { name: 'Scimitar', toHit: 5, damage: '1d6 + 3', damageType: 'slashing' },
-    { name: 'Fire Bolt', toHit: 4, damage: '1d10', damageType: 'fire' },
-    { name: 'Legacy Bow', toHit: 6, damage: '1d8 + 3', damageType: 'piercing' },
+    { name: 'Scimitar', toHit: 5, damage: '1d6 + 3', damageType: 'slashing', extra: [] },
+    { name: 'Fire Bolt', toHit: 4, damage: '1d10', damageType: 'fire', extra: [] },
+    { name: 'Legacy Bow', toHit: 6, damage: '1d8 + 3', damageType: 'piercing', extra: [] },
+    { name: 'Venom Bite', toHit: 5, damage: '1d8 + 3', damageType: 'piercing', extra: [{ dice: '2d6', type: 'poison' }] },
   ]);
+  assert.deepEqual(v.bonusActions.map((a) => [a.toHit, a.damage, a.damageType, a.extraDamage]), [[5, '1d8 + 3', 'piercing', [{ dice: '2d6', type: 'poison' }]]]);
   assert.deepEqual(saveEffects, [
-    { name: 'Poison Spray', dc: 12, ability: 'con', damage: '1d12', damageType: 'poison' },
-    { name: 'Spores', dc: 12, ability: 'con', damage: '2d8', damageType: 'poison' },
+    { name: 'Poison Spray', dc: 12, ability: 'con', damage: '1d12', damageType: 'poison', extra: [] },
+    { name: 'Spores', dc: 12, ability: 'con', damage: '2d8', damageType: 'poison', extra: [] },
   ]);
 });
 
