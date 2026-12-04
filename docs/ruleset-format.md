@@ -21,6 +21,7 @@ parse and use only names it can see. All problems are listed at once (`RuleSetEr
 | `types` | Reusable field shapes |
 | `kinds` | The kinds of thing a Data Set holds |
 | `rolls` | Named rolls and the dice they make |
+| `imports` | How outside formats map onto kinds (`imports.foundry` for Foundry VTT modules) |
 
 ## Enums
 
@@ -97,6 +98,41 @@ Every field is an object with a `type` and optional `label`, `default`, `help`, 
 ```
 
 The formula gives dice (or a number). It sees the params, and the names that every kind in `kinds` has.
+
+## Imports
+
+A Rule Set says how content from other tools becomes its entries, so importers stay free of any game system.
+`imports.foundry` maps the Actors and Items of a Foundry VTT module:
+
+```json
+"imports": {
+  "foundry": {
+    "systems": ["dnd5e"],
+    "documents": [
+      { "from": "Actor", "label": "NPC", "when": "doc.type == 'npc'", "kind": "monster",
+        "fields": { "name": "doc.name", "ac": "system.attributes.ac.flat ?? 10", "cr": "fvttCr(system.details.cr)" } }
+    ]
+  }
+}
+```
+
+`systems` lists the Foundry game systems the rules are written for (the importer warns when a module is for
+another). Each document rule has `from` (`Actor` or `Item`), an optional `when` formula, the `kind` to make and a
+formula per field. The first rule that matches a document wins; documents no rule matches are skipped. Formulas
+see the Rule Set's own names plus:
+
+| Name | What |
+| --- | --- |
+| `doc` | The Foundry document as stored (embedded items are inside it) |
+| `system` | `doc.system` (or `doc.data` in modules from before Foundry v10) |
+| `items` | The document's embedded items, a list |
+| `markdown(html)` | Foundry HTML as story Markdown, with enrichers such as `@UUID[...]{Label}` and `[[/r 1d6]]` resolved |
+| `firstDice(text)` | The first dice in a text (`"1d6 + @mod"` gives `"1d6"`), or null |
+| `image(path)` | The asset id an image of the module was stored as, or null |
+
+A formula that fails, or a value that does not fit its field, leaves that field at its default; the import
+report lists what did not come across. Long text is shortened to the field's limit. Scenes and Journal Entries
+need no rules: they always become maps and story pages.
 
 ## VTT Script
 

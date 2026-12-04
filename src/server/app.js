@@ -11,6 +11,10 @@ import { hashPassword, checkPasswordOrDummy, newSessionToken, hashToken } from '
 import { createLibrary } from './assets.js';
 import { bundledRuleSets, createRuleSets, createDataSets, createModules } from './data.js';
 import { createTables } from './table.js';
+import { importFoundry } from './foundry/import.js';
+import { writeCapped } from './assets.js';
+import { rm } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
 
 const SRC = join(fileURLToPath(import.meta.url), '..', '..');
 const COOKIE = 'vtt_session';
@@ -18,6 +22,7 @@ const COOKIE_MAX_AGE = 400 * 24 * 60 * 60;
 const MAX_RULESET = 4 * 1024 * 1024;
 const MAX_MODULE = 4 * 1024 * 1024;
 const MAX_ENTRY = 512 * 1024;
+const MAX_IMPORT = 2 * 1024 * 1024 * 1024;
 const STATIC_TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
 
 const isHttps = (req) => !!req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https';
@@ -182,6 +187,18 @@ export function createApp({ dbPath, assetDir, staticDir = null, log = console.er
     }
 
     // Modules
+    if (route === 'POST /api/import/foundry') {
+      // The ZIP goes to a temporary file (it can be large); the importer reads it from there.
+      if (!user.gm) throw new HttpError(403, 'Only a GM can import modules.');
+      const ruleSetId = qs('ruleSet');
+      ruleSets.get(ruleSetId);
+      if (Number(req.headers['content-length'] ?? 0) > MAX_IMPORT) throw new HttpError(413, 'A module ZIP can be at most 2 GB.');
+      const tmp = join(assetDir, `tmp-${randomBytes(8).toString('hex')}.zip`);
+      try {
+        await writeCapped(req, tmp, MAX_IMPORT);
+        return send(res, 201, await importFoundry({ zipPath: tmp, user, ruleSetId, ruleSets, dataSets, modules, library }));
+      } finally { await rm(tmp, { force: true }); }
+    }
     if (route === 'GET /api/modules') return send(res, 200, { modules: modules.list(user) });
     if (route === 'POST /api/modules') return send(res, 201, modules.create(user, (await readJson(req, { max: MAX_MODULE })).data));
     if (p[0] === 'modules' && p.length === 2) {

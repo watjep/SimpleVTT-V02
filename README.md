@@ -33,7 +33,8 @@ name and password.
 | `src/shared/` | Code both sides use, such as the module format (`module-format.js`) |
 | `src/renderer/` | The Map Renderer: plain canvas code, outside React |
 | `docs/ruleset-format.md` | The Rule Set format and VTT Script |
-| `src/test/` | `node --test` tests |
+| `src/server/foundry/` | The Foundry VTT importer: ZIP, LevelDB and NeDB readers, and the mapping to maps and story |
+| `src/test/` | `node --test` tests; `fixtures/goblin-hollow/` is a small Foundry module made by `fixtures/make-goblin-hollow.mjs` |
 | `artifacts/` | Sample content (Croaker Cave maps, two character sheets, the SRD 5.2 PDF) |
 
 ## Status
@@ -44,7 +45,14 @@ uploads checked by content, "Open to Players" folders), Data Sets stored on the 
 with Player and GM images, grid, hot spots, token placements, story pages) and the Play table (show a module
 map, tokens linked to Data Set entries, rolls from the Rule Set, dice log, secret GM rolls, pings, hot spots).
 
-Next: Foundry VTT module import, fog of war and lighting in the Map Renderer, and encounters with initiative.
+Foundry VTT import: in the Module Editor, **Import Foundry…** takes a module's ZIP. It reads the compendium
+packs (LevelDB from Foundry v11 on, and older NeDB `.db` files, Adventures included) and turns Scenes into maps
+(background image, grid, notes as hot spots, tokens), Journal Entries into story pages, and Actors and Items into
+Data Set entries through the Rule Set's `imports.foundry` rules (5e maps the dnd5e system's NPCs, characters,
+weapons, armor, spells and gear). Images go into a new Assets folder. Walls, lights, roll tables, playlists and
+macros are not imported yet.
+
+Next: fog of war and lighting in the Map Renderer, and encounters with initiative.
 
 ## License of game content
 

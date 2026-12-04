@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { get, post, put, del } from '../api.js';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { api, get, post, put, del } from '../api.js';
 import { newModule, newMap, newPage, newId, toFiles } from '../../shared/module-format.js';
 import MapCanvas from '../components/MapCanvas.jsx';
 import Markdown from '../components/Markdown.jsx';
@@ -11,6 +11,9 @@ export default function ModuleEditorArea({ ruleSet: rs, session }) {
   const [sel, setSel] = useState(null); // {type: 'map'|'story'|'module', id}
   const [error, setError] = useState(null);
   const [images, setImages] = useState([]);
+  const [report, setReport] = useState(null); // the last Foundry import's result
+  const [busy, setBusy] = useState(null);
+  const zipInput = useRef(null);
 
   const refresh = async () => setList((await get('/modules')).modules);
   useEffect(() => {
@@ -34,6 +37,19 @@ export default function ModuleEditorArea({ ruleSet: rs, session }) {
       await refresh();
       setMod(m); setDirty(false); setSel({ type: 'module' });
     } catch (e) { setError(e.message); }
+  };
+  const importZip = async (file) => {
+    if (!file) return;
+    if (dirty && !confirm('Leave without saving?')) return;
+    setError(null); setReport(null);
+    setBusy(`Importing ${file.name}…`);
+    try {
+      const r = await api('POST', `/import/foundry?ruleSet=${encodeURIComponent(rs.id)}`, file, { raw: true, headers: { 'Content-Type': 'application/zip' } });
+      setReport({ ...r, file: file.name });
+      await refresh();
+      get('/library/all?kind=image').then((x) => setImages(x.assets)).catch(() => {});
+      if (r.module) { setMod(await get(`/modules/${r.module.id}`)); setDirty(false); setSel({ type: 'module' }); }
+    } catch (e) { setError(e.message); } finally { setBusy(null); }
   };
   const save = async () => {
     setError(null);
@@ -76,7 +92,11 @@ export default function ModuleEditorArea({ ruleSet: rs, session }) {
             <span>{m.name}</span>
           </button>
         ))}
-        <div style={{ padding: '6px 14px' }}><button className="btn" onClick={create} disabled={!rs}>New module</button></div>
+        <div className="row" style={{ padding: '6px 14px', gap: 6 }}>
+          <button className="btn" onClick={create} disabled={!rs || !!busy}>New module</button>
+          <button className="btn" onClick={() => zipInput.current.click()} disabled={!rs || !!busy} title="A Foundry VTT module's ZIP file: its scenes, journals, actors and items">Import Foundry…</button>
+          <input ref={zipInput} type="file" accept=".zip,application/zip" hidden onChange={(e) => { importZip(e.target.files[0]); e.target.value = ''; }} />
+        </div>
         {mod && (
           <>
             <h4>{mod.data.manifest.name}</h4>
@@ -113,9 +133,13 @@ export default function ModuleEditorArea({ ruleSet: rs, session }) {
           <div className="placeholder">
             <h2>Module Editor</h2>
             <p>Make a module, then add maps (Player and GM images, grid, hot spots, token placements) and story pages. Modules are saved in the V02 module format, which follows Foundry VTT's Adventure.</p>
+            <p>To bring in a Foundry VTT module, choose <strong>Import Foundry…</strong> and pick the module's ZIP. Its scenes become maps,
+              its journals story pages, and its actors and items Data Set entries, mapped by the {rs?.name ?? ''} Rule Set.</p>
             {error && <div className="card bad">{error}</div>}
           </div>
         )}
+        {busy && <div className="card">{busy} Large modules take a while.</div>}
+        {report && <ImportReport report={report} onClose={() => setReport(null)} />}
         {mod && sel?.type === 'module' && <ManifestEditor mod={mod} change={change} onDelete={remove} />}
         {mod && map && <MapEditor key={map.id} map={map} mod={mod} rs={modRs} images={images}
           change={(fn) => change((d) => { const i = d.maps.findIndex((m) => m.id === map.id); d.maps[i] = fn(d.maps[i]); return d; })}
@@ -124,6 +148,26 @@ export default function ModuleEditorArea({ ruleSet: rs, session }) {
           change={(fn) => change((d) => { const i = d.story.findIndex((p) => p.id === page.id); d.story[i] = fn(d.story[i]); return d; })}
           onDelete={() => { change((d) => { d.story = d.story.filter((p) => p.id !== page.id); return d; }); setSel({ type: 'module' }); }} />}
       </section>
+    </div>
+  );
+}
+
+function ImportReport({ report: r, onClose }) {
+  const c = r.counts;
+  return (
+    <div className="card" style={{ marginBottom: 12 }}>
+      <div className="row"><strong className="grow">Imported {r.file}</strong><button className="btn small" onClick={onClose}>✕</button></div>
+      <p style={{ margin: '6px 0' }}>
+        {c.maps} map{c.maps === 1 ? '' : 's'}, {c.story} story page{c.story === 1 ? '' : 's'}, {c.entries} Data Set entr{c.entries === 1 ? 'y' : 'ies'} and {c.assets} image{c.assets === 1 ? '' : 's'}
+        {r.module ? <> in the module <strong>{r.module.name}</strong></> : ''}. The images are in the Assets folder "{r.folder?.name}"
+        {c.skipped ? `; ${c.skipped} roll tables, playlists, macros or cards were left out` : ''}.
+      </p>
+      {r.warnings.length > 0 && (
+        <details>
+          <summary className="muted">{r.warnings.length} note{r.warnings.length === 1 ? '' : 's'} about what did not come across</summary>
+          <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{r.warnings.map((w, i) => <li key={i} className="muted">{w}</li>)}</ul>
+        </details>
+      )}
     </div>
   );
 }

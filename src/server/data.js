@@ -100,6 +100,20 @@ export function createDataSets({ db, ruleSets }) {
         .run(id, rsId, kind, user.id, rs.titleOf(kind, value), JSON.stringify(value), now, now);
       return get(rsId, id);
     },
+    /**
+     * Stores an entry an importer has already cleaned for its kind. Unlike create, the kind's checks need not
+     * pass, so an import keeps what it could map and the GM fixes the rest in the Data Sets area.
+     */
+    importEntry(user, rsId, kind, value) {
+      const rs = ruleSets.get(rsId);
+      mayWrite(user, rs, kind);
+      const { value: clean } = rs.clean(kind, value);
+      const id = randomUUID();
+      const now = Date.now();
+      db.q('INSERT INTO entries (id, ruleset_id, kind, owner_id, title, data, version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)')
+        .run(id, rsId, kind, user.id, rs.titleOf(kind, clean), JSON.stringify(clean), now, now);
+      return get(rsId, id);
+    },
     update(user, rsId, id, data, version) {
       const rs = ruleSets.get(rsId);
       const e = get(rsId, id);

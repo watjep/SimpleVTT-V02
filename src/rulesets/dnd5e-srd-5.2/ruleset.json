@@ -347,6 +347,71 @@
       "params": ["armor", "mods"],
       "description": "Armor Class from what a character wears: armor (or Unarmored Defense), Shield and magic bonus.",
       "body": "let body = if armor.worn == 'none' then (if armor.unarmored == 'barbarian' then 10 + mods.dex + mods.con else if armor.unarmored == 'monk' and not armor.shield then 10 + mods.dex + mods.wis else 10 + mods.dex) else armor.base + (if armor.worn == 'light' then mods.dex else if armor.worn == 'medium' then min(mods.dex, 2) else 0); body + (if armor.shield then 2 else 0) + armor.magicBonus"
+    },
+    "fvttList": {
+      "params": ["v"],
+      "description": "Foundry trait sets: a list, or nothing.",
+      "body": "if typeOf(v) == 'list' then v else []"
+    },
+    "fvttProps": {
+      "params": ["p"],
+      "description": "Foundry item properties: a list of codes (v3+) or a record of flags (older).",
+      "body": "if typeOf(p) == 'list' then p else if typeOf(p) == 'record' then filter(keys(p), k => p[k]) else []"
+    },
+    "fvttActivation": {
+      "params": ["i"],
+      "description": "How a Foundry dnd5e item is used: action, bonus, reaction, legendary or ''.",
+      "body": "let a = i.system.activities ?? {}; let first = if typeOf(a) == 'list' then a[0] else if typeOf(a) == 'record' then values(a)[0] else null; i.system.activation.type ?? first.activation.type ?? ''"
+    },
+    "fvttFeatures": {
+      "params": ["list", "when", "md"],
+      "description": "Foundry dnd5e feats and weapons used one way, as features.",
+      "body": "map(filter(list, i => (i.type == 'feat' or i.type == 'weapon') and has(when, fvttActivation(i))), i => {name: i.name, text: md(i.system.description.value ?? '')})"
+    },
+    "fvttCr": {
+      "params": ["c"],
+      "description": "A Foundry Challenge Rating number as a cr id.",
+      "body": "if c == null then '1' else if c == 0.125 then '1/8' else if c == 0.25 then '1/4' else if c == 0.5 then '1/2' else text(c)"
+    },
+    "fvttAbilities": {
+      "params": ["system"],
+      "description": "Foundry dnd5e ability scores.",
+      "body": "record(keys(enums.ability), a => system.abilities[a].value ?? 10)"
+    },
+    "fvttSaves": {
+      "params": ["system"],
+      "description": "Foundry dnd5e saving throw proficiencies.",
+      "body": "record(keys(enums.ability), a => (system.abilities[a].proficient ?? 0) >= 1)"
+    },
+    "fvttSkills": {
+      "params": ["system"],
+      "description": "Foundry dnd5e skill proficiencies (0, 1 or 2).",
+      "body": "let codes = {acrobatics: 'acr', animalHandling: 'ani', arcana: 'arc', athletics: 'ath', deception: 'dec', history: 'his', insight: 'ins', intimidation: 'itm', investigation: 'inv', medicine: 'med', nature: 'nat', perception: 'prc', performance: 'prf', persuasion: 'per', religion: 'rel', sleightOfHand: 'slt', stealth: 'ste', survival: 'sur'}; mapValues(codes, c => let v = system.skills[c].value ?? 0; if v >= 2 then 'expertise' else if v >= 1 then 'proficient' else 'none')"
+    },
+    "fvttKnown": {
+      "params": ["list", "values"],
+      "description": "Only the ids an enum knows.",
+      "body": "filter(fvttList(list), x => has(values, x))"
+    },
+    "fvttSenses": {
+      "params": ["s"],
+      "description": "Foundry dnd5e senses as text.",
+      "body": "join(filter(map(['blindsight', 'darkvision', 'tremorsense', 'truesight'], k => if (s[k] ?? 0) > 0 then k + ' ' + text(s[k]) + ' ' + (s.units ?? 'ft.') else ''), x => x != '') + (if (s.special ?? '') != '' then [s.special] else []), ', ')"
+    },
+    "fvttPrice": {
+      "params": ["p"],
+      "description": "A Foundry price as a cost.",
+      "body": "if typeOf(p) == 'record' then {amount: p.value ?? 0, coin: p.denomination ?? 'gp'} else {amount: number(p) ?? 0, coin: 'gp'}"
+    },
+    "fvttWeight": {
+      "params": ["w"],
+      "description": "A Foundry weight in pounds.",
+      "body": "if typeOf(w) == 'record' then w.value ?? 0 else number(w) ?? 0"
+    },
+    "fvttDice": {
+      "params": ["d"],
+      "description": "A Foundry dnd5e v4 damage part ({number, denomination}) as dice text.",
+      "body": "if typeOf(d) == 'record' and d.number != null and d.denomination != null then text(d.number) + 'd' + text(d.denomination) else null"
     }
   },
 
@@ -784,6 +849,148 @@
       "kinds": ["spell"],
       "params": { "critical": { "type": "bool", "label": "Critical hit" } },
       "formula": "if len(damage) == 0 then 0 else let d = asDice(join(map(damage, p => p.dice), '+')); if critical then d * 2 else d"
+    }
+  },
+  "imports": {
+    "foundry": {
+      "systems": [
+        "dnd5e"
+      ],
+      "documents": [
+        {
+          "from": "Actor",
+          "label": "NPC",
+          "when": "doc.type == 'npc'",
+          "kind": "monster",
+          "fields": {
+            "name": "doc.name",
+            "size": "{tiny: 'tiny', sm: 'small', med: 'medium', lg: 'large', huge: 'huge', grg: 'gargantuan'}[system.traits.size] ?? 'medium'",
+            "creatureType": "let t = system.details.type; if typeOf(t) == 'record' then t.value ?? 'humanoid' else t ?? 'humanoid'",
+            "tags": "let t = system.details.type; if typeOf(t) == 'record' then t.subtype ?? '' else ''",
+            "alignment": "system.details.alignment ?? ''",
+            "ac": "system.attributes.ac.flat ?? system.attributes.ac.value ?? 10",
+            "hp": "system.attributes.hp.max ?? system.attributes.hp.value ?? 1",
+            "hitDice": "firstDice(system.attributes.hp.formula) ?? ''",
+            "speed": "let m = system.attributes.movement ?? {}; {walk: m.walk ?? 0, burrow: m.burrow ?? 0, climb: m.climb ?? 0, fly: m.fly ?? 0, swim: m.swim ?? 0, hover: m.hover == true}",
+            "abilities": "fvttAbilities(system)",
+            "saveProficiencies": "fvttSaves(system)",
+            "skills": "fvttSkills(system)",
+            "vulnerabilities": "fvttKnown(system.traits.dv.value, enums.damageType)",
+            "resistances": "fvttKnown(system.traits.dr.value, enums.damageType)",
+            "immunities": "fvttKnown(system.traits.di.value, enums.damageType)",
+            "conditionImmunities": "fvttKnown(system.traits.ci.value, enums.condition)",
+            "senses": "fvttSenses(system.attributes.senses ?? {})",
+            "languages": "let l = system.traits.languages ?? {}; join(fvttList(l.value) + (if (l.custom ?? '') != '' then [l.custom] else []), ', ')",
+            "cr": "fvttCr(system.details.cr)",
+            "traits": "fvttFeatures(items, ['', 'none', 'special'], markdown)",
+            "actions": "fvttFeatures(items, ['action'], markdown)",
+            "bonusActions": "fvttFeatures(items, ['bonus'], markdown)",
+            "reactions": "fvttFeatures(items, ['reaction'], markdown)",
+            "legendaryUses": "system.resources.legact.max ?? 0",
+            "legendaryActions": "fvttFeatures(items, ['legendary'], markdown)",
+            "portrait": "image(doc.img)",
+            "token": "image(doc.prototypeToken.texture.src ?? doc.token.img)",
+            "notes": "markdown(system.details.biography.value ?? '')"
+          }
+        },
+        {
+          "from": "Actor",
+          "label": "Player character",
+          "when": "doc.type == 'character'",
+          "kind": "character",
+          "fields": {
+            "name": "doc.name",
+            "species": "(find(items, i => i.type == 'race')).name ?? (if typeOf(system.details.race) == 'string' and len(system.details.race) != 16 then system.details.race else '')",
+            "background": "(find(items, i => i.type == 'background')).name ?? (if typeOf(system.details.background) == 'string' and len(system.details.background) != 16 then system.details.background else '')",
+            "alignment": "system.details.alignment ?? ''",
+            "xp": "system.details.xp.value ?? 0",
+            "classes": "map(filter(items, i => i.type == 'class'), c => {name: c.name, subclass: (find(items, s => s.type == 'subclass' and s.system.classIdentifier == c.system.identifier)).name ?? '', level: c.system.levels ?? 1, hitDie: c.system.hitDice ?? c.system.hd.denomination ?? 'd8', progression: c.system.spellcasting.progression ?? 'none'})",
+            "abilities": "fvttAbilities(system)",
+            "saveProficiencies": "fvttSaves(system)",
+            "skills": "fvttSkills(system)",
+            "hp": "let h = system.attributes.hp ?? {}; {max: h.max ?? 10, current: h.value ?? h.max ?? 10, temp: h.temp ?? 0}",
+            "speed": "system.attributes.movement.walk ?? 30",
+            "features": "map(filter(items, i => i.type == 'feat'), i => {name: i.name, text: markdown(i.system.description.value ?? '')})",
+            "portrait": "image(doc.img)",
+            "token": "image(doc.prototypeToken.texture.src ?? doc.token.img)",
+            "notes": "markdown(system.details.biography.value ?? '')"
+          }
+        },
+        {
+          "from": "Item",
+          "label": "Weapon",
+          "when": "doc.type == 'weapon'",
+          "kind": "weapon",
+          "fields": {
+            "name": "doc.name",
+            "category": "if has(system.type.value ?? system.weaponType ?? '', 'martial') then 'martial' else 'simple'",
+            "type": "if has(system.type.value ?? system.weaponType ?? '', 'R') then 'ranged' else 'melee'",
+            "damage": "fvttDice(system.damage.base) ?? firstDice(system.damage.parts[0][0]) ?? '1d4'",
+            "damageType": "fvttList(system.damage.base.types)[0] ?? system.damage.parts[0][1] ?? 'bludgeoning'",
+            "versatile": "let v = system.damage.versatile; if typeOf(v) == 'record' then fvttDice(v) ?? '' else firstDice(v) ?? ''",
+            "properties": "let codes = {amm: 'ammunition', fin: 'finesse', hvy: 'heavy', lgt: 'light', lod: 'loading', rch: 'reach', thr: 'thrown', two: 'twoHanded', ver: 'versatile'}; filter(map(fvttProps(system.properties), c => codes[c]), x => x != null)",
+            "range": "{normal: system.range.value ?? 0, long: system.range.long ?? 0}",
+            "mastery": "if (system.mastery ?? '') == '' then 'none' else system.mastery",
+            "magicBonus": "system.magicalBonus ?? 0",
+            "cost": "fvttPrice(system.price)",
+            "weight": "fvttWeight(system.weight)"
+          }
+        },
+        {
+          "from": "Item",
+          "label": "Armor or shield",
+          "when": "doc.type == 'equipment' and has(['light', 'medium', 'heavy', 'shield'], system.type.value ?? system.armor.type)",
+          "kind": "armor",
+          "fields": {
+            "name": "doc.name",
+            "type": "system.type.value ?? system.armor.type",
+            "ac": "system.armor.value ?? 10",
+            "dex": "let t = system.type.value ?? system.armor.type; let d = system.armor.dex; if d == null then (if t == 'heavy' then 'none' else if t == 'medium' then 'max2' else 'full') else if d == 0 then 'none' else if d <= 2 then 'max2' else 'full'",
+            "strength": "system.strength ?? 0",
+            "stealthDisadvantage": "has(fvttProps(system.properties), 'stealthDisadvantage') or system.stealth == true",
+            "magicBonus": "system.armor.magicalBonus ?? system.magicalBonus ?? 0",
+            "cost": "fvttPrice(system.price)",
+            "weight": "fvttWeight(system.weight)"
+          }
+        },
+        {
+          "from": "Item",
+          "label": "Spell",
+          "when": "doc.type == 'spell'",
+          "kind": "spell",
+          "fields": {
+            "name": "doc.name",
+            "level": "system.level ?? 0",
+            "school": "{abj: 'abjuration', con: 'conjuration', div: 'divination', enc: 'enchantment', evo: 'evocation', ill: 'illusion', nec: 'necromancy', trs: 'transmutation'}[system.school] ?? 'evocation'",
+            "castingTime": "let a = system.activation ?? {}; text(a.cost ?? 1) + ' ' + ({action: 'Action', bonus: 'Bonus Action', reaction: 'Reaction', minute: 'minute', hour: 'hour'}[a.type] ?? a.type ?? 'Action')",
+            "range": "let r = system.range ?? {}; if r.units == 'self' then 'Self' else if r.units == 'touch' then 'Touch' else if r.value != null then text(r.value) + ' ' + (r.units ?? 'ft') else ''",
+            "components": "let p = fvttProps(system.properties); let c = system.components ?? {}; {verbal: has(p, 'vocal') or c.vocal == true, somatic: has(p, 'somatic') or c.somatic == true, material: has(p, 'material') or c.material == true, materials: system.materials.value ?? ''}",
+            "duration": "let d = system.duration ?? {}; if d.units == 'inst' then 'Instantaneous' else if d.value != null and d.value != '' then text(d.value) + ' ' + (d.units ?? '') else d.units ?? 'Instantaneous'",
+            "concentration": "has(fvttProps(system.properties), 'concentration') or system.components.concentration == true",
+            "ritual": "has(fvttProps(system.properties), 'ritual') or system.components.ritual == true",
+            "attack": "{msak: 'melee', rsak: 'ranged'}[system.actionType] ?? 'none'",
+            "save": "let s = system.save.ability; if typeOf(s) == 'string' and s != '' then s else null",
+            "description": "markdown(system.description.value ?? '')"
+          }
+        },
+        {
+          "from": "Item",
+          "label": "Gear, loot or consumable",
+          "when": "has(['consumable', 'loot', 'tool', 'equipment', 'container', 'backpack'], doc.type)",
+          "kind": "item",
+          "fields": {
+            "name": "doc.name",
+            "category": "if doc.type == 'tool' then 'tool' else if doc.type == 'consumable' then {potion: 'potion', scroll: 'scroll', wand: 'wand', rod: 'rod'}[system.type.value ?? system.consumableType] ?? 'gear' else if doc.type == 'equipment' and (system.type.value ?? '') == 'ring' then 'ring' else if doc.type == 'equipment' and (system.rarity ?? '') != '' and system.rarity != 'common' then 'wondrous' else 'gear'",
+            "rarity": "if (system.rarity ?? '') == '' then 'none' else system.rarity",
+            "attunement": "let a = system.attunement; a == 'required' or a == 1 or a == true",
+            "cost": "fvttPrice(system.price)",
+            "weight": "fvttWeight(system.weight)",
+            "charges": "number(system.uses.max) ?? 0",
+            "description": "markdown(system.description.value ?? '')",
+            "image": "image(doc.img)"
+          }
+        }
+      ]
     }
   }
 }

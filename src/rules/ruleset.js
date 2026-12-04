@@ -8,11 +8,16 @@
 //   kinds      the kinds of thing a Data Set holds (character, monster, weapon): stored fields, derived values
 //              worked out by formulas, and checks that must hold before an entry is saved
 //   rolls      named rolls (an ability check, a saving throw) whose formula gives the dice to roll
+//   imports    how outside formats map onto kinds (imports.foundry: Foundry VTT Actors and Items -> entries)
 // See docs/ruleset-format.md for the full description.
 
-import { parse, freeNames, run, call, builtins, Scope, Closure, Dice, parseDice, template, display, ScriptError, typeOf } from './script.js';
+import { parse, freeNames, run, call, builtins, Scope, Closure, Native, Dice, parseDice, template, display, ScriptError, typeOf } from './script.js';
 
 export const FORMAT = 'simplevtt.ruleset/1';
+
+/** The names an import formula sees besides the Rule Set's own: the outside document and helper functions. */
+export const IMPORT_NAMES = ['doc', 'system', 'items', 'markdown', 'firstDice', 'image'];
+const IMPORT_FORMATS = { foundry: ['Actor', 'Item'] };
 
 export class RuleSetError extends Error {
   constructor(problems) {
@@ -153,6 +158,27 @@ export function loadRuleSet(json) {
     const known = new Set([...globalNames, ...Object.keys(params), ...shared, ...(rk.length ? ['self'] : [])]);
     const tree = compile(r.formula, where, known);
     if (tree) compiled.rolls[id] = tree;
+  }
+
+  // Imports: per outside format, a list of rules {from, when, kind, fields: {field: formula}}; the first rule
+  // whose `from` and `when` match a document makes an entry of `kind`.
+  compiled.imports = {};
+  for (const [format, spec] of Object.entries(json.imports ?? {})) {
+    const where = `imports.${format}`;
+    if (!IMPORT_FORMATS[format]) { p(`${where}: unknown import format (known: ${Object.keys(IMPORT_FORMATS).join(', ')})`); continue; }
+    const known = new Set([...globalNames, ...IMPORT_NAMES]);
+    compiled.imports[format] = (Array.isArray(spec?.documents) ? spec.documents : (p(`${where}: needs a list of documents`), [])).map((r, i) => {
+      const w = `${where} document ${i + 1}`;
+      if (!IMPORT_FORMATS[format].includes(r.from)) p(`${w}: from must be one of ${IMPORT_FORMATS[format].join(', ')}`);
+      if (!kinds[r.kind]) { p(`${w}: unknown kind "${r.kind}"`); return null; }
+      const fields = {};
+      for (const [f, src] of Object.entries(r.fields ?? {})) {
+        if (!Object.hasOwn(kinds[r.kind].fields, f)) p(`${w}: kind "${r.kind}" has no field "${f}"`);
+        const tree = compile(src, `${w} field "${f}"`, known);
+        if (tree) fields[f] = tree;
+      }
+      return { from: r.from, kind: r.kind, label: r.label ?? null, when: r.when ? compile(r.when, `${w} (when)`, known) : null, fields };
+    }).filter(Boolean);
   }
 
   if (problems.length) throw new RuleSetError(problems);
@@ -390,6 +416,55 @@ export class RuleSet {
   evaluate(src, { kind = null, value = null, vars = {} } = {}) {
     const base = kind ? this.entryScope(kind, value ?? this.defaults(kind)) : this.globalScope();
     return run(parse(src), base.child(vars));
+  }
+
+  /** True when the Rule Set says how to import this outside format. */
+  canImport(format) { return (this.compiled.imports?.[format]?.length ?? 0) > 0; }
+
+  /**
+   * Maps one outside document onto an entry with the Rule Set's import rules. `helpers` gives the host functions
+   * formulas may call: markdown(html), firstDice(text), image(path). Returns null when no rule matches, else
+   * {kind, value, problems}: the entry cleaned for its kind (fields that failed fall back to defaults) and a list
+   * of what went wrong.
+   */
+  importDoc(format, from, doc, helpers = {}) {
+    const rules = this.compiled.imports?.[format] ?? [];
+    const native = (name, fn) => new Native(name, (args) => fn(...args));
+    const vars = {
+      doc, system: doc?.system ?? doc?.data ?? {}, items: Array.isArray(doc?.items) ? doc.items : [],
+      markdown: native('markdown', (h) => (helpers.markdown ? helpers.markdown(h) : String(h ?? ''))),
+      firstDice: native('firstDice', (t) => (/\d+d\d+(\s*[+-]\s*\d+(?!d))?/i.exec(String(t ?? ''))?.[0].replace(/\s+/g, ' ') ?? null)),
+      image: native('image', (src) => helpers.image?.(src) ?? null),
+    };
+    const scope = this.globalScope().child(vars);
+    for (const r of rules) {
+      if (r.from !== from) continue;
+      try { if (r.when && !truthyVal(run(r.when, scope))) continue; } catch { continue; }
+      const problems = [];
+      const data = {};
+      for (const [f, tree] of Object.entries(r.fields)) {
+        try { data[f] = run(tree, scope); } catch (e) { problems.push(`${f}: ${e.message}`); }
+      }
+      const { value, errors } = this.clean(r.kind, this.fit(this.kind(r.kind).fields, data));
+      for (const e of errors) problems.push(e.message);
+      return { kind: r.kind, value, problems };
+    }
+    return null;
+  }
+
+  /** Shortens text and lists that are longer than their fields allow, so an import keeps what fits. */
+  fit(fields, data) {
+    const fitValue = (spec, v) => {
+      const s = this.resolve(spec);
+      if (v === null || v === undefined) return v;
+      if (s.type === 'text' && typeof v === 'string' && s.max != null && v.length > s.max) return `${v.slice(0, s.max - 1)}…`;
+      if (s.type === 'list' && Array.isArray(v)) return v.slice(0, s.max ?? v.length).map((x) => fitValue(s.of, x));
+      if (s.type === 'object' && v && typeof v === 'object') return this.fit(s.fields, v);
+      if (s.type === 'record' && v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fitValue(s.of, x)]));
+      return v;
+    };
+    if (!data || typeof data !== 'object') return data;
+    return Object.fromEntries(Object.entries(data).map(([k, v]) => [k, fields[k] ? fitValue(fields[k], v) : v]));
   }
 
   /** The title of an entry (its kind's title field), or a fallback. */
