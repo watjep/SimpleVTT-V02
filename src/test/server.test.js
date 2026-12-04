@@ -64,7 +64,10 @@ test('cross-site writes are refused', async () => {
 
 test('asset library: folders, upload, Open to Players', async () => {
   const tree = await gm.call('GET', '/api/library/tree');
-  const f = await gm.call('POST', '/api/library/folders', { parent: tree.body.rootId, name: 'Maps' });
+  // A new library starts with Maps, Tokens, Handouts and Others.
+  assert.deepEqual(tree.body.folders.filter((x) => x.parentId === tree.body.rootId).map((x) => x.name), ['Handouts', 'Maps', 'Others', 'Tokens']);
+  assert.equal((await gm.call('POST', '/api/library/folders', { parent: tree.body.rootId, name: 'maps' })).status, 409);
+  const f = await gm.call('POST', '/api/library/folders', { parent: tree.body.rootId, name: 'Cave maps' });
   folderId = f.body.id;
   const up = await gm.call('POST', `/api/assets?folder=${folderId}&name=croaker.png`, new Uint8Array(PNG), { 'Content-Type': 'image/png' });
   assert.equal(up.status, 201, JSON.stringify(up.body));
