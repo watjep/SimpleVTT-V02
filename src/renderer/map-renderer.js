@@ -4,7 +4,7 @@
 // a canvas and calls its methods.
 //
 //   const r = new MapRenderer(canvas, { onTokenDrop: (id, x, y) => …, onCellClick: (cell, e) => … });
-//   r.setHandlers({ onTokenDoubleClick: (token, e) => …, onCellDoubleClick: (cell, e) => … }); // and any other handler
+//   r.setHandlers({ onTokenPress: (token, e) => …, onTokenDoubleClick: (token, e) => …, onCellDoubleClick: (cell, e) => … }); // and any other handler
 //   r.setMap({ src: url, grid: { size: 50, offsetX: 0, offsetY: 0, feet: 5 } });
 //   r.setTokens([{ id: 'a', x: 10, y: 4, size: 1, name: 'Haku', color: '#d8a24a', hidden: false, movable: true }]);
 //   (a token may also carry bar: {value, max}, drawn as a bar above it; marks: [{name, color}], drawn as dots;
@@ -206,6 +206,7 @@ export class MapRenderer {
     const mode = token ? 'token' : e.button === 0 && this.handlers.onCellDrag && !e.altKey ? 'rect' : 'pan';
     this.drag = { mode, token, start: cell, cell, point: this.mapPoint(e), sx: e.clientX, sy: e.clientY, vx: this.view.x, vy: this.view.y, moved: false, shift: e.shiftKey };
     this.canvas.setPointerCapture?.(e.pointerId);
+    if (token) this.handlers.onTokenPress?.(token, e); // pressed, before any click or drag
   }
 
   pointerMove(e) {

@@ -134,6 +134,12 @@ function Table({ game, rs, session }) {
     on: st.vision.on || !!st.vision.as, gm: gm && !st.vision.as, as: st.vision.as ?? null, dark: !!st.map.dark, bounce: st.map.bounce, walls: st.map.walls ?? [], lights: [...(st.map.lights ?? []), ...(st.vision.lights ?? [])], doors: st.vision.doors, viewers: st.vision.viewers,
   }, [st.map, st.vision, gm]);
   const sel = st.tokens.find((t) => t.id === selected);
+  // Picking a token (as the mouse goes down on it, so a token you drag is the one selected): a Player sees through
+  // the token of theirs they pick.
+  const pick = (t) => {
+    if (t.id !== selected) setSelected(t.id);
+    if (!gm && t.mine && t.id !== viewing) lookThrough(t.id);
+  };
   const map = st.map;
   const which = gmImage && map?.gm ? 'gm' : 'player';
   const src = map && (map.player || map.gm) ? `/api/games/${game.id}/map/${which}?a=${which === 'gm' ? map.gm : map.player}` : null;
@@ -145,9 +151,6 @@ function Table({ game, rs, session }) {
           onDoorClick={(w) => send({ t: 'door', id: w.id, open: !st.vision?.doors?.[w.id] })}
           onTokenDrop={(id, x, y) => {
             send({ t: 'move', id, x, y });
-            // A token you move is the one selected (and, for a Player, the one they see through).
-            setSelected(id);
-            if (!gm && st.tokens.some((t) => t.id === id && t.mine) && id !== viewing) lookThrough(id);
           }}
           onTokenDoubleClick={(t) => {
             // A double-click opens the token's sheet: the GM any token's, a Player their own.
@@ -159,10 +162,9 @@ function Table({ game, rs, session }) {
               const g = map.grid, n = t.size ?? 1;
               return canvas.current?.renderer?.handlers.onCellClick?.({ x: t.x, y: t.y }, e, { x: g.offsetX + (t.x + n / 2) * g.size, y: g.offsetY + (t.y + n / 2) * g.size });
             }
-            setSelected(t.id);
-            // A Player sees through the token they pick (vision comes from it alone).
-            if (!gm && t.mine && t.id !== viewing) lookThrough(t.id);
+            pick(t);
           }}
+          onTokenPress={(t) => { if (!areaDraft) pick(t); }}
           onCellDoubleClick={(cell) => { if (!areaDraft && !(gm && fogTool)) send({ t: 'ping', x: cell.x, y: cell.y }); }}
           onCellDrag={gm && fogTool ? (rect) => send({ t: 'fogArea', rect, hide: fogTool === 'hide' }) : undefined}
           onCellClick={(cell, e, p) => {
