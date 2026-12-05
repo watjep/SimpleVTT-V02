@@ -447,6 +447,37 @@ export class MapRenderer {
     const len = Math.hypot(w.x2 - w.x1, w.y2 - w.y1) || 1, nx = -(w.y2 - w.y1) / len * 3, ny = (w.x2 - w.x1) / len * 3;
     return (this.sightScene()?.viewers ?? []).some((v) => inside(mx + nx, my + ny, v.poly) || inside(mx - nx, my - ny, v.poly));
   }
+  /**
+   * How lit a map point is, 0 (dark) to 1 (bright light): 1 on a lit map or with no lighting, otherwise the most
+   * any light, bounced light or (in a Player's view) darkvision gives it. Kept per point until lighting changes.
+   */
+  lightLevel(px, py) {
+    const l = this.lighting;
+    if (!l?.dark || (!l.gm && !l.on)) return 1; // darkness only shows to Players with vision on
+    const sc = this.sightScene();
+    const cache = (this.lightMask.levels ??= new Map());
+    const key = `${px},${py}`;
+    if (cache.has(key)) return cache.get(key);
+    let level = 0;
+    for (const li of sc.lights) {
+      const d = Math.hypot(px - li.x, py - li.y);
+      if (d > li.bright + li.dim || !inside(px, py, li.poly)) continue;
+      level = Math.max(level, d <= li.bright ? 1 : 0.6 - 0.3 * (d - li.bright) / Math.max(1, li.dim));
+      if (level >= 1) break;
+    }
+    let bounced = 0;
+    for (const b of sc.bounces ?? []) {
+      const d = Math.hypot(px - b.x, py - b.y);
+      if (d < b.radius && inside(px, py, b.poly)) bounced += b.strength * (1 - d / b.radius);
+    }
+    level = Math.min(1, Math.max(level, Math.min(0.5, bounced)));
+    if (!l.gm) for (const v of sc.viewers) {
+      if (v.darkvision > 0 && Math.hypot(px - v.x, py - v.y) <= v.darkvision && inside(px, py, v.poly)) level = Math.max(level, 0.4);
+    }
+    if (cache.size > 500) cache.clear();
+    cache.set(key, level);
+    return level;
+  }
   /** Sight and light polygons for the current walls, doors, lights and viewers (worked out once per change). */
   sightScene() {
     const l = this.lighting;
@@ -579,6 +610,7 @@ export class MapRenderer {
       }
       ctx.setLineDash([]);
       for (const li of l.lights ?? []) {
+        if (li.token) continue; // a light a token carries shows on the map, not as a marker
         const sel = l.edit?.selected === li.id;
         const ft = (f) => (f / (this.grid.feet || 5)) * this.grid.size;
         ctx.strokeStyle = sel ? '#ffd34d' : 'rgba(255, 211, 77, 0.6)';
@@ -698,7 +730,10 @@ export class MapRenderer {
       const cy = g.offsetY + (at.y + n / 2) * g.size;
       const r = (n * g.size) / 2 - 3;
       ctx.save();
-      ctx.globalAlpha = t.hidden ? 0.45 : 1;
+      // A token in the dark fades: the less light where it stands, the more see-through (a Player's own tokens
+      // less so, so they can find them).
+      const shade = 0.3 + 0.7 * this.lightLevel(cx, cy);
+      ctx.globalAlpha = (t.hidden ? 0.45 : 1) * (t.mine ? Math.max(0.55, shade) : shade);
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.fillStyle = t.color ?? '#6aa8e8';

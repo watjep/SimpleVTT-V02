@@ -15,7 +15,8 @@
 //   clock      the game clock: seconds in a round of a fight, and the time a game starts at
 //   dice       the quick dice buttons at the table: [{label, formula}]
 // A token kind may also have `combat`: the roll it makes for initiative, a formula for initiative ties, and a
-// formula for how far it moves in a turn, and `vision`: a formula for how far it sees in the dark (feet).
+// formula for how far it moves in a turn, and `vision`: a formula for how far it sees in the dark (feet), and
+// `light`: {bright, dim (feet), color (#rrggbb or null)} formulas for the light it carries.
 // Any kind may have `area`: a formula giving the area it covers on a map ({shape: circle|cone|line|square, size,
 // width} in feet, or null), so a spell's area can be placed at the table.
 // See docs/ruleset-format.md for the full description.
@@ -171,6 +172,13 @@ export function loadRuleSet(json) {
     // Vision: how far the token sees without light (darkvision), in feet.
     if (k.vision) {
       c.vision = { darkvision: k.vision.darkvision ? compile(String(k.vision.darkvision), `${where} vision (darkvision)`, known) : null };
+      // The light the token carries (a torch, a spell): bright and dim radii in feet, and a color.
+      const l = k.vision.light;
+      if (l != null) {
+        if (typeof l !== 'object' || Array.isArray(l)) p(`${where} vision light: give {bright, dim, color} formulas`);
+        else c.vision.light = Object.fromEntries(['bright', 'dim', 'color'].filter((x) => l[x] != null)
+          .map((x) => [x, compile(String(l[x]), `${where} vision light (${x})`, known)]));
+      }
     }
     if (k.area) c.area = compile(String(k.area), `${where} area`, known);
     // The Data Sets list: fields it can sort by (besides the title) and filter by (enum fields).
@@ -834,14 +842,23 @@ export class RuleSet {
     return { initiative: c.initiative, tiebreak: num(c.tiebreak) ?? 0, speed: num(c.speed) };
   }
 
-  /** How a token of this kind sees: {darkvision: feet}. Kinds without `vision` see nothing in the dark. */
+  /**
+   * How a token of this kind sees, and the light it carries: {darkvision: feet, light: {bright, dim (feet), color}
+   * or null}. Kinds without `vision` see nothing in the dark and carry no light.
+   */
   visionOf(kindId, value) {
     const v = this.compiled.kinds[kindId]?.vision;
-    if (!v?.darkvision) return { darkvision: 0 };
-    try {
-      const n = run(v.darkvision, this.entryScope(kindId, value));
-      return { darkvision: typeof n === 'number' && Number.isFinite(n) ? Math.max(0, n) : 0 };
-    } catch { return { darkvision: 0 }; }
+    const feet = (n) => (typeof n === 'number' && Number.isFinite(n) ? Math.min(1000, Math.max(0, n)) : 0);
+    let scope = null;
+    const at = (tree) => { try { return run(tree, scope ??= this.entryScope(kindId, value)); } catch { return null; } };
+    const darkvision = v?.darkvision ? feet(at(v.darkvision)) : 0;
+    let light = null;
+    if (v?.light) {
+      const bright = v.light.bright ? feet(at(v.light.bright)) : 0, dim = v.light.dim ? feet(at(v.light.dim)) : 0;
+      const c = v.light.color ? at(v.light.color) : null;
+      if (bright + dim > 0) light = { bright, dim, color: typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c) ? c : null };
+    }
+    return { darkvision, light };
   }
 
   /** Whether entries of a kind can have an area on the map. */

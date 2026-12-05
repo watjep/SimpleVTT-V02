@@ -480,6 +480,13 @@ test('the table: walls, doors, light and vision', async () => {
     assert.ok(ps.tokens.some((t) => t.name === 'Lurker'));
     p.send({ t: 'move', id: mine.id, x: mine.x + 3, y: mine.y });
     ps = await stateOf(p, (m) => m.tokens.find((t) => t.id === mine.id).x === mine.x + 3);
+    // A torch on Haku's sheet: the token carries the light, and the GM sees it too.
+    const sheetNow = (await player.call('GET', `/api/datasets/${RS}/entry/${playerCharId}`)).body;
+    const lit = await player.call('PUT', `/api/datasets/${RS}/entry/${playerCharId}`, { data: { ...sheetNow.data, lightSource: 'torch', lightColor: 'warm' }, version: sheetNow.version });
+    assert.equal(lit.status, 200, JSON.stringify(lit.body));
+    p.send({ t: 'door', id: 'door', open: false });
+    ps = await stateOf(p, (m) => !m.vision.doors.door);
+    assert.deepEqual(ps.vision.lights.map((l) => [l.token, l.bright, l.dim, l.color]), [[mine.id, 20, 20, '#ff9a3c']]);
     // With vision off, Players see everything again.
     p.send({ t: 'vision', on: false });
     assert.match((await p.next('error')).message, /Only the GM/);

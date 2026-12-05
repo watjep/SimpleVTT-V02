@@ -12,6 +12,30 @@
   },
 
   "enums": {
+    "lightSource": {
+      "label": "Light source",
+      "values": [
+        { "id": "none", "name": "None", "bright": 0, "dim": 0 },
+        { "id": "candle", "name": "Candle", "bright": 5, "dim": 5 },
+        { "id": "torch", "name": "Torch", "bright": 20, "dim": 20 },
+        { "id": "lamp", "name": "Lamp", "bright": 15, "dim": 30 },
+        { "id": "lantern", "name": "Hooded Lantern", "bright": 30, "dim": 30 },
+        { "id": "lightCantrip", "name": "Light (cantrip)", "bright": 20, "dim": 20 },
+        { "id": "daylight", "name": "Daylight (spell)", "bright": 60, "dim": 60 },
+        { "id": "custom", "name": "Custom", "bright": 0, "dim": 0 }
+      ]
+    },
+    "lightColor": {
+      "label": "Light color",
+      "values": [
+        { "id": "plain", "name": "Plain", "color": null },
+        { "id": "warm", "name": "Warm (fire)", "color": "#ff9a3c" },
+        { "id": "cold", "name": "Cold (moonlight)", "color": "#8fb8ff" },
+        { "id": "green", "name": "Green", "color": "#6cff8a" },
+        { "id": "purple", "name": "Purple", "color": "#b36cff" },
+        { "id": "red", "name": "Red", "color": "#ff4a4a" }
+      ]
+    },
     "ability": {
       "label": "Ability",
       "values": [
@@ -705,7 +729,11 @@
     "character": {
       "label": "Character",
       "combat": { "initiative": "initiative", "tiebreak": "initiative", "speed": "speedNow" },
-      "vision": { "darkvision": "darkvisionFt" },
+      "vision": { "darkvision": "darkvisionFt", "light": {
+        "bright": "if (lightSource ?? 'none') == 'custom' then lightBright ?? 0 else enums.lightSource[lightSource ?? 'none'].bright",
+        "dim": "if (lightSource ?? 'none') == 'custom' then lightDim ?? 0 else enums.lightSource[lightSource ?? 'none'].dim",
+        "color": "enums.lightColor[lightColor ?? 'plain'].color"
+      } },
       "plural": "Characters",
       "token": true,
       "players": true,
@@ -719,6 +747,10 @@
           "options": "if typeOf(speciesEntry) != 'record' then [] else map(speciesEntry.options ?? [], o => o.name)" },
         "size": { "type": "enum", "enum": "size", "label": "Size", "default": "medium" },
         "darkvision": { "type": "int", "label": "Darkvision (ft.) besides the species'", "min": 0, "max": 300, "default": 0 },
+        "lightSource": { "type": "enum", "enum": "lightSource", "label": "Light source", "default": "none" },
+        "lightBright": { "type": "int", "label": "Custom bright light (ft.)", "min": 0, "max": 300, "default": 0 },
+        "lightDim": { "type": "int", "label": "Custom dim light (ft.)", "min": 0, "max": 300, "default": 0 },
+        "lightColor": { "type": "enum", "enum": "lightColor", "label": "Light color", "default": "plain" },
         "backgroundEntry": { "type": "ref", "kind": "background", "label": "Background" },
         "background": { "type": "text", "label": "Background name", "max": 60, "hidden": true },
         "alignment": { "type": "text", "label": "Alignment", "max": 40 },
@@ -800,7 +832,7 @@
       ],
       "layout": [
         { "columns": [
-          ["name", "player", "speciesEntry", "speciesOption", "size", "backgroundEntry", "alignment", "xp", "darkvision"],
+          ["name", "player", "speciesEntry", "speciesOption", "size", "backgroundEntry", "alignment", "xp", "darkvision", "lightSource", "lightBright", "lightDim", "lightColor"],
           ["classes"]
         ] },
         { "columns": [["hp"], ["armor"], ["speed", "initiativeBonus"]] },
@@ -906,7 +938,11 @@
     "monster": {
       "label": "Monster",
       "combat": { "initiative": "initiative", "tiebreak": "initiative", "speed": "speed.walk" },
-      "vision": { "darkvision": "numberAfter(senses ?? '', 'darkvision') ?? 0" },
+      "vision": { "darkvision": "numberAfter(senses ?? '', 'darkvision') ?? 0", "light": {
+        "bright": "if (lightSource ?? 'none') == 'custom' then lightBright ?? 0 else enums.lightSource[lightSource ?? 'none'].bright",
+        "dim": "if (lightSource ?? 'none') == 'custom' then lightDim ?? 0 else enums.lightSource[lightSource ?? 'none'].dim",
+        "color": "enums.lightColor[lightColor ?? 'plain'].color"
+      } },
       "plural": "Monsters",
       "token": true,
       "list": { "sort": ["cr"], "filter": ["creatureType"] },
@@ -941,6 +977,10 @@
         "immunities": { "type": "list", "label": "Damage immunities", "max": 13, "of": { "type": "enum", "enum": "damageType" } },
         "conditionImmunities": { "type": "list", "label": "Condition immunities", "max": 15, "of": { "type": "enum", "enum": "condition" } },
         "senses": { "type": "text", "label": "Senses", "max": 200 },
+        "lightSource": { "type": "enum", "enum": "lightSource", "label": "Light source", "default": "none" },
+        "lightBright": { "type": "int", "label": "Custom bright light (ft.)", "min": 0, "max": 300, "default": 0 },
+        "lightDim": { "type": "int", "label": "Custom dim light (ft.)", "min": 0, "max": 300, "default": 0 },
+        "lightColor": { "type": "enum", "enum": "lightColor", "label": "Light color", "default": "plain" },
         "languages": { "type": "text", "label": "Languages", "max": 200 },
         "cr": { "type": "enum", "enum": "cr", "label": "Challenge Rating", "default": "1" },
         "traits": { "type": "list", "label": "Traits", "max": 50, "of": { "type": "feature" } },

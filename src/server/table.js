@@ -47,7 +47,8 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       hotspots: state.map.hotspots.filter((h) => gm || (h.players && !fogged(state, h))),
     };
     const f = state.fight;
-    const sight = gm ? null : sightOf(state, member, rs);
+    const carried = state.map ? tokenLights(state, member.gameId, rs, gm) : [];
+    const sight = gm ? null : sightOf(state, member, rs, carried);
     const cellPx = (r) => { const g = state.map.grid; return [g.offsetX + r.x * g.size, g.offsetY + r.y * g.size, r.w * g.size, r.h * g.size]; };
     const visible = (r) => !sight || seesRect(sight, ...cellPx(r));
     if (map && !gm) map.hotspots = map.hotspots.filter(visible);
@@ -59,7 +60,9 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       fog: state.map && state.fog?.on ? { on: true, cells: state.fog.cells } : { on: false, cells: [] },
       areas: state.areas ?? [],
       weather: state.weather ?? { kind: 'none', strength: 2 },
-      vision: state.map && state.vision?.on ? { on: true, doors: state.doors ?? {}, viewers: sight ? sight.from : [] } : { on: false, doors: state.doors ?? {}, viewers: [] },
+      // `lights` are the lights tokens carry (a torch, a spell), on top of the map's own.
+      vision: state.map && state.vision?.on ? { on: true, doors: state.doors ?? {}, viewers: sight ? sight.from : [], lights: carried }
+        : { on: false, doors: state.doors ?? {}, viewers: [], lights: carried },
       tokens: state.tokens.filter(shows).map((t) => {
         const mine = t.owner === member.accountId;
         // Everyone sees a token's markers (conditions and effects) and auras; only the GM and its owner its state.
@@ -101,7 +104,7 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
 
   // ---- Vision ----------------------------------------------------------------------------------------------
   /** What a Player's tokens see on the map on show, or null when vision is off (they see everything). */
-  function sightOf(state, member, rs) {
+  function sightOf(state, member, rs, carried = []) {
     if (!state.map || !state.vision?.on) return null;
     const g = state.map.grid;
     const from = state.tokens.filter((t) => t.owner === member.accountId).map((t) => {
@@ -109,7 +112,25 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       const half = ((t.size ?? 1) * g.size) / 2;
       return { x: g.offsetX + t.x * g.size + half, y: g.offsetY + t.y * g.size + half, darkvision: e ? rs.visionOf(e.kind, e.data).darkvision : 0 };
     });
-    return { ...scene(mapScene(state), from), from };
+    return { ...scene({ ...mapScene(state), lights: [...(state.map.lights ?? []), ...carried] }, from), from };
+  }
+  /**
+   * The lights tokens carry, from their Data Set entries (the Rule Set's vision light), at each token's middle in
+   * map pixels. Hidden tokens' lights are left out for Players, so a light never gives away a hidden token.
+   */
+  function tokenLights(state, gameId, rs, gm) {
+    if (!rs) return [];
+    const g = state.map.grid, rsId = game(gameId).ruleSetId;
+    const out = [];
+    for (const t of state.tokens) {
+      if (!t.entry || (t.hidden && !gm)) continue;
+      const e = dataSets.get(rsId, t.entry.id);
+      const l = e && rs.visionOf(e.kind, e.data).light;
+      if (!l) continue;
+      const half = ((t.size ?? 1) * g.size) / 2;
+      out.push({ id: `token:${t.id}`, token: t.id, x: g.offsetX + t.x * g.size + half, y: g.offsetY + t.y * g.size + half, ...l });
+    }
+    return out;
   }
   /** The map on show as vision needs it: walls, doors, lights and its size in pixels. */
   const mapScene = (state) => ({ ...state.map, doors: state.doors ?? {}, width: state.map.width, height: state.map.height });
