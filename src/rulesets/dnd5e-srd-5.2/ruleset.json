@@ -12,6 +12,30 @@
   },
 
   "enums": {
+    "lightSource": {
+      "label": "Light source",
+      "values": [
+        { "id": "none", "name": "None", "bright": 0, "dim": 0 },
+        { "id": "candle", "name": "Candle", "bright": 5, "dim": 5 },
+        { "id": "torch", "name": "Torch", "bright": 20, "dim": 20 },
+        { "id": "lamp", "name": "Lamp", "bright": 15, "dim": 30 },
+        { "id": "lantern", "name": "Hooded Lantern", "bright": 30, "dim": 30 },
+        { "id": "lightCantrip", "name": "Light (cantrip)", "bright": 20, "dim": 20 },
+        { "id": "daylight", "name": "Daylight (spell)", "bright": 60, "dim": 60 },
+        { "id": "custom", "name": "Custom", "bright": 0, "dim": 0 }
+      ]
+    },
+    "lightColor": {
+      "label": "Light color",
+      "values": [
+        { "id": "plain", "name": "Plain", "color": null },
+        { "id": "warm", "name": "Warm (fire)", "color": "#ff9a3c" },
+        { "id": "cold", "name": "Cold (moonlight)", "color": "#8fb8ff" },
+        { "id": "green", "name": "Green", "color": "#6cff8a" },
+        { "id": "purple", "name": "Purple", "color": "#b36cff" },
+        { "id": "red", "name": "Red", "color": "#ff4a4a" }
+      ]
+    },
     "ability": {
       "label": "Ability",
       "values": [
@@ -61,7 +85,26 @@
         { "id": "attacked", "name": "Attack rolls against it" },
         { "id": "save", "name": "Its saving throws" },
         { "id": "check", "name": "Its ability checks" },
-        { "id": "ac", "name": "Its Armor Class" }
+        { "id": "ac", "name": "Its Armor Class" },
+        { "id": "damage", "name": "Its damage rolls" }
+      ]
+    },
+    "featCategory": {
+      "label": "Feat category",
+      "values": [
+        { "id": "origin", "name": "Origin" },
+        { "id": "general", "name": "General" },
+        { "id": "fightingStyle", "name": "Fighting Style" },
+        { "id": "epicBoon", "name": "Epic Boon" }
+      ]
+    },
+    "featureUse": {
+      "label": "What using it does",
+      "values": [
+        { "id": "none", "name": "Nothing to roll (read the text)" },
+        { "id": "selfEffect", "name": "Puts its effect on the character" },
+        { "id": "heal", "name": "Heals the character" },
+        { "id": "attackDice", "name": "Adds dice to an attack's damage" }
       ]
     },
     "effectMode": {
@@ -494,8 +537,8 @@
     },
     "harm": {
       "params": ["t", "amount", "type"],
-      "description": "How much of some damage a token takes: none if it is immune to the type, half if it resists it, double if it is vulnerable.",
-      "body": "if has(t.immunities ?? [], type) then 0 else if has(t.resistances ?? [], type) then floor(amount / 2) else if has(t.vulnerabilities ?? [], type) then amount * 2 else amount"
+      "description": "How much of some damage a token takes: none if it is immune to the type, half if it resists it (itself or through an effect such as Rage), double if it is vulnerable.",
+      "body": "let res = (t.resistances ?? []) + flat(map(t.state.effects ?? [], e => e.resistances ?? [])); if has(t.immunities ?? [], type) then 0 else if has(res, type) then floor(amount / 2) else if has(t.vulnerabilities ?? [], type) then amount * 2 else amount"
     },
     "hurtMany": {
       "params": ["t", "hits"],
@@ -555,7 +598,27 @@
     "effectFrom": {
       "params": ["e", "actor", "conc"],
       "description": "An effect entry as it sits on a token: who made it, and its rounds.",
-      "body": "{id: e.id, name: e.name, color: e.color, rounds: e.rounds, by: actor.token ?? '', byName: actor.name, concentration: conc or e.concentration, aura: e.aura, affects: e.affects, mods: e.mods}"
+      "body": "{id: e.id, name: e.name, color: e.color, rounds: e.rounds, by: actor.token ?? '', byName: actor.name, concentration: conc or e.concentration, aura: e.aura, affects: e.affects, mods: e.mods, resistances: e.resistances ?? []}"
+    },
+    "classRow": {
+      "params": ["c"],
+      "description": "A character's class row with its Class entry (when it names one): name, level, hit die, spellcasting, and the entry.",
+      "body": "let k = if typeOf(c.class) == 'record' then c.class else null; {name: if k == null then c.name else k.name, subclass: c.subclass ?? '', level: c.level, hitDie: if k == null then c.hitDie else k.hitDie, progression: if k == null then c.progression else k.progression, spellAbility: if k == null then null else k.spellAbility, k: k}"
+    },
+    "columnAt": {
+      "params": ["r", "label"],
+      "description": "A class table column's value at a class row's level (\"3d6\", \"+2\"), or null.",
+      "body": "let col = find(r.k.columns ?? [], c => lower(c.label) == lower(label)); if col == null then null else col.byLevel[min(r.level, 20) - 1]"
+    },
+    "featureAmount": {
+      "params": ["f", "r"],
+      "description": "The dice or bonus a class feature uses at a class row's level: its column's value or its dice, plus the class level if it adds it.",
+      "body": "let v = if (f.column ?? '') != '' then replace(columnAt(r, f.column) ?? '', '+', '') else (f.dice ?? ''); if f.addLevel then (if v == '' then text(r.level) else v + ' + ' + text(r.level)) else v"
+    },
+    "featuresOf": {
+      "params": ["r"],
+      "description": "The class and subclass features a class row has reached, with what using each does.",
+      "body": "if r.k == null then [] else let sub = flat(map(filter(r.k.subclasses ?? [], s => lower(s.name) == lower(r.subclass)), s => s.features)); map(filter(r.k.features + (if r.level >= (r.k.subclassLevel ?? 3) then sub else []), f => f.level <= r.level), f => {class: r.name, level: f.level, name: f.name, use: f.use ?? 'none', effect: f.effect, amount: featureAmount(f, r), bonusAbilities: f.bonusAbilities ?? [], attacks: f.attacks})"
     }
   },
 
@@ -581,7 +644,23 @@
         "concentration": { "type": "bool", "label": "Concentration" },
         "aura": { "type": "int", "label": "Aura (ft.)", "min": 0, "max": 300 },
         "affects": { "type": "enum", "enum": "auraAffects", "label": "Aura affects", "default": "allies" },
-        "mods": { "type": "list", "label": "Modifiers", "max": 12, "of": { "type": "effectMod" } }
+        "mods": { "type": "list", "label": "Modifiers", "max": 12, "of": { "type": "effectMod" } },
+        "resistances": { "type": "list", "label": "Resistances", "max": 13, "of": { "type": "enum", "enum": "damageType" } }
+      }
+    },
+    "classFeature": {
+      "type": "object", "label": "Feature",
+      "fields": {
+        "level": { "type": "int", "label": "Level", "min": 1, "max": 20, "default": 1 },
+        "name": { "type": "text", "label": "Name", "max": 80 },
+        "text": { "type": "text", "label": "Text", "long": true, "max": 4000 },
+        "use": { "type": "enum", "enum": "featureUse", "label": "At the table", "default": "none" },
+        "effect": { "type": "ref", "kind": "effect", "label": "Its effect (Puts its effect on the character)" },
+        "dice": { "type": "dice", "label": "Dice (healing or extra damage)" },
+        "column": { "type": "text", "label": "Or the class table column that gives the dice or bonus (\"Sneak Attack\", \"Rage Damage\")", "max": 40 },
+        "addLevel": { "type": "bool", "label": "Add the class level" },
+        "bonusAbilities": { "type": "list", "label": "A column bonus to damage only for attacks with these abilities", "max": 6, "of": { "type": "enum", "enum": "ability" } },
+        "attacks": { "type": "int", "label": "Attacks per Attack action", "min": 1, "max": 4, "optional": true }
       }
     },
     "abilityScores": {
@@ -640,7 +719,8 @@
         "concentration": { "type": "bool", "label": "Concentration" },
         "aura": { "type": "int", "label": "Aura radius (ft.; 0 = no aura)", "min": 0, "max": 300 },
         "affects": { "type": "enum", "enum": "auraAffects", "label": "Aura affects", "default": "allies" },
-        "mods": { "type": "list", "label": "Modifiers", "max": 12, "of": { "type": "effectMod" } }
+        "mods": { "type": "list", "label": "Modifiers", "max": 12, "of": { "type": "effectMod" } },
+        "resistances": { "type": "list", "label": "Gives Resistance to", "max": 13, "of": { "type": "enum", "enum": "damageType" } }
       },
       "checks": [
         { "require": "color == '' or len(color) == 7", "message": "Write the colour as #rrggbb.", "path": "color" }
@@ -649,7 +729,11 @@
     "character": {
       "label": "Character",
       "combat": { "initiative": "initiative", "tiebreak": "initiative", "speed": "speedNow" },
-      "vision": { "darkvision": "darkvision" },
+      "vision": { "darkvision": "darkvisionFt", "light": {
+        "bright": "if (lightSource ?? 'none') == 'custom' then lightBright ?? 0 else enums.lightSource[lightSource ?? 'none'].bright",
+        "dim": "if (lightSource ?? 'none') == 'custom' then lightDim ?? 0 else enums.lightSource[lightSource ?? 'none'].dim",
+        "color": "enums.lightColor[lightColor ?? 'plain'].color"
+      } },
       "plural": "Characters",
       "token": true,
       "players": true,
@@ -657,9 +741,18 @@
       "fields": {
         "name": { "type": "text", "label": "Name", "max": 80, "required": true },
         "player": { "type": "text", "label": "Player", "max": 60 },
-        "species": { "type": "text", "label": "Species", "max": 60 },
-        "darkvision": { "type": "int", "label": "Darkvision (ft.)", "min": 0, "max": 300, "default": 0 },
-        "background": { "type": "text", "label": "Background", "max": 60 },
+        "speciesEntry": { "type": "ref", "kind": "species", "label": "Species" },
+        "species": { "type": "text", "label": "Species name", "max": 60, "hidden": true },
+        "speciesOption": { "type": "text", "label": "Lineage, ancestry or legacy", "max": 60,
+          "options": "if typeOf(speciesEntry) != 'record' then [] else map(speciesEntry.options ?? [], o => o.name)" },
+        "size": { "type": "enum", "enum": "size", "label": "Size", "default": "medium" },
+        "darkvision": { "type": "int", "label": "Darkvision (ft.) besides the species'", "min": 0, "max": 300, "default": 0 },
+        "lightSource": { "type": "enum", "enum": "lightSource", "label": "Light source", "default": "none" },
+        "lightBright": { "type": "int", "label": "Custom bright light (ft.)", "min": 0, "max": 300, "default": 0 },
+        "lightDim": { "type": "int", "label": "Custom dim light (ft.)", "min": 0, "max": 300, "default": 0 },
+        "lightColor": { "type": "enum", "enum": "lightColor", "label": "Light color", "default": "plain" },
+        "backgroundEntry": { "type": "ref", "kind": "background", "label": "Background" },
+        "background": { "type": "text", "label": "Background name", "max": 60, "hidden": true },
         "alignment": { "type": "text", "label": "Alignment", "max": 40 },
         "xp": { "type": "int", "label": "Experience points", "min": 0, "max": 1000000 },
         "classes": {
@@ -668,7 +761,8 @@
           "of": {
             "type": "object", "label": "Class",
             "fields": {
-              "name": { "type": "text", "label": "Class", "max": 40 },
+              "class": { "type": "ref", "kind": "class", "label": "Class" },
+              "name": { "type": "text", "label": "Class name", "max": 40, "hidden": true },
               "subclass": { "type": "text", "label": "Subclass", "max": 60 },
               "level": { "type": "int", "label": "Level", "min": 1, "max": 20, "default": 1 },
               "hitDie": { "type": "enum", "enum": "hitDie", "label": "Hit die", "default": "d8" },
@@ -676,9 +770,15 @@
             }
           }
         },
-        "abilities": { "type": "abilityScores" },
-        "saveProficiencies": { "type": "saveProficiencies" },
-        "skills": { "type": "skillProficiencies" },
+        "abilities": { "type": "abilityScores", "label": "Ability scores", "rows": true, "shows": ["scores", "mods"],
+          "default": { "str": 8, "dex": 8, "con": 8, "int": 8, "wis": 8, "cha": 8 },
+          "pointBuy": { "points": 27, "costs": { "8": 0, "9": 1, "10": 2, "11": 3, "12": 4, "13": 5, "14": 7, "15": 9 } } },
+        "abilityBoosts": {
+          "type": "record", "keys": "ability", "label": "Background increases", "help": "+2 and +1, or +1 three times", "rows": true,
+          "of": { "type": "int", "min": 0, "max": 2 }
+        },
+        "saveProficiencies": { "type": "saveProficiencies", "rows": true, "shows": ["saves"] },
+        "skills": { "type": "skillProficiencies", "rows": true, "shows": ["skillBonus"] },
         "hp": {
           "type": "object", "label": "Hit points",
           "fields": {
@@ -720,40 +820,102 @@
         },
         "conditions": { "type": "list", "label": "Conditions", "max": 15, "of": { "type": "enum", "enum": "condition" } },
         "exhaustion": { "type": "int", "label": "Exhaustion level", "min": 0, "max": 6 },
-        "features": { "type": "list", "label": "Features and feats", "max": 100, "of": { "type": "feature" } },
+        "feats": { "type": "list", "label": "Feats (besides the background's)", "max": 20, "of": { "type": "ref", "kind": "feat", "label": "Feat" } },
+        "features": { "type": "list", "label": "Other features", "max": 100, "of": { "type": "feature" } },
         "portrait": { "type": "asset", "label": "Portrait", "accept": "image" },
         "token": { "type": "asset", "label": "Token", "accept": "image" },
         "notes": { "type": "text", "label": "Notes", "long": true, "max": 20000 }
       },
+      "follow": [
+        { "field": "hp.max", "formula": "maxHpByClass" },
+        { "field": "hp.current", "formula": "hp.max" }
+      ],
+      "layout": [
+        { "columns": [
+          ["name", "player", "speciesEntry", "speciesOption", "size", "backgroundEntry", "alignment", "xp", "darkvision", "lightSource", "lightBright", "lightDim", "lightColor"],
+          ["classes"]
+        ] },
+        { "columns": [["hp"], ["armor"], ["speed", "initiativeBonus"]] },
+        { "columns": [["abilities"], ["abilityBoosts"], ["saveProficiencies"]], "widths": [2, 1, 1] },
+        { "columns": [
+          ["skills"],
+          ["weapons", "spellcastingAbility", "spells", "slotsUsed", "feats", "features", "conditions", "exhaustion", "portrait", "token", "notes"]
+        ] }
+      ],
+      "onPick": [
+        {
+          "path": "speciesEntry", "byName": "species",
+          "formula": "{ species: picked.name, size: (if len(picked.sizes ?? []) > 0 and not has(picked.sizes, size) then picked.sizes[0] else size), speed: picked.speed ?? speed, speciesOption: (if has(map(picked.options ?? [], o => o.name), speciesOption) then speciesOption else '') }",
+          "then": "if maxHpByClass == null then {} else { hp: { max: maxHpByClass, current: (if hp.current >= hp.max then maxHpByClass else min(hp.current, maxHpByClass)), temp: hp.temp } }"
+        },
+        {
+          "path": "backgroundEntry", "byName": "background",
+          "formula": "{ background: picked.name, abilityBoosts: record(keys(enums.ability), a => if has(picked.abilities ?? [], a) then 1 else 0), skills: mapValues(skills, (p, k) => if p == 'none' and has(picked.skills ?? [], k) then 'proficient' else p) }"
+        },
+        {
+          "path": "classes.*.class", "byName": "name",
+          "formula": "{ row: { name: picked.name, hitDie: picked.hitDie, progression: picked.progression }, saveProficiencies: (if index == 0 then mapValues(saveProficiencies, (p, a) => has(picked.saves ?? [], a)) else saveProficiencies) }",
+          "then": "if maxHpByClass == null then {} else { hp: { max: maxHpByClass, current: (if hp.current >= hp.max then maxHpByClass else min(hp.current, maxHpByClass)), temp: hp.temp } }"
+        }
+      ],
       "derived": {
+        "classRows": { "label": "Classes", "hidden": true, "formula": "map(classes, c => classRow(c))" },
         "level": { "label": "Level", "formula": "sum(classes, c => c.level)" },
         "pb": { "label": "Proficiency Bonus", "format": "signed", "formula": "pbForLevel(level)" },
-        "mods": { "label": "Ability modifiers", "format": "signed", "formula": "mapValues(abilities, s => mod(s))" },
-        "saves": { "label": "Saving throws", "format": "signed", "formula": "mapValues(saveProficiencies, (p, a) => mods[a] + (if p then pb else 0))" },
-        "skillBonus": { "label": "Skills", "format": "signed", "formula": "mapValues(skills, (p, s) => checkBonus(abilities[enums.skill[s].ability], p, pb))" },
-        "initiative": { "label": "Initiative", "format": "signed", "formula": "mods.dex + initiativeBonus" },
+        "speciesK": { "label": "Species", "hidden": true, "formula": "if typeOf(speciesEntry) == 'record' then speciesEntry else null" },
+        "speciesOpt": { "label": "Lineage, ancestry or legacy", "hidden": true, "formula": "if speciesK == null then null else find(speciesK.options ?? [], o => o.name == speciesOption)" },
+        "scores": { "label": "Ability scores", "formula": "mapValues(abilities, (s, a) => if s >= 20 then s else min(20, s + (abilityBoosts[a] ?? 0)))" },
+        "mods": { "label": "Ability modifiers", "format": "signed", "formula": "mapValues(scores, s => mod(s))" },
+        "saves": { "label": "Saving throws", "format": "signed", "formula": "let first = if len(classRows) == 0 or classRows[0].k == null then [] else classRows[0].k.saves; mapValues(saveProficiencies, (p, a) => mods[a] + (if p or has(first, a) then pb else 0))" },
+        "skillBonus": { "label": "Skills", "format": "signed", "formula": "mapValues(skills, (p, s) => checkBonus(scores[enums.skill[s].ability], p, pb))" },
+        "allFeats": { "label": "Feats", "hidden": true, "formula": "filter((if typeOf(backgroundEntry) == 'record' then [backgroundEntry.feat] else []) + feats, f => typeOf(f) == 'record')" },
+        "initiative": { "label": "Initiative", "format": "signed", "formula": "mods.dex + initiativeBonus + (if len(filter(allFeats, f => f.initiativePb)) > 0 then pb else 0)" },
         "passivePerception": { "label": "Passive Perception", "formula": "10 + skillBonus.perception" },
         "ac": { "label": "Armor Class", "formula": "armorClass(armor, mods)" },
-        "speedNow": { "label": "Speed now (ft.)", "formula": "max(0, speed - 5 * exhaustion)" },
+        "speedBase": { "label": "Speed (ft.)", "hidden": true, "formula": "if speciesOpt != null and (speciesOpt.speed ?? 0) > 0 then speciesOpt.speed else speed" },
+        "speedNow": { "label": "Speed now (ft.)", "formula": "max(0, speedBase - 5 * exhaustion)" },
+        "darkvisionFt": { "label": "Darkvision (ft.)", "formula": "max([darkvision, (if speciesK == null then 0 else speciesK.darkvision ?? 0), (if speciesOpt == null then 0 else speciesOpt.darkvision ?? 0)])" },
+        "resistances": { "label": "Resistances", "formula": "unique((if speciesK == null then [] else speciesK.resistances ?? []) + (if speciesOpt == null then [] else speciesOpt.resistances ?? []))" },
         "d20Penalty": { "label": "Exhaustion penalty to D20 Tests", "formula": "-2 * exhaustion" },
         "hitDice": {
           "label": "Hit dice",
-          "formula": "join(filter(map(keys(enums.hitDie), d => let n = sum(filter(classes, c => c.hitDie == d), c => c.level); if n > 0 then text(n) + d else ''), x => x != ''), ' + ')"
+          "formula": "join(filter(map(keys(enums.hitDie), d => let n = sum(filter(classRows, c => c.hitDie == d), c => c.level); if n > 0 then text(n) + d else ''), x => x != ''), ' + ')"
         },
         "levelFromXp": { "label": "Level the XP reaches", "formula": "levelForXp(xp)" },
         "casterLevel": {
           "label": "Spellcaster level",
-          "formula": "sum(classes, c => if c.progression == 'full' then c.level else if c.progression == 'half' then ceil(c.level / 2) else 0)"
+          "formula": "sum(classRows, c => if c.progression == 'full' then c.level else if c.progression == 'half' then ceil(c.level / 2) else 0)"
         },
         "spellSlots": { "label": "Spell slots (levels 1 to 9)", "formula": "if casterLevel > 0 then tables.spellSlots[min(casterLevel, 20) - 1] else [0, 0, 0, 0, 0, 0, 0, 0, 0]" },
         "pactMagic": {
           "label": "Pact Magic",
-          "formula": "let w = sum(filter(classes, c => c.progression == 'pact'), c => c.level); if w > 0 then { slots: tables.pactMagic[min(w, 20) - 1][0], level: tables.pactMagic[min(w, 20) - 1][1] } else null"
+          "formula": "let w = sum(filter(classRows, c => c.progression == 'pact'), c => c.level); if w > 0 then { slots: tables.pactMagic[min(w, 20) - 1][0], level: tables.pactMagic[min(w, 20) - 1][1] } else null"
         },
-        "spellSaveDc": { "label": "Spell save DC", "formula": "if spellcastingAbility == null then null else 8 + pb + mods[spellcastingAbility]" },
-        "spellAttackBonus": { "label": "Spell attack bonus", "format": "signed", "formula": "if spellcastingAbility == null then null else pb + mods[spellcastingAbility]" },
-        "carryingCapacity": { "label": "Carrying capacity (lb.)", "formula": "abilities.str * 15" },
-        "attacks": { "label": "Weapon attacks", "formula": "map(filter(weapons, w => typeOf(w.weapon) == 'record'), w => let wp = w.weapon; let ab = if wp.type == 'ranged' then 'dex' else if has(wp.properties, 'finesse') and mods.dex > mods.str then 'dex' else 'str'; {name: wp.name, toHit: mods[ab] + (if w.proficient then pb else 0) + wp.magicBonus, damage: text(asDice(wp.damage) + mods[ab] + wp.magicBonus), damageType: wp.damageType})" },
+        "castingAbility": { "label": "Spellcasting ability", "formula": "spellcastingAbility ?? (find(classRows, r => r.spellAbility != null) ?? {}).spellAbility" },
+        "maxHpByClass": {
+          "label": "Max HP by its classes (average per level)",
+          "formula": "if len(classRows) == 0 then null else let s0 = enums.hitDie[classRows[0].hitDie].sides; s0 + mods.con + sum(classRows, r => (r.level - (if r == classRows[0] then 1 else 0)) * (enums.hitDie[r.hitDie].sides / 2 + 1 + mods.con)) + (if speciesK == null then 0 else (speciesK.hpPerLevel ?? 0) * level)"
+        },
+        "proficiencies": {
+          "label": "Weapon and armor proficiencies",
+          "formula": "join(filter(map(classRows, (r, i) => if r.k == null then '' else if i == 0 then r.k.proficiencies ?? '' else r.name + ' (multiclass): ' + (r.k.multiclassProficiencies ?? '')), x => x != ''), ' ')"
+        },
+        "classTable": {
+          "label": "Class table",
+          "formula": "join(flat(map(classRows, r => if r.k == null then [] else map(r.k.columns ?? [], c => c.label + ' ' + (c.byLevel[min(r.level, 20) - 1] ?? '')))), ', ')"
+        },
+        "classFeatures": { "label": "Class features", "hidden": true, "formula": "flat(map(classRows, r => featuresOf(r)))" },
+        "featureNames": { "label": "Class features", "formula": "join(map(classFeatures, f => f.name), ', ')" },
+        "speciesFeatures": { "label": "Species traits", "hidden": true, "formula": "if speciesK == null then [] else map(filter(speciesK.traits ?? [], f => f.level <= level), f => {class: speciesK.name, level: f.level, name: f.name, use: f.use ?? 'none', effect: f.effect, amount: (if (f.dice ?? '') != '' then f.dice else ''), bonusAbilities: f.bonusAbilities ?? [], attacks: f.attacks})" },
+        "traitNames": { "label": "Species traits and feats", "formula": "join(map(speciesFeatures, f => f.name) + (if speciesOpt == null then [] else [speciesOpt.name]) + map(allFeats, f => f.name), ', ')" },
+        "traitEffects": { "label": "Effects from the species and feats", "hidden": true, "formula": "filter((if speciesK == null then [] else speciesK.effects ?? []) + (if speciesOpt == null then [] else [speciesOpt.effect]) + map(allFeats, f => f.effect), e => typeOf(e) == 'record')" },
+        "featureActions": { "label": "Features to use", "hidden": true, "formula": "filter(classFeatures + speciesFeatures, f => f.use == 'selfEffect' or f.use == 'heal')" },
+        "attackRiders": { "label": "Extra attack damage", "hidden": true, "formula": "map(filter(classFeatures, f => f.use == 'attackDice' and f.amount != ''), f => {name: f.name + ' (' + f.amount + ')', dice: f.amount})" },
+        "attacksPerAction": { "label": "Attacks per Attack action", "formula": "max([1] + map(filter(classFeatures, f => f.attacks != null), f => f.attacks))" },
+        "spellSaveDc": { "label": "Spell save DC", "formula": "if castingAbility == null then null else 8 + pb + mods[castingAbility]" },
+        "spellAttackBonus": { "label": "Spell attack bonus", "format": "signed", "formula": "if castingAbility == null then null else pb + mods[castingAbility]" },
+        "carryingCapacity": { "label": "Carrying capacity (lb.)", "formula": "scores.str * 15" },
+        "attacks": { "label": "Weapon attacks", "formula": "map(filter(weapons, w => typeOf(w.weapon) == 'record'), w => let wp = w.weapon; let ab = if wp.type == 'ranged' then 'dex' else if has(wp.properties, 'finesse') and mods.dex > mods.str then 'dex' else 'str'; {name: wp.name, toHit: mods[ab] + (if w.proficient then pb else 0) + wp.magicBonus, damage: text(asDice(wp.damage) + mods[ab] + wp.magicBonus), damageType: wp.damageType, ability: ab})" },
         "spellList": { "label": "Spells ready to cast", "formula": "map(filter(spells, s => typeOf(s.spell) == 'record' and (s.prepared or s.spell.level == 0)), s => s.spell)" }
       },
       "state": {
@@ -761,9 +923,10 @@
         "tempHp": { "type": "int", "label": "Temp HP", "min": 0, "max": 1000, "initial": "hp.temp" },
         "conditions": { "type": "list", "label": "Conditions", "max": 15, "of": { "type": "enum", "enum": "condition" }, "initial": "conditions" },
         "slotsUsed": { "type": "record", "keys": "spellLevel", "label": "Spell slots used", "of": { "type": "int", "min": 0, "max": 9 }, "initial": "slotsUsed", "cap": "record(keys(enums.spellLevel), k => spellSlots[number(k) - 1])" },
-        "effects": { "type": "list", "label": "Effects", "max": 20, "of": { "type": "activeEffect" }, "initial": "[]", "effects": "effect" }
+        "effects": { "type": "list", "label": "Effects", "max": 20, "of": { "type": "activeEffect" }, "initial": "map(traitEffects, e => effectFrom(e, {token: null, name: name}, false))", "effects": "effect" }
       },
       "checks": [
+        { "require": "sum(keys(abilityBoosts), a => abilityBoosts[a]) <= 3", "message": "Background increases add up to 3 at most (+2 and +1, or +1 three times).", "path": "abilityBoosts" },
         { "require": "level >= 1 and level <= 20", "message": "Total class level must be 1 to 20 (it is {level}).", "path": "classes" },
         { "require": "hp.current <= hp.max", "message": "Current HP ({hp.current}) can't be above max HP ({hp.max}).", "path": "hp.current" },
         { "require": "all(keys(slotsUsed), l => slotsUsed[l] <= spellSlots[number(l) - 1] + (if pactMagic != null and pactMagic.level == number(l) then pactMagic.slots else 0))", "message": "More spell slots are used than the character has.", "path": "slotsUsed" },
@@ -775,7 +938,11 @@
     "monster": {
       "label": "Monster",
       "combat": { "initiative": "initiative", "tiebreak": "initiative", "speed": "speed.walk" },
-      "vision": { "darkvision": "numberAfter(senses ?? '', 'darkvision') ?? 0" },
+      "vision": { "darkvision": "numberAfter(senses ?? '', 'darkvision') ?? 0", "light": {
+        "bright": "if (lightSource ?? 'none') == 'custom' then lightBright ?? 0 else enums.lightSource[lightSource ?? 'none'].bright",
+        "dim": "if (lightSource ?? 'none') == 'custom' then lightDim ?? 0 else enums.lightSource[lightSource ?? 'none'].dim",
+        "color": "enums.lightColor[lightColor ?? 'plain'].color"
+      } },
       "plural": "Monsters",
       "token": true,
       "list": { "sort": ["cr"], "filter": ["creatureType"] },
@@ -810,6 +977,10 @@
         "immunities": { "type": "list", "label": "Damage immunities", "max": 13, "of": { "type": "enum", "enum": "damageType" } },
         "conditionImmunities": { "type": "list", "label": "Condition immunities", "max": 15, "of": { "type": "enum", "enum": "condition" } },
         "senses": { "type": "text", "label": "Senses", "max": 200 },
+        "lightSource": { "type": "enum", "enum": "lightSource", "label": "Light source", "default": "none" },
+        "lightBright": { "type": "int", "label": "Custom bright light (ft.)", "min": 0, "max": 300, "default": 0 },
+        "lightDim": { "type": "int", "label": "Custom dim light (ft.)", "min": 0, "max": 300, "default": 0 },
+        "lightColor": { "type": "enum", "enum": "lightColor", "label": "Light color", "default": "plain" },
         "languages": { "type": "text", "label": "Languages", "max": 200 },
         "cr": { "type": "enum", "enum": "cr", "label": "Challenge Rating", "default": "1" },
         "traits": { "type": "list", "label": "Traits", "max": 50, "of": { "type": "feature" } },
@@ -1003,6 +1174,73 @@
       ]
     },
 
+    "species": {
+      "label": "Species",
+      "shared": true,
+      "plural": "Species",
+      "title": "name",
+      "fields": {
+        "name": { "type": "text", "label": "Name", "max": 40, "required": true },
+        "description": { "type": "text", "label": "Description", "long": true, "max": 2000 },
+        "creatureType": { "type": "enum", "enum": "creatureType", "label": "Creature type", "default": "humanoid" },
+        "sizes": { "type": "list", "label": "Sizes (pick one on the sheet)", "max": 3, "of": { "type": "enum", "enum": "size" } },
+        "speed": { "type": "int", "label": "Speed (ft.)", "min": 0, "max": 120, "default": 30 },
+        "darkvision": { "type": "int", "label": "Darkvision (ft.)", "min": 0, "max": 300 },
+        "hpPerLevel": { "type": "int", "label": "Extra Hit Points per character level", "min": 0, "max": 5 },
+        "resistances": { "type": "list", "label": "Resistances", "max": 13, "of": { "type": "enum", "enum": "damageType" } },
+        "effects": { "type": "list", "label": "Effects always on the character (Gnomish Cunning)", "max": 6, "of": { "type": "ref", "kind": "effect", "label": "Effect" } },
+        "traits": { "type": "list", "label": "Traits (level = character level)", "max": 20, "of": { "type": "classFeature" } },
+        "optionsLabel": { "type": "text", "label": "What its options are called (Draconic Ancestry)", "max": 40 },
+        "options": {
+          "type": "list", "label": "Options: lineages, ancestries or legacies", "max": 12,
+          "of": {
+            "type": "object", "label": "Option",
+            "fields": {
+              "name": { "type": "text", "label": "Name", "max": 60 },
+              "text": { "type": "text", "label": "Text", "long": true, "max": 2000 },
+              "resistances": { "type": "list", "label": "Resistances", "max": 13, "of": { "type": "enum", "enum": "damageType" } },
+              "darkvision": { "type": "int", "label": "Darkvision (ft.)", "min": 0, "max": 300 },
+              "speed": { "type": "int", "label": "Speed (ft.; 0 = the species')", "min": 0, "max": 120 },
+              "effect": { "type": "ref", "kind": "effect", "label": "Effect always on the character" }
+            }
+          }
+        }
+      }
+    },
+
+    "background": {
+      "label": "Background",
+      "shared": true,
+      "plural": "Backgrounds",
+      "title": "name",
+      "fields": {
+        "name": { "type": "text", "label": "Name", "max": 40, "required": true },
+        "description": { "type": "text", "label": "Description", "long": true, "max": 2000 },
+        "abilities": { "type": "list", "label": "Ability scores it can increase", "max": 3, "of": { "type": "enum", "enum": "ability" } },
+        "feat": { "type": "ref", "kind": "feat", "label": "Origin feat" },
+        "skills": { "type": "list", "label": "Skill proficiencies", "max": 4, "of": { "type": "enum", "enum": "skill" } },
+        "tool": { "type": "text", "label": "Tool proficiency", "max": 200 },
+        "equipment": { "type": "text", "label": "Equipment", "long": true, "max": 1000 }
+      }
+    },
+
+    "feat": {
+      "label": "Feat",
+      "shared": true,
+      "plural": "Feats",
+      "title": "name",
+      "list": { "filter": ["category"] },
+      "fields": {
+        "name": { "type": "text", "label": "Name", "max": 60, "required": true },
+        "category": { "type": "enum", "enum": "featCategory", "label": "Category", "default": "origin" },
+        "prerequisite": { "type": "text", "label": "Prerequisite", "max": 200 },
+        "repeatable": { "type": "bool", "label": "Repeatable" },
+        "description": { "type": "text", "label": "Text", "long": true, "max": 4000 },
+        "initiativePb": { "type": "bool", "label": "Adds the Proficiency Bonus to Initiative" },
+        "effect": { "type": "ref", "kind": "effect", "label": "Effect always on the character" }
+      }
+    },
+
     "class": {
       "label": "Class",
       "shared": true,
@@ -1029,17 +1267,7 @@
             }
           }
         },
-        "features": {
-          "type": "list", "label": "Features", "max": 100,
-          "of": {
-            "type": "object", "label": "Feature",
-            "fields": {
-              "level": { "type": "int", "label": "Level", "min": 1, "max": 20, "default": 1 },
-              "name": { "type": "text", "label": "Name", "max": 80 },
-              "text": { "type": "text", "label": "Text", "long": true, "max": 4000 }
-            }
-          }
-        },
+        "features": { "type": "list", "label": "Features", "max": 100, "of": { "type": "classFeature" } },
         "subclassLevel": { "type": "int", "label": "Subclass at level", "min": 1, "max": 20, "default": 3 },
         "subclasses": {
           "type": "list", "label": "Subclasses", "max": 20,
@@ -1048,17 +1276,7 @@
             "fields": {
               "name": { "type": "text", "label": "Name", "max": 60 },
               "description": { "type": "text", "label": "Description", "long": true, "max": 4000 },
-              "features": {
-                "type": "list", "label": "Features", "max": 40,
-                "of": {
-                  "type": "object", "label": "Feature",
-                  "fields": {
-                    "level": { "type": "int", "label": "Level", "min": 1, "max": 20, "default": 3 },
-                    "name": { "type": "text", "label": "Name", "max": 80 },
-                    "text": { "type": "text", "label": "Text", "long": true, "max": 4000 }
-                  }
-                }
-              }
+              "features": { "type": "list", "label": "Features", "max": 40, "of": { "type": "classFeature" } }
             }
           }
         },
@@ -1161,9 +1379,14 @@
           "type": "bool",
           "label": "On a hit, give its conditions and effect",
           "default": true
+        },
+        "rider": {
+          "type": "choice",
+          "label": "Add to the damage",
+          "options": "['None'] + map(actor.attackRiders ?? [], r => r.name)"
         }
       },
-      "formula": "let a = find(actor.attacks, x => x.name == attack); let am = modsOn(actor, 'attack', null) + modsOn(target, 'attacked', null); let hit = roll(d20(rollModeWith(mode, am)) + a.toHit + fxBonus(am)); let nat = natural(hit); let crit = nat == 20; let hits = crit or (nat != 1 and hit.total >= acOf(target)); let gives = hits and apply; let newC = if gives then filter(unique(a.conditions ?? []), c => not has(target.state.conditions ?? [], c)) else []; let eff = if gives and typeOf(a.effect) == 'record' then effectFrom(a.effect, actor, false) else null; let gaveText = join(filter([if len(newC) == 0 then '' else target.name + ' has the ' + join(map(newC, c => enums.condition[c].name), ' and ') + ' condition' + (if len(newC) > 1 then 's' else ''), if eff == null then '' else target.name + ' is under ' + eff.name], x => x != ''), ', '); let parts = damageParts(a); let dmgRolls = if hits then map(parts, p => roll(if crit then asDice(p.dice) * 2 else asDice(p.dice))) else []; let hitList = map(dmgRolls, (r, i) => {amount: max(0, r.total), type: parts[i].type}); let after = if len(hitList) == 0 then null else hurtMany(target, hitList); let dealt = if after == null then 0 else target.state.hp + target.state.tempHp - after.hp - after.tempHp; {text: actor.name + ' attacks ' + target.name + ' with ' + a.name + ': ' + (if crit then 'a critical hit' else if hits then 'a hit' else 'a miss') + (if after == null then '' else ', ' + damageOf(target, hitList, dealt)) + (if gaveText == '' then '' else '. ' + gaveText) + (if after != null and after.hp == 0 then '. ' + target.name + ' is at 0 HP' else '') + '.', rolls: [{label: 'Attack against AC ' + text(acOf(target)), roll: hit}] + map(dmgRolls, (r, i) => {label: if len(dmgRolls) > 1 and parts[i].type != null then enums.damageType[parts[i].type].name + ' damage' else 'Damage', roll: r}), changes: filter([if after == null then null else {to: 'target', set: after}, if len(newC) == 0 then null else {to: 'target', set: {conditions: (target.state.conditions ?? []) + newC}}, if eff == null then null else {to: 'target', set: {effects: filter(target.state.effects ?? [], x => x.id != eff.id or x.by != eff.by) + [eff]}}], x => x != null)}"
+      "formula": "let a = find(actor.attacks, x => x.name == attack); let am = modsOn(actor, 'attack', null) + modsOn(target, 'attacked', null); let hit = roll(d20(rollModeWith(mode, am)) + a.toHit + fxBonus(am)); let nat = natural(hit); let crit = nat == 20; let hits = crit or (nat != 1 and hit.total >= acOf(target)); let gives = hits and apply; let newC = if gives then filter(unique(a.conditions ?? []), c => not has(target.state.conditions ?? [], c)) else []; let eff = if gives and typeOf(a.effect) == 'record' then effectFrom(a.effect, actor, false) else null; let gaveText = join(filter([if len(newC) == 0 then '' else target.name + ' has the ' + join(map(newC, c => enums.condition[c].name), ' and ') + ' condition' + (if len(newC) > 1 then 's' else ''), if eff == null then '' else target.name + ' is under ' + eff.name], x => x != ''), ', '); let parts = damageParts(a); let rd = if rider == 'None' then null else find(actor.attackRiders ?? [], r => r.name == rider); let dm = fxBonus(modsOn(actor, 'damage', a.ability)); let dmgRolls = if hits then map(parts, (p, i) => let d = asDice(p.dice) + (if i == 0 and rd != null then asDice(rd.dice) else 0); roll((if crit then d * 2 else d) + (if i == 0 then dm else 0))) else []; let hitList = map(dmgRolls, (r, i) => {amount: max(0, r.total), type: parts[i].type}); let after = if len(hitList) == 0 then null else hurtMany(target, hitList); let dealt = if after == null then 0 else target.state.hp + target.state.tempHp - after.hp - after.tempHp; {text: actor.name + ' attacks ' + target.name + ' with ' + a.name + ': ' + (if crit then 'a critical hit' else if hits then 'a hit' else 'a miss') + (if after == null then '' else ', ' + damageOf(target, hitList, dealt)) + (if gaveText == '' then '' else '. ' + gaveText) + (if after != null and after.hp == 0 then '. ' + target.name + ' is at 0 HP' else '') + '.', rolls: [{label: 'Attack against AC ' + text(acOf(target)), roll: hit}] + map(dmgRolls, (r, i) => {label: if len(dmgRolls) > 1 and parts[i].type != null then enums.damageType[parts[i].type].name + ' damage' else 'Damage', roll: r}), changes: filter([if after == null then null else {to: 'target', set: after}, if len(newC) == 0 then null else {to: 'target', set: {conditions: (target.state.conditions ?? []) + newC}}, if eff == null then null else {to: 'target', set: {effects: filter(target.state.effects ?? [], x => x.id != eff.id or x.by != eff.by) + [eff]}}], x => x != null)}"
     },
     "forceSave": {
       "label": "Force a saving throw",
@@ -1217,7 +1440,7 @@
           "label": "Roll"
         }
       },
-      "formula": "let s = find(actor.spellList, x => x.name == spell); let lv = max(s.level, level); let used = if lv == 0 then 0 else actor.state.slotsUsed[text(lv)] ?? 0; let ok = if lv > 0 and used >= actor.spellSlots[lv - 1] then error(actor.name + ' has no level ' + text(lv) + ' spell slots left') else true; let tier = if s.level == 0 then 1 + (if actor.level >= 5 then 1 else 0) + (if actor.level >= 11 then 1 else 0) + (if actor.level >= 17 then 1 else 0) else 1; let extra = lv - s.level; let up = if extra > 0 and (s.upcast ?? '') != '' then asDice(s.upcast) * extra else null; let heals = (s.healing ?? '') != ''; let castMod = if actor.spellcastingAbility == null then 0 else actor.mods[actor.spellcastingAbility]; let parts = s.damage ?? []; let pd = map(parts, p => asDice(p.dice) * tier); let partDice = if len(pd) == 0 or up == null or heals then pd else [pd[0] + up] + slice(pd, 1); let healDice = if not heals then null else asDice(s.healing) + (if up == null then 0 else up) + (if s.healingAddsMod then castMod else 0); let atk = (s.attack ?? 'none') != 'none'; let am = modsOn(actor, 'attack', null) + modsOn(target, 'attacked', null); let hit = if atk then roll(d20(rollModeWith(mode, am)) + actor.spellAttackBonus + fxBonus(am)) else null; let nat = if atk then natural(hit) else 0; let crit = atk and nat == 20; let hits = if atk then crit or (nat != 1 and hit.total >= acOf(target)) else true; let sm = if s.save == null then [] else modsOn(target, 'save', s.save); let sv = if s.save == null then null else roll(d20(rollModeWith('normal', sm)) + target.saves[s.save] + fxBonus(sm)); let saved = sv != null and not autoFails(sm) and sv.total >= actor.spellSaveDc; let eff = if typeOf(s.effect) == 'record' and hits and not saved then effectFrom(s.effect, actor, s.concentration) else null; let dmgRolls = if not hits then [] else map(partDice, d => roll(if crit then d * 2 else d)); let hitList = map(dmgRolls, (r, i) => {amount: if saved then (if s.onSave == 'half' then floor(max(0, r.total) / 2) else 0) else max(0, r.total), type: parts[i].type}); let after = if len(hitList) == 0 then null else hurtMany(target, hitList); let dealt = if after == null then 0 else target.state.hp + target.state.tempHp - after.hp - after.tempHp; let heal = if healDice == null or not hits then null else roll(healDice); let healed = if heal == null then null else min(target.max.hp ?? (target.state.hp + max(0, heal.total)), target.state.hp + max(0, heal.total)); let who = if target.name == actor.name then 'itself' else target.name; let outcome = join(filter([   if atk then (if crit then 'a critical hit' else if hits then 'a hit' else 'a miss') else '',   if sv == null then '' else target.name + (if saved then ' saves' else ' fails the save'),   if after == null then '' else damageOf(target, hitList, dealt),   if healed == null then '' else target.name + ' regains ' + text(healed - target.state.hp) + ' HP',   if eff == null then '' else target.name + ' is under ' + eff.name,  if after != null and after.hp == 0 then target.name + ' is at 0 HP' else '' ], x => x != ''), ', '); {text: actor.name + ' casts ' + s.name + (if lv > s.level then ' at level ' + text(lv) else '') + ' on ' + who + (if outcome == '' then '' else ': ' + outcome) + '.',  rolls: filter([    if atk then {label: 'Spell attack against AC ' + text(acOf(target)), roll: hit} else null,    if sv == null then null else {label: target.name + '\\'s ' + enums.ability[s.save].name + ' save against DC ' + text(actor.spellSaveDc), roll: sv},  ], x => x != null) + map(dmgRolls, (r, i) => {label: if len(dmgRolls) > 1 then enums.damageType[parts[i].type].name + ' damage' else 'Damage', roll: r}) + filter([if heal == null then null else {label: 'Healing', roll: heal}], x => x != null),  changes: filter([    if lv == 0 then null else {to: 'actor', set: {slotsUsed: mapValues(actor.state.slotsUsed, (v, k) => if k == text(lv) then v + 1 else v)}},    if after == null or dealt == 0 then null else {to: 'target', set: after},    if healed == null then null else {to: 'target', set: {hp: healed}},   if eff == null then null else {to: 'target', set: {effects: filter(target.state.effects ?? [], x => x.id != eff.id or x.by != eff.by) + [eff]}}  ], x => x != null)}"
+      "formula": "let s = find(actor.spellList, x => x.name == spell); let lv = max(s.level, level); let used = if lv == 0 then 0 else actor.state.slotsUsed[text(lv)] ?? 0; let ok = if lv > 0 and used >= actor.spellSlots[lv - 1] then error(actor.name + ' has no level ' + text(lv) + ' spell slots left') else true; let tier = if s.level == 0 then 1 + (if actor.level >= 5 then 1 else 0) + (if actor.level >= 11 then 1 else 0) + (if actor.level >= 17 then 1 else 0) else 1; let extra = lv - s.level; let up = if extra > 0 and (s.upcast ?? '') != '' then asDice(s.upcast) * extra else null; let heals = (s.healing ?? '') != ''; let castMod = if actor.castingAbility == null then 0 else actor.mods[actor.castingAbility]; let parts = s.damage ?? []; let pd = map(parts, p => asDice(p.dice) * tier); let partDice = if len(pd) == 0 or up == null or heals then pd else [pd[0] + up] + slice(pd, 1); let healDice = if not heals then null else asDice(s.healing) + (if up == null then 0 else up) + (if s.healingAddsMod then castMod else 0); let atk = (s.attack ?? 'none') != 'none'; let am = modsOn(actor, 'attack', null) + modsOn(target, 'attacked', null); let hit = if atk then roll(d20(rollModeWith(mode, am)) + actor.spellAttackBonus + fxBonus(am)) else null; let nat = if atk then natural(hit) else 0; let crit = atk and nat == 20; let hits = if atk then crit or (nat != 1 and hit.total >= acOf(target)) else true; let sm = if s.save == null then [] else modsOn(target, 'save', s.save); let sv = if s.save == null then null else roll(d20(rollModeWith('normal', sm)) + target.saves[s.save] + fxBonus(sm)); let saved = sv != null and not autoFails(sm) and sv.total >= actor.spellSaveDc; let eff = if typeOf(s.effect) == 'record' and hits and not saved then effectFrom(s.effect, actor, s.concentration) else null; let dmgRolls = if not hits then [] else map(partDice, d => roll(if crit then d * 2 else d)); let hitList = map(dmgRolls, (r, i) => {amount: if saved then (if s.onSave == 'half' then floor(max(0, r.total) / 2) else 0) else max(0, r.total), type: parts[i].type}); let after = if len(hitList) == 0 then null else hurtMany(target, hitList); let dealt = if after == null then 0 else target.state.hp + target.state.tempHp - after.hp - after.tempHp; let heal = if healDice == null or not hits then null else roll(healDice); let healed = if heal == null then null else min(target.max.hp ?? (target.state.hp + max(0, heal.total)), target.state.hp + max(0, heal.total)); let who = if target.name == actor.name then 'itself' else target.name; let outcome = join(filter([   if atk then (if crit then 'a critical hit' else if hits then 'a hit' else 'a miss') else '',   if sv == null then '' else target.name + (if saved then ' saves' else ' fails the save'),   if after == null then '' else damageOf(target, hitList, dealt),   if healed == null then '' else target.name + ' regains ' + text(healed - target.state.hp) + ' HP',   if eff == null then '' else target.name + ' is under ' + eff.name,  if after != null and after.hp == 0 then target.name + ' is at 0 HP' else '' ], x => x != ''), ', '); {text: actor.name + ' casts ' + s.name + (if lv > s.level then ' at level ' + text(lv) else '') + ' on ' + who + (if outcome == '' then '' else ': ' + outcome) + '.',  rolls: filter([    if atk then {label: 'Spell attack against AC ' + text(acOf(target)), roll: hit} else null,    if sv == null then null else {label: target.name + '\\'s ' + enums.ability[s.save].name + ' save against DC ' + text(actor.spellSaveDc), roll: sv},  ], x => x != null) + map(dmgRolls, (r, i) => {label: if len(dmgRolls) > 1 then enums.damageType[parts[i].type].name + ' damage' else 'Damage', roll: r}) + filter([if heal == null then null else {label: 'Healing', roll: heal}], x => x != null),  changes: filter([    if lv == 0 then null else {to: 'actor', set: {slotsUsed: mapValues(actor.state.slotsUsed, (v, k) => if k == text(lv) then v + 1 else v)}},    if after == null or dealt == 0 then null else {to: 'target', set: after},    if healed == null then null else {to: 'target', set: {hp: healed}},   if eff == null then null else {to: 'target', set: {effects: filter(target.state.effects ?? [], x => x.id != eff.id or x.by != eff.by) + [eff]}}  ], x => x != null)}"
     },
     "takeDamage": {
       "label": "Take damage",
@@ -1275,6 +1498,15 @@
         }
       },
       "formula": "{text: actor.name + (if amount > actor.state.tempHp then ' gains ' + text(amount) + ' Temporary Hit Points.' else ' keeps its ' + text(actor.state.tempHp) + ' Temporary Hit Points (they do not add up).'), changes: [{to: 'actor', set: {tempHp: max(amount, actor.state.tempHp)}}]}"
+    },
+    "useFeature": {
+      "label": "Use a class feature",
+      "kinds": ["character"],
+      "description": "Uses a class feature that does something at the table: Rage puts its effect on the character (its Rage Damage bonus added to Strength attacks), Second Wind heals.",
+      "params": {
+        "feature": { "type": "choice", "label": "Feature", "options": "map(actor.featureActions, f => f.name)" }
+      },
+      "formula": "let f = find(actor.featureActions, x => x.name == feature); if f.use == 'heal' then (let r = roll(asDice(f.amount)); let hp = min(actor.max.hp ?? (actor.state.hp + max(0, r.total)), actor.state.hp + max(0, r.total)); {text: actor.name + ' uses ' + f.name + ' and regains ' + text(hp - actor.state.hp) + ' HP.', rolls: [{label: f.name, roll: r}], changes: [{to: 'actor', set: {hp: hp}}]}) else if typeOf(f.effect) != 'record' then error(f.name + ' has no effect entry to put on ' + actor.name) else (let e = effectFrom(f.effect, actor, false); let bonus = if f.amount == '' then [] else [{on: 'damage', mode: 'none', bonus: f.amount, abilities: f.bonusAbilities}]; let eff = {id: e.id, name: e.name, color: e.color, rounds: e.rounds, by: e.by, byName: e.byName, concentration: false, aura: e.aura, affects: e.affects, mods: (e.mods ?? []) + bonus, resistances: e.resistances}; {text: actor.name + ' uses ' + f.name + '.', changes: [{to: 'actor', set: {effects: filter(actor.state.effects ?? [], x => x.id != eff.id or x.by != eff.by) + [eff]}}]})"
     }
   },
   "dice": [{ "label": "1d20", "formula": "1d20" }, { "label": "Adv", "formula": "2d20kh1" }, { "label": "Dis", "formula": "2d20kl1" }, { "label": "1d4", "formula": "1d4" }, { "label": "1d6", "formula": "1d6" }, { "label": "1d8", "formula": "1d8" }, { "label": "1d10", "formula": "1d10" }, { "label": "1d12", "formula": "1d12" }, { "label": "1d100", "formula": "1d100" }],
@@ -1291,7 +1523,7 @@
             "species": "field('RACE')",
             "background": "field('BACKGROUND')",
             "xp": "clamp(intOf(field('EXPERIENCE POINTS')) ?? 0, 0, 1000000)",
-            "classes": "slice(map(split(field('CLASS LEVEL'), '/'), c => ddbClass(c, intOf(c))), 0, 12)",
+            "classes": "slice(map(split(field('CLASS LEVEL'), '/'), c => let r = ddbClass(c, intOf(c)); {class: entryNamed('class', r.name), name: r.name, subclass: r.subclass, level: r.level, hitDie: r.hitDie, progression: r.progression}), 0, 12)",
             "abilities": "record(keys(enums.ability), a => clamp(intOf(field(a)) ?? 10, 1, 30))",
             "saveProficiencies": "record(keys(enums.ability), a => field(a + 'Prof') != '')",
             "skills": "record(keys(enums.skill), s => let m = upper(field(s + 'Prof')); if m == '' then 'none' else if m == 'E' then 'expertise' else 'proficient')",

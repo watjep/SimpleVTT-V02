@@ -4,6 +4,7 @@
 // a canvas and calls its methods.
 //
 //   const r = new MapRenderer(canvas, { onTokenDrop: (id, x, y) => …, onCellClick: (cell, e) => … });
+//   r.setHandlers({ onTokenDoubleClick: (token, e) => … }); // and any other handler
 //   r.setMap({ src: url, grid: { size: 50, offsetX: 0, offsetY: 0, feet: 5 } });
 //   r.setTokens([{ id: 'a', x: 10, y: 4, size: 1, name: 'Haku', color: '#d8a24a', hidden: false, movable: true }]);
 //   (a token may also carry bar: {value, max}, drawn as a bar above it; marks: [{name, color}], drawn as dots;
@@ -21,6 +22,7 @@ const BLANK = { width: 30 * 50, height: 20 * 50 }; // the area drawn when a map 
 const PING_MS = 1600;
 
 import { scene, inside, sight, blockers } from '../shared/vision.js';
+import { bounceLights } from '../shared/bounce.js';
 import { outline, circleOf } from '../shared/areas.js';
 
 export class MapRenderer {
@@ -59,6 +61,7 @@ export class MapRenderer {
     this.on(window, 'pointerup', (e) => this.pointerUp(e));
     this.on(canvas, 'wheel', (e) => this.wheel(e), { passive: false });
     this.on(canvas, 'contextmenu', (e) => e.preventDefault());
+    this.on(canvas, 'dblclick', (e) => { const t = this.tokenAt(e); if (t) this.handlers.onTokenDoubleClick?.(t, e); });
     this.fitCanvas();
     this.loop();
   }
@@ -112,6 +115,7 @@ export class MapRenderer {
    *   dark     the map is dark: only lights (and darkvision) light it
    *   walls    [{id, x1, y1, x2, y2, door}]; doors {wallId: open}; lights [{id, x, y, bright, dim}] (feet)
    *   viewers  [{x, y, darkvision (feet)}]: the Player's tokens
+ *   bounce   0-100, how strong light bounced off walls is on a dark map (default 50; looks only)
    *   edit     {draft: {x, y} or null, selected: id} while the Module Editor draws walls and lights
    */
   setLighting(l) {
@@ -140,6 +144,15 @@ export class MapRenderer {
     const scale = Math.min(width / m.width, height / m.height) * 0.98;
     this.view = { scale, x: -(width / scale - m.width) / 2, y: -(height / scale - m.height) / 2 };
     this.fitted = true;
+    this.changed();
+  }
+
+  /** Puts a grid cell (or the middle of a token `size` cells wide) in the middle of the view, keeping the zoom. */
+  centerOn(x, y, size = 1) {
+    const { width, height } = this.cssSize();
+    const g = this.grid, s = this.view.scale;
+    const px = g.offsetX + (x + size / 2) * g.size, py = g.offsetY + (y + size / 2) * g.size;
+    this.view = { scale: s, x: px - width / s / 2, y: py - height / s / 2 };
     this.changed();
   }
 
@@ -436,6 +449,37 @@ export class MapRenderer {
     const len = Math.hypot(w.x2 - w.x1, w.y2 - w.y1) || 1, nx = -(w.y2 - w.y1) / len * 3, ny = (w.x2 - w.x1) / len * 3;
     return (this.sightScene()?.viewers ?? []).some((v) => inside(mx + nx, my + ny, v.poly) || inside(mx - nx, my - ny, v.poly));
   }
+  /**
+   * How lit a map point is, 0 (dark) to 1 (bright light): 1 on a lit map or with no lighting, otherwise the most
+   * any light, bounced light or (in a Player's view) darkvision gives it. Kept per point until lighting changes.
+   */
+  lightLevel(px, py) {
+    const l = this.lighting;
+    if (!l?.dark || (!l.gm && !l.on)) return 1; // darkness only shows to Players with vision on
+    const sc = this.sightScene();
+    const cache = (this.lightMask.levels ??= new Map());
+    const key = `${px},${py}`;
+    if (cache.has(key)) return cache.get(key);
+    let level = 0;
+    for (const li of sc.lights) {
+      const d = Math.hypot(px - li.x, py - li.y);
+      if (d > li.bright + li.dim || !inside(px, py, li.poly)) continue;
+      level = Math.max(level, d <= li.bright ? 1 : 0.6 - 0.3 * (d - li.bright) / Math.max(1, li.dim));
+      if (level >= 1) break;
+    }
+    let bounced = 0;
+    for (const b of sc.bounces ?? []) {
+      const d = Math.hypot(px - b.x, py - b.y);
+      if (d < b.radius && inside(px, py, b.poly)) bounced += b.strength * (1 - d / b.radius);
+    }
+    level = Math.min(1, Math.max(level, Math.min(0.5, bounced)));
+    if (!l.gm) for (const v of sc.viewers) {
+      if (v.darkvision > 0 && Math.hypot(px - v.x, py - v.y) <= v.darkvision && inside(px, py, v.poly)) level = Math.max(level, 0.4);
+    }
+    if (cache.size > 500) cache.clear();
+    cache.set(key, level);
+    return level;
+  }
   /** Sight and light polygons for the current walls, doors, lights and viewers (worked out once per change). */
   sightScene() {
     const l = this.lighting;
@@ -444,6 +488,13 @@ export class MapRenderer {
     const m = this.size();
     const sc = scene({ walls: l.walls ?? [], doors: l.doors ?? {}, lights: l.lights ?? [], dark: l.dark, grid: this.grid, width: m.width, height: m.height },
       l.gm ? [] : (l.viewers ?? []));
+    // Bounced light depends only on lights, walls and doors, so it is kept while tokens move.
+    const strength = sc.dark ? (l.bounce ?? 50) / 100 : 0;
+    const key = strength > 0 ? JSON.stringify([l.walls, l.lights, l.doors, this.grid, m.width, m.height, strength]) : '';
+    if (this.bounceCache?.key !== key) {
+      this.bounceCache = { key, lights: strength > 0 ? bounceLights(sc.lights, blockers({ walls: l.walls ?? [], doors: l.doors ?? {}, width: m.width, height: m.height }), { strength }) : [] };
+    }
+    sc.bounces = this.bounceCache.lights;
     this.lightMask = { ...(this.lightMask ?? {}), scene: sc };
     return sc;
   }
@@ -460,14 +511,19 @@ export class MapRenderer {
     const playerView = l.on && !l.gm;
     if (playerView || (l.gm && l.dark)) {
       const sc = this.sightScene();
+      // Soft shadow edges: the mask is blurred by about a third of a grid cell. It has a dark border three times
+      // as wide as the blur, so the map's own edges stay dark.
+      const k = 0.5;
+      const soft = Math.max(2, Math.round((this.grid.size ?? 50) * k * 0.35));
+      const pad = soft * 3;
       if (!this.lightMask.canvas) {
-        const k = 0.5;
         const c = document.createElement('canvas');
-        c.width = Math.max(1, Math.ceil(m.width * k)); c.height = Math.max(1, Math.ceil(m.height * k));
+        c.width = Math.max(1, Math.ceil(m.width * k)) + pad * 2; c.height = Math.max(1, Math.ceil(m.height * k)) + pad * 2;
         const x = c.getContext('2d');
-        x.scale(k, k);
         x.fillStyle = 'rgb(13,14,17)';
-        x.fillRect(0, 0, m.width, m.height);
+        x.fillRect(0, 0, c.width, c.height);
+        x.translate(pad, pad);
+        x.scale(k, k);
         x.globalCompositeOperation = 'destination-out';
         const path = (poly) => { x.beginPath(); for (let i = 0; i < poly.length; i += 2) (i ? x.lineTo : x.moveTo).call(x, poly[i], poly[i + 1]); x.closePath(); };
         const glow = (cx, cy, bright, dim, strength = 1) => {
@@ -484,6 +540,15 @@ export class MapRenderer {
         const lit = () => {
           if (!sc.dark) { x.fillStyle = '#000'; x.fillRect(0, 0, m.width, m.height); return; }
           for (const li of sc.lights) { x.save(); path(li.poly); x.clip(); glow(li.x, li.y, li.bright, li.dim); x.restore(); }
+          // Indirect light: each bounce a soft glow fading to nothing at its radius.
+          for (const b of sc.bounces ?? []) {
+            x.save(); path(b.poly); x.clip();
+            const gr = x.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.radius);
+            gr.addColorStop(0, `rgba(0,0,0,${Math.min(1, b.strength)})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
+            x.fillStyle = gr;
+            x.beginPath(); x.arc(b.x, b.y, b.radius, 0, Math.PI * 2); x.fill();
+            x.restore();
+          }
         };
         if (playerView) {
           for (const v of sc.viewers) {
@@ -493,15 +558,25 @@ export class MapRenderer {
             x.restore();
           }
         } else lit();
-        this.lightMask.canvas = c;
+        let out = c;
+        const b = document.createElement('canvas');
+        b.width = c.width; b.height = c.height;
+        const bx = b.getContext('2d');
+        if ('filter' in bx) { // browsers without canvas filters keep hard edges
+          bx.filter = `blur(${soft}px)`;
+          bx.drawImage(c, 0, 0);
+          out = b;
+        }
+        this.lightMask.canvas = out;
       }
       ctx.save();
       ctx.globalAlpha = playerView ? 1 : 0.45;
       ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(this.lightMask.canvas, 0, 0, m.width, m.height);
+      const mc = this.lightMask.canvas;
+      ctx.drawImage(mc, pad, pad, mc.width - pad * 2, mc.height - pad * 2, 0, 0, m.width, m.height);
       ctx.restore();
       // Colored lights tint what they light (only what the Player's tokens see, in a Player's view).
-      const colored = sc.lights.filter((li) => li.color);
+      const colored = [...sc.lights.filter((li) => li.color), ...(sc.bounces ?? []).filter((b) => b.color)];
       if (colored.length) {
         const clips = playerView ? sc.viewers.map((v) => v.poly) : [null];
         for (const clip of clips) {
@@ -509,12 +584,12 @@ export class MapRenderer {
           if (clip) { this.polyPath(clip); ctx.clip(); }
           ctx.globalCompositeOperation = 'screen';
           for (const li of colored) {
-            const r = li.bright + li.dim;
+            const r = li.radius ?? li.bright + li.dim;
             if (r <= 0) continue;
             ctx.save();
             this.polyPath(li.poly); ctx.clip();
             const gr = ctx.createRadialGradient(li.x, li.y, 0, li.x, li.y, r);
-            gr.addColorStop(0, hexA(li.color, 0.45)); gr.addColorStop(1, hexA(li.color, 0));
+            gr.addColorStop(0, hexA(li.color, li.radius ? Math.min(0.2, li.strength * 0.5) : 0.45)); gr.addColorStop(1, hexA(li.color, 0));
             ctx.fillStyle = gr;
             ctx.beginPath(); ctx.arc(li.x, li.y, r, 0, Math.PI * 2); ctx.fill();
             ctx.restore();
@@ -537,6 +612,7 @@ export class MapRenderer {
       }
       ctx.setLineDash([]);
       for (const li of l.lights ?? []) {
+        if (li.token) continue; // a light a token carries shows on the map, not as a marker
         const sel = l.edit?.selected === li.id;
         const ft = (f) => (f / (this.grid.feet || 5)) * this.grid.size;
         ctx.strokeStyle = sel ? '#ffd34d' : 'rgba(255, 211, 77, 0.6)';
@@ -656,7 +732,10 @@ export class MapRenderer {
       const cy = g.offsetY + (at.y + n / 2) * g.size;
       const r = (n * g.size) / 2 - 3;
       ctx.save();
-      ctx.globalAlpha = t.hidden ? 0.45 : 1;
+      // A token in the dark fades: the less light where it stands, the more see-through (a Player's own tokens
+      // less so, so they can find them).
+      const shade = 0.3 + 0.7 * this.lightLevel(cx, cy);
+      ctx.globalAlpha = (t.hidden ? 0.45 : 1) * (t.mine ? Math.max(0.55, shade) : shade);
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.fillStyle = t.color ?? '#6aa8e8';

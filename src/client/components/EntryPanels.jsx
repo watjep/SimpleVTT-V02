@@ -23,7 +23,7 @@ export function DerivedPanel({ ruleSet, kind, value }) {
     <div className="card derived">
       <h4>Worked out by the Rule Set</h4>
       <dl>
-        {Object.entries(k.derived ?? {}).map(([name, d]) => {
+        {Object.entries(k.derived ?? {}).filter(([, d]) => !d.hidden).map(([name, d]) => {
           const v = result.values[name];
           return [
             <dt key={`${name}-t`} title={d.formula}>{d.label ?? name}</dt>,

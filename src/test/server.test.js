@@ -104,6 +104,22 @@ test('Data Sets are checked by the Rule Set and scoped by owner', async () => {
   assert.equal((await player.call('PUT', `/api/datasets/${RS}/entry/${playerCharId}`, { data: { name: 'Old' }, version: 1 })).status, 409);
 });
 
+test('Give to player: the GM hands a character to a Player of their game', async () => {
+  const made = await gm.call('POST', `/api/datasets/${RS}/character`, { data: { name: 'Gift' } });
+  const players = (await gm.call('GET', `/api/datasets/${RS}/players`)).body.players;
+  const pat = players.find((x) => x.name === 'Pat');
+  assert.deepEqual(pat.games, ['Croaker Cave']);
+  assert.equal((await player.call('GET', `/api/datasets/${RS}/players`)).status, 403);
+  assert.equal((await player.call('GET', `/api/datasets/${RS}/entry/${made.body.id}`)).status, 404);
+  const given = await gm.call('PUT', `/api/datasets/${RS}/entry/${made.body.id}/owner`, { accountId: pat.id });
+  assert.equal(given.status, 200);
+  assert.equal(given.body.owner, 'Pat');
+  assert.equal((await player.call('GET', `/api/datasets/${RS}/entry/${made.body.id}`)).body.title, 'Gift');
+  assert.equal((await player.call('PUT', `/api/datasets/${RS}/entry/${made.body.id}/owner`, { accountId: pat.id })).status, 403);
+  assert.equal((await gm.call('PUT', `/api/datasets/${RS}/entry/${made.body.id}/owner`, { accountId: 9999 })).status, 400);
+  assert.equal((await gm.call('DELETE', `/api/datasets/${RS}/entry/${made.body.id}`)).status, 204);
+});
+
 test('modules are checked by the module format', async () => {
   const doc = {
     manifest: { name: 'Croaker Cave', ruleSet: { id: RS, version: '0.1.0' } },
@@ -167,7 +183,7 @@ test('the table: maps, hidden tokens, moves, rolls', async () => {
   p.send({ t: 'roll', roll: 'abilityCheck', token: mine.id, params: { ability: 'str', mode: 'advantage' } });
   const r = (await g.next('roll')).roll;
   assert.equal(r.label, 'Haku: Ability check (Strength, Advantage)');
-  assert.equal(r.dice, '2d20kh1');
+  assert.equal(r.dice, '2d20kh1 - 1', 'a new character starts at 8 in every score, before point buy');
   await p.next('roll');
   g.send({ t: 'roll', formula: '2d6 + 3', secret: true });
   const sr = (await g.next('roll')).roll;
@@ -452,11 +468,34 @@ test('the table: walls, doors, light and vision', async () => {
     // Haku can't walk through the closed door; the player opens it and sees the goblin in the light.
     p.send({ t: 'move', id: mine.id, x: mine.x + 3, y: mine.y });
     assert.match((await p.next('error')).message, /wall is in the way/);
+    // The GM can move any token through a wall.
+    const gs = await stateOf(g, (m) => m.map?.name === 'Walled');
+    const lurker = gs.tokens.find((t) => t.name === 'Lurker');
+    g.send({ t: 'move', id: lurker.id, x: mine.x + 1, y: mine.y });
+    await stateOf(g, (m) => m.tokens.find((t) => t.id === lurker.id)?.x === mine.x + 1);
+    g.send({ t: 'move', id: lurker.id, x: gx, y: mine.y });
+    await stateOf(g, (m) => m.tokens.find((t) => t.id === lurker.id)?.x === gx);
     p.send({ t: 'door', id: 'door', open: true });
     ps = await stateOf(p, (m) => m.vision.doors.door);
     assert.ok(ps.tokens.some((t) => t.name === 'Lurker'));
     p.send({ t: 'move', id: mine.id, x: mine.x + 3, y: mine.y });
     ps = await stateOf(p, (m) => m.tokens.find((t) => t.id === mine.id).x === mine.x + 3);
+    // A Player looks through one token they pick; someone else's token id falls back to all of theirs.
+    p.send({ t: 'view', id: mine.id });
+    ps = await p.next('state');
+    assert.deepEqual(ps.vision.viewers.length, 1);
+    p.send({ t: 'view', id: 'g2' });
+    ps = await p.next('state');
+    assert.equal(ps.vision.viewers.length, 1);
+    p.send({ t: 'view', id: null });
+    await p.next('state');
+    // A torch on Haku's sheet: the token carries the light, and the GM sees it too.
+    const sheetNow = (await player.call('GET', `/api/datasets/${RS}/entry/${playerCharId}`)).body;
+    const lit = await player.call('PUT', `/api/datasets/${RS}/entry/${playerCharId}`, { data: { ...sheetNow.data, lightSource: 'torch', lightColor: 'warm' }, version: sheetNow.version });
+    assert.equal(lit.status, 200, JSON.stringify(lit.body));
+    p.send({ t: 'door', id: 'door', open: false });
+    ps = await stateOf(p, (m) => !m.vision.doors.door);
+    assert.deepEqual(ps.vision.lights.map((l) => [l.token, l.bright, l.dim, l.color]), [[mine.id, 20, 20, '#ff9a3c']]);
     // With vision off, Players see everything again.
     p.send({ t: 'vision', on: false });
     assert.match((await p.next('error')).message, /Only the GM/);

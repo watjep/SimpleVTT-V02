@@ -98,6 +98,10 @@ Every field is an object with a `type` and optional `label`, `default`, `help`, 
 - `vision` (token kinds): `{darkvision}`, a formula giving how far the token sees without light, in feet (5e:
   a character's Darkvision field; a monster's `numberAfter(senses, 'darkvision')`). With vision on at the table,
   a Player sees only what their tokens see: walls block sight, and on a dark map only lights and darkvision show.
+  `vision` may also have `light: {bright, dim, color}`, formulas for the light the token carries (radii in feet,
+  color `#rrggbb` or null). It lights the map around the token at the table and counts for what Players see; a
+  hidden token's light is left out for Players. 5e: a Light source field (None, Candle, Torch, Lamp, Hooded
+  Lantern, Light, Daylight or Custom with its own radii) and a Light color on character and monster sheets.
 - `area` (any kind): a formula giving the area an entry covers on a map, `{shape, size, width}` with shape one of
   `circle`, `cone`, `line`, `square` and sizes in feet (radius, length or side; a line's width), or null. At the
   table, entries of such kinds (5e: spells with an area of effect) fill in the Areas card.
@@ -199,6 +203,67 @@ still work; the GM's changes to them are lost, and entries the GM made are not t
 
 A kind's `list` sets how the Data Sets list can be ordered and narrowed: `"list": { "sort": ["cr"], "filter": ["creatureType"] }`
 adds sorting by those fields (enum fields sort in the enum's order) besides the title, and a filter for each enum field.
+
+## Class rules (5e)
+
+A character's class rows can name a Class entry (`class`, a ref). The 5e Rule Set then works out from it: hit dice,
+spellcaster level and Pact Magic, saving throws (the first class's), the spellcasting ability (unless the sheet sets
+one), max HP at the average per level, proficiencies (the first class's, then each multiclass's), the class table
+columns at the character's level, and the class and subclass features reached. A derived value with `"hidden": true`
+is used by formulas but not shown on the sheet.
+
+A class feature (`classFeature` type) can say what it does at the table with `use`: `selfEffect` puts its `effect`
+entry on the character (Rage; a `column` such as "Rage Damage" adds that bonus to damage, only for attacks with
+`bonusAbilities`), `heal` rolls its `dice` or `column`, plus the class level with `addLevel` (Second Wind), and
+`attackDice` offers its dice as an addition to an attack's damage (Sneak Attack from the "Sneak Attack" column).
+`attacks` sets the attacks per Attack action (Extra Attack). The action **Use a class feature** runs `selfEffect`
+and `heal` features; the attack action's **Add to the damage** picks an `attackDice` one. Effects can give
+`resistances`, and an effect modifier `on: "damage"` adds to damage rolls.
+
+### Filling in a sheet when an entry is picked (`onPick`)
+
+A kind can list `onPick` rules: when a ref field they name gets an entry picked in Data Sets, the sheet fills in.
+
+```json
+"onPick": [
+  { "path": "classes.*.class", "byName": "name",
+    "formula": "{ row: { name: picked.name, hitDie: picked.hitDie }, saveProficiencies: (if index == 0 then mapValues(saveProficiencies, (p, a) => has(picked.saves, a)) else saveProficiencies) }",
+    "then": "{ hp: { max: maxHpByClass, current: maxHpByClass, temp: hp.temp } }" }
+]
+```
+
+`path` names the ref (`*` for each list item). `formula` runs in the entry's scope plus `picked` (the picked
+entry's data), `row` (the object holding the ref) and `index` (its place in the list); it returns fields to set,
+and `row` to merge into the holder. `then` runs afterwards on the filled-in sheet, so it can use derived values, and
+returns more fields to set. With `byName`, a ref left empty beside a field of that name that matches an entry's
+title (a class row that says "Fighter") is linked to that entry when the sheet is opened.
+
+### Sheet layout, choices, point buy and following fields
+
+- `layout` (on a kind): rows of columns of field names, `[{ "columns": [["name", "player"], ["classes"]] }]`, with
+  optional `widths` per row (`[1, 2]`). Fields the layout leaves out follow underneath. The 5e character puts its
+  identity on the left and Classes upper right, then ability scores, saves and skills in one column.
+- `options` (on a top-level text field): a formula giving the texts to choose from, worked out on the sheet with
+  its refs resolved (a species' lineages).
+- `rows: true` (on a record field) lists its parts one per line; `shows: ["scores", "mods"]` puts those derived
+  values beside each part (signed when the derived value has `"format": "signed"`).
+- `pointBuy` (on a record of numbers): `{ "points": 27, "costs": { "8": 0, ..., "15": 9 } }` gives the field a
+  point-buy editor (with a switch to type scores in instead).
+- `hidden: true` (on a field) keeps the field's value (imports fill it, `byName` links by it) but leaves it off
+  the form. The 5e character keeps the plain species, background and class names this way.
+- `follow` (on a kind): `[{ "field": "hp.max", "formula": "maxHpByClass" }]`. While a field holds its formula's
+  value, edits keep it up to date; once someone types another value, it stays.
+
+## Species, backgrounds and feats (5e)
+
+A character links a Species entry (`speciesEntry`), a Background entry (`backgroundEntry`) and Feats (`feats`), each
+beside a plain name for sheets without an entry. A species gives darkvision, speed, size, resistances, extra Hit
+Points per level, traits by character level (a trait with `use: selfEffect` can be used at the table, like Large
+Form) and effects that are always on (Gnomish Cunning). Its `options` are the lineage, ancestry or legacy choices,
+each with its own resistances, darkvision, speed or effect. A background lists the three abilities it can increase
+(the sheet's `abilityBoosts`, +2/+1 or +1/+1/+1 on top of the point-buy `abilities`; derived `scores` are the
+result), two skills and its Origin feat. A feat with `initiativePb` adds the Proficiency Bonus to Initiative
+(Alert). Effects from the species, its option and the feats are on the token when it is placed.
 
 ## Imports
 

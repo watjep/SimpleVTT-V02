@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { get, post } from '../api.js';
 import MapCanvas from '../components/MapCanvas.jsx';
+import DataSetsArea from './DataSetsArea.jsx';
 import Markdown from '../components/Markdown.jsx';
 import { touches } from '../../shared/areas.js';
 
@@ -103,6 +104,12 @@ function Table({ game, rs, session }) {
   const [gmImage, setGmImage] = useState(false);
   const [fogTool, setFogTool] = useState(null); // 'reveal' or 'hide' while the GM paints fog
   const [areaDraft, setAreaDraft] = useState(null); // {shape, size, width, color, label, origin} while placing an area
+  const [manager, setManager] = useState(false); // the GM's token manager is open
+  const [viewing, setViewing] = useState(null); // a Player's token they see through (null: all of theirs)
+  const lookThrough = (id) => { setViewing(id); send({ t: 'view', id }); };
+  // A new connection starts seeing through all of a Player's tokens, so tell it again after a reconnect.
+  useEffect(() => { if (st.status === 'open' && viewing) send({ t: 'view', id: viewing }); }, [st.status]);
+  const [sheet, setSheet] = useState(null); // {kind, id}: the Data Set entry of a double-clicked token, open over the map
   useEffect(() => {
     const key = (e) => { if (e.key === 'Escape') setAreaDraft(null); };
     window.addEventListener('keydown', key);
@@ -120,7 +127,7 @@ function Table({ game, rs, session }) {
   }), [st.tokens, gm, rs]);
   const fog = useMemo(() => st.fog && { ...st.fog, gm }, [st.fog, gm]);
   const lighting = useMemo(() => st.map && st.vision && {
-    on: st.vision.on, gm, dark: !!st.map.dark, walls: st.map.walls ?? [], lights: st.map.lights ?? [], doors: st.vision.doors, viewers: st.vision.viewers,
+    on: st.vision.on, gm, dark: !!st.map.dark, bounce: st.map.bounce, walls: st.map.walls ?? [], lights: [...(st.map.lights ?? []), ...(st.vision.lights ?? [])], doors: st.vision.doors, viewers: st.vision.viewers,
   }, [st.map, st.vision, gm]);
   const sel = st.tokens.find((t) => t.id === selected);
   const map = st.map;
@@ -133,6 +140,10 @@ function Table({ game, rs, session }) {
         <MapCanvas ref={canvas} src={src} grid={map?.grid} tokens={tokens} hotspots={map?.hotspots ?? []} fog={fog} lighting={lighting} areas={st.areas} areaDraft={areaDraft} weather={st.weather} selected={selected}
           onDoorClick={(w) => send({ t: 'door', id: w.id, open: !st.vision?.doors?.[w.id] })}
           onTokenDrop={(id, x, y) => send({ t: 'move', id, x, y })}
+          onTokenDoubleClick={(t) => {
+            // A double-click opens the token's sheet: the GM any token's, a Player their own.
+            if (t.entry && (gm || t.mine)) setSheet({ kind: t.entry.kind, id: t.entry.id });
+          }}
           onTokenClick={(t, e) => {
             // While placing an area, a click on a token counts as a click on its middle.
             if (areaDraft && map) {
@@ -140,6 +151,8 @@ function Table({ game, rs, session }) {
               return canvas.current?.renderer?.handlers.onCellClick?.({ x: t.x, y: t.y }, e, { x: g.offsetX + (t.x + n / 2) * g.size, y: g.offsetY + (t.y + n / 2) * g.size });
             }
             setSelected(t.id);
+            // A Player sees through the token they pick (vision comes from it alone).
+            if (!gm && t.mine && t.id !== viewing) lookThrough(t.id);
           }}
           onCellDrag={gm && fogTool ? (rect) => send({ t: 'fogArea', rect, hide: fogTool === 'hide' }) : undefined}
           onCellClick={(cell, e, p) => {
@@ -159,13 +172,34 @@ function Table({ game, rs, session }) {
             setSpot(h ?? null);
             setSelected(null);
           }} />
+        <Clock gm={gm} send={send} clock={st.clock} roundSeconds={st.roundSeconds} fight={!!st.fight} />
         <div className="map-toolbar">
           <strong>{game.room}</strong>
           <span className="muted">{map ? map.name : 'No map on show'}</span>
           {gm && map?.gm && <label className="row" style={{ gap: 4 }}><input type="checkbox" checked={gmImage} onChange={(e) => setGmImage(e.target.checked)} /> GM image</label>}
+          {gm && map && <button className={`btn small${manager ? ' primary' : ''}`} onClick={() => setManager(!manager)}>Tokens ({st.tokens.length})</button>}
+          {!gm && st.vision?.on && st.tokens.filter((t) => t.mine).length > 1 && (
+            <label className="row" style={{ gap: 4 }} title="Whose eyes you see the map through; clicking one of your tokens picks it too">
+              <span className="muted">Seeing as</span>
+              <select value={viewing ?? ''} onChange={(e) => lookThrough(e.target.value || null)}>
+                <option value="">All my tokens</option>
+                {st.tokens.filter((t) => t.mine).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            </label>
+          )}
           <span className="muted">Shift-click to ping</span>
           {st.status !== 'open' && <span className="bad">{st.status === 'connecting' ? 'Connecting…' : 'Reconnecting…'}</span>}
         </div>
+        {gm && manager && map && (
+          <TokenManager rs={rs} send={send} tokens={tokens} fight={st.fight} selected={selected}
+            onPick={(t) => { setSelected(t.id); canvas.current?.renderer?.centerOn(t.x, t.y, t.size ?? 1); }}
+            onClose={() => setManager(false)} />
+        )}
+        {sheet && (
+          <div className="sheet-overlay" onClick={(e) => { if (e.target === e.currentTarget) { setSheet(null); send({ t: 'refresh' }); } }}>
+            <DataSetsArea key={sheet.id} ruleSet={rs} session={session} only={sheet} onClose={() => { setSheet(null); send({ t: 'refresh' }); }} />
+          </div>
+        )}
         {spot && (
           <div className="card hotspot-card">
             <div className="row"><strong className="grow">{spot.title || 'Hot spot'}</strong><button className="btn small" onClick={() => setSpot(null)}>✕</button></div>
@@ -185,7 +219,6 @@ function Table({ game, rs, session }) {
         <div className="muted" style={{ marginBottom: 8 }}>
           {gm ? 'You are the GM.' : 'You are a Player.'} At the table: {st.who.map((w) => w.name).join(', ') || '…'}
         </div>
-        <Clock gm={gm} send={send} clock={st.clock} roundSeconds={st.roundSeconds} fight={!!st.fight} />
         {st.request && <RequestPrompt key={st.request.id} rs={rs} gm={gm} send={send} request={st.request} />}
         <Fight gm={gm} send={send} fight={st.fight} map={map} onPick={setSelected} />
         {gm && <AskRoll rs={rs} send={send} tokens={st.tokens} />}
@@ -211,18 +244,70 @@ export const clockText = (s = 0) => `Day ${Math.floor(s / 86400) + 1} · ${two(M
 
 /** The game clock; the GM moves it on, and effects run down as rounds pass. */
 function Clock({ gm, send, clock, roundSeconds = 6, fight }) {
+  const [setting, setSetting] = useState(null); // {day, time: 'HH:MM:SS'} while the GM types a time
   if (clock == null) return null;
-  const steps = [['1 round', roundSeconds], ['1 min', 60], ['10 min', 600], ['1 h', 3600], ['8 h', 8 * 3600]];
+  const startSet = () => setSetting({ day: Math.floor(clock / 86400) + 1, time: clockText(clock).split(' · ')[1] });
+  // Setting the time moves the clock by the difference, so effects run down as they would going forward.
+  const applySet = () => {
+    const [h = 0, m = 0, sec = 0] = setting.time.split(':').map(Number);
+    const to = (Math.max(1, Math.floor(Number(setting.day) || 1)) - 1) * 86400 + h * 3600 + m * 60 + (sec || 0);
+    if (Number.isFinite(to) && to !== clock) send({ t: 'advanceClock', seconds: to - clock });
+    setSetting(null);
+  };
+  const steps = [['1 round', roundSeconds], ['1 min', 60], ['10 min', 600], ['1 hour', 3600], ['8 hours', 8 * 3600], ['1 day', 86400]];
+  // Sits at the top middle of the map; in a fight time moves on by rounds, so the buttons step aside.
   return (
-    <div className="card">
-      <div className="row"><h4 className="grow" style={{ margin: 0 }}>Time</h4><span className="mono">{clockText(clock)}</span></div>
+    <div className="map-clock">
+      <span className="row" style={{ gap: 6 }}><SkyIcon seconds={clock} /><span className="mono">{clockText(clock)}</span></span>
       {gm && !fight && (
-        <div className="row" style={{ gap: 4, flexWrap: 'wrap', marginTop: 8 }}>
+        <div className="clock-buttons">
           {steps.map(([label, sec]) => <button key={label} className="btn small" onClick={() => send({ t: 'advanceClock', seconds: sec })}>+{label}</button>)}
           <button className="btn small" title="Go back a minute" onClick={() => send({ t: 'advanceClock', seconds: -60 })}>−1 min</button>
+          <button className={`btn small${setting ? ' primary' : ''}`} title="Set the day and time" onClick={setting ? () => setSetting(null) : startSet}>Set…</button>
+        </div>
+      )}
+      {gm && !fight && setting && (
+        <div className="row clock-set" style={{ gap: 6 }}>
+          <label className="row" style={{ gap: 4 }}>Day <input type="number" min={1} style={{ width: 64 }} value={setting.day} onChange={(e) => setSetting({ ...setting, day: e.target.value })} /></label>
+          <input type="time" step={1} value={setting.time} onChange={(e) => setSetting({ ...setting, time: e.target.value })}
+            onKeyDown={(e) => { if (e.key === 'Enter') applySet(); }} />
+          <button className="btn small primary" onClick={applySet}>Set</button>
+          <button className="btn small" onClick={() => setSetting(null)}>Cancel</button>
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * The sky beside the game clock: the sun crosses an arc from 6:00 (rising on the left) to 18:00 (setting on the
+ * right), then the moon does the same through the night. Below the horizon it is cut off, so it rises and sets.
+ */
+function SkyIcon({ seconds }) {
+  const t = ((((seconds % 86400) + 86400) % 86400) / 3600); // hours, 0 to 24
+  const day = t >= 6 && t < 18;
+  const f = day ? (t - 6) / 12 : ((t + 6) % 24) / 12; // 0 at rising, 1 at setting
+  const W = 40, H = 22, R = 15, cx = W / 2, base = 19;
+  // A little under the horizon at the ends, so it comes up over it and goes down behind it.
+  const a = Math.PI * (1 - f);
+  const x = cx + Math.cos(a) * R, y = base + 3 - Math.sin(a) * (R + 3);
+  const low = Math.sin(a) < 0.35; // near the horizon: a warmer sun
+  const label = `${day ? 'Day' : 'Night'}: the ${day ? 'sun' : 'moon'} ${f < 0.15 ? 'is rising' : f > 0.85 ? 'is setting' : 'is up'}`;
+  return (
+    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-label={label}><title>{label}</title>
+      <defs><clipPath id="sky-above"><rect x="0" y="0" width={W} height={base} /></clipPath></defs>
+      <path d={`M ${cx - R} ${base} A ${R} ${R} 0 0 1 ${cx + R} ${base}`} fill="none" stroke="rgba(255,255,255,0.18)" strokeDasharray="2 2" />
+      <g clipPath="url(#sky-above)">
+        {day ? (
+          <circle cx={x} cy={y} r="4.5" fill={low ? '#ff9a3c' : '#ffc83d'} />
+        ) : (
+          <g transform={`translate(${x - 5} ${y - 5}) scale(0.42)`}>
+            <path d="M15.5 3.5a8.5 8.5 0 1 0 5 15.4A7 7 0 0 1 15.5 3.5z" fill="#c9d6ff" />
+          </g>
+        )}
+      </g>
+      <line x1="2" y1={base} x2={W - 2} y2={base} stroke="rgba(255,255,255,0.45)" strokeWidth="1" />
+    </svg>
   );
 }
 
@@ -701,6 +786,65 @@ function ParamInputs({ rs, roll, params, setParams, choices = {} }) {
     if (s.type === 'bool') return <label key={n} className="row" style={{ gap: 4 }}><input type="checkbox" checked={!!v} onChange={(e) => setParams({ ...params, [n]: e.target.checked })} />{s.label}</label>;
     return null;
   });
+}
+
+/**
+ * The GM's token manager: every token on the map in one list, to find one (the map moves to it), show or hide
+ * it, and take it away. Hidden tokens, tokens in the fight and Players' tokens are marked.
+ */
+function TokenManager({ rs, send, tokens, fight, selected, onPick, onClose }) {
+  const [filter, setFilter] = useState('');
+  const [sort, setSort] = useState('name');
+  const [players, setPlayers] = useState([]);
+  useEffect(() => { get(`/datasets/${encodeURIComponent(rs.id)}/players`).then((r) => setPlayers(r.players ?? [])).catch(() => setPlayers([])); }, [rs.id]);
+  const nameOf = (id) => players.find((p) => p.id === id)?.name ?? 'a Player';
+  const q = filter.trim().toLowerCase();
+  const kindOf = (t) => rs.kinds[t.entry?.kind]?.label ?? '';
+  const list = tokens
+    .filter((t) => !q || t.name.toLowerCase().includes(q) || kindOf(t).toLowerCase().includes(q))
+    .sort((a, b) => sort === 'kind' ? kindOf(a).localeCompare(kindOf(b)) || a.name.localeCompare(b.name)
+      : sort === 'place' ? a.y - b.y || a.x - b.x : a.name.localeCompare(b.name));
+  const hidden = tokens.filter((t) => t.hidden).length;
+  return (
+    <div className="card token-manager">
+      <div className="row">
+        <strong className="grow">Tokens on this map ({tokens.length}{hidden ? `, ${hidden} hidden` : ''})</strong>
+        <button className="btn small" onClick={onClose}>✕</button>
+      </div>
+      <div className="row" style={{ margin: '8px 0' }}>
+        <input className="grow" placeholder="Find by name or kind" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <select value={sort} onChange={(e) => setSort(e.target.value)} title="Order">
+          <option value="name">By name</option>
+          <option value="kind">By kind</option>
+          <option value="place">By place</option>
+        </select>
+      </div>
+      {list.length === 0 && <div className="muted">{tokens.length ? 'No token matches.' : 'No tokens on the map yet.'}</div>}
+      <table className="token-list">
+        <tbody>
+          {list.map((t) => (
+            <tr key={t.id} className={t.id === selected ? 'on' : ''}>
+              <td><span className="dot" style={{ background: t.color }} /></td>
+              <td className="grow">
+                <button className="link" onClick={() => onPick(t)} title="Select it and move the map to it">{t.name}</button>
+                <div className="muted small">
+                  {[kindOf(t), t.owner != null && `${nameOf(t.owner)}'s`, t.hidden && 'hidden', fight?.order.some((o) => o.id === t.id) && 'in the fight']
+                    .filter(Boolean).join(' · ')}
+                </div>
+              </td>
+              <td className="muted small">{t.bar ? `${t.bar.value}/${t.bar.max}` : ''}</td>
+              <td className="muted small">{t.x},{t.y}</td>
+              <td>
+                <button className="btn small" title={t.hidden ? 'Show to Players' : 'Hide from Players'}
+                  onClick={() => send({ t: 'edit', id: t.id, patch: { hidden: !t.hidden } })}>{t.hidden ? 'Show' : 'Hide'}</button>
+              </td>
+              <td><button className="btn small" title="Take it off the map" onClick={() => { if (confirm(`Take ${t.name} off the map?`)) send({ t: 'remove', id: t.id }); }}>✕</button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 function TokenPanel({ t, rs, gm, send, tokens, fight, onClose }) {

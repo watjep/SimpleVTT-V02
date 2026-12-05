@@ -34,6 +34,7 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       .run(gameId, JSON.stringify(state), Date.now());
   };
   const game = (gameId) => db.q('SELECT id, room, ruleset_id AS ruleSetId FROM games WHERE id = ?').get(gameId);
+  const isPlayerHere = (gameId, accountId) => !!db.q("SELECT 1 FROM memberships WHERE game_id = ? AND account_id = ? AND role = 'player'").get(gameId, accountId);
 
   /** What one member sees of the table. */
   function view(state, member) {
@@ -46,7 +47,8 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       hotspots: state.map.hotspots.filter((h) => gm || (h.players && !fogged(state, h))),
     };
     const f = state.fight;
-    const sight = gm ? null : sightOf(state, member, rs);
+    const carried = state.map ? tokenLights(state, member.gameId, rs, gm) : [];
+    const sight = gm ? null : sightOf(state, member, rs, carried);
     const cellPx = (r) => { const g = state.map.grid; return [g.offsetX + r.x * g.size, g.offsetY + r.y * g.size, r.w * g.size, r.h * g.size]; };
     const visible = (r) => !sight || seesRect(sight, ...cellPx(r));
     if (map && !gm) map.hotspots = map.hotspots.filter(visible);
@@ -58,7 +60,9 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       fog: state.map && state.fog?.on ? { on: true, cells: state.fog.cells } : { on: false, cells: [] },
       areas: state.areas ?? [],
       weather: state.weather ?? { kind: 'none', strength: 2 },
-      vision: state.map && state.vision?.on ? { on: true, doors: state.doors ?? {}, viewers: sight ? sight.from : [] } : { on: false, doors: state.doors ?? {}, viewers: [] },
+      // `lights` are the lights tokens carry (a torch, a spell), on top of the map's own.
+      vision: state.map && state.vision?.on ? { on: true, doors: state.doors ?? {}, viewers: sight ? sight.from : [], lights: carried }
+        : { on: false, doors: state.doors ?? {}, viewers: [], lights: carried },
       tokens: state.tokens.filter(shows).map((t) => {
         const mine = t.owner === member.accountId;
         // Everyone sees a token's markers (conditions and effects) and auras; only the GM and its owner its state.
@@ -99,16 +103,39 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
   const sendState = (gameId, state) => broadcast(gameId, (m) => ({ t: 'state', ...view(state, m) }));
 
   // ---- Vision ----------------------------------------------------------------------------------------------
-  /** What a Player's tokens see on the map on show, or null when vision is off (they see everything). */
-  function sightOf(state, member, rs) {
+  /**
+   * What a Player sees on the map on show, or null when vision is off (they see everything): through the token
+   * they picked (member.viewing) when it is one of theirs, otherwise through all their tokens.
+   */
+  function sightOf(state, member, rs, carried = []) {
     if (!state.map || !state.vision?.on) return null;
     const g = state.map.grid;
-    const from = state.tokens.filter((t) => t.owner === member.accountId).map((t) => {
+    const own = state.tokens.filter((t) => t.owner === member.accountId);
+    const picked = own.filter((t) => t.id === member.viewing);
+    const from = (picked.length ? picked : own).map((t) => {
       const e = rs && t.entry && dataSets.get(game(member.gameId).ruleSetId, t.entry.id);
       const half = ((t.size ?? 1) * g.size) / 2;
       return { x: g.offsetX + t.x * g.size + half, y: g.offsetY + t.y * g.size + half, darkvision: e ? rs.visionOf(e.kind, e.data).darkvision : 0 };
     });
-    return { ...scene(mapScene(state), from), from };
+    return { ...scene({ ...mapScene(state), lights: [...(state.map.lights ?? []), ...carried] }, from), from };
+  }
+  /**
+   * The lights tokens carry, from their Data Set entries (the Rule Set's vision light), at each token's middle in
+   * map pixels. Hidden tokens' lights are left out for Players, so a light never gives away a hidden token.
+   */
+  function tokenLights(state, gameId, rs, gm) {
+    if (!rs) return [];
+    const g = state.map.grid, rsId = game(gameId).ruleSetId;
+    const out = [];
+    for (const t of state.tokens) {
+      if (!t.entry || (t.hidden && !gm)) continue;
+      const e = dataSets.get(rsId, t.entry.id);
+      const l = e && rs.visionOf(e.kind, e.data).light;
+      if (!l) continue;
+      const half = ((t.size ?? 1) * g.size) / 2;
+      out.push({ id: `token:${t.id}`, token: t.id, x: g.offsetX + t.x * g.size + half, y: g.offsetY + t.y * g.size + half, ...l });
+    }
+    return out;
   }
   /** The map on show as vision needs it: walls, doors, lights and its size in pixels. */
   const mapScene = (state) => ({ ...state.map, doors: state.doors ?? {}, width: state.map.width, height: state.map.height });
@@ -622,7 +649,7 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       const a = img ? db.q('SELECT width, height FROM assets WHERE id = ?').get(img) : null;
       const far = (k) => Math.max(0, ...(map.walls ?? []).flatMap((w) => [w[k + '1'], w[k + '2']]), ...(map.lights ?? []).map((l) => l[k]));
       state.map = { moduleId: mod.id, mapId: map.id, name: map.name, player: map.player, gm: map.gm, grid: map.grid, hotspots: map.hotspots,
-        dark: !!map.dark, walls: map.walls ?? [], lights: map.lights ?? [],
+        dark: !!map.dark, bounce: map.bounce ?? 50, walls: map.walls ?? [], lights: map.lights ?? [],
         width: a?.width || Math.max(far('x'), map.grid.size * 40), height: a?.height || Math.max(far('y'), map.grid.size * 30) };
       state.doors = {};
       state.areas = [];
@@ -642,7 +669,9 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       const gm = member.role === 'gm';
       if (!gm && e.ownerId !== member.accountId) throw new Error('You can only place your own characters.');
       const at = { x: cell(x) ?? 1, y: cell(y) ?? 1 };
-      state.tokens.push({ id: randomUUID(), name: e.title, entry: { kind: e.kind, id: e.id }, owner: gm ? null : member.accountId,
+      // A character given to a Player of this game stays theirs when the GM places it.
+      const owner = !gm ? member.accountId : (e.ownerId != null && e.ownerId !== member.accountId && isPlayerHere(member.gameId, e.ownerId) ? e.ownerId : null);
+      state.tokens.push({ id: randomUUID(), name: e.title, entry: { kind: e.kind, id: e.id }, owner,
         ...at, size: 1, hidden: false, color: COLORS[state.tokens.length % COLORS.length], ...freshState(rs, e) });
     },
     move(member, state, { id, x, y }) {
@@ -829,6 +858,8 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
 
   /** A new connection from a member of a game. */
   function connect(conn, member) {
+    // Each connection keeps its own `viewing`: the token a Player looks through (see sightOf).
+    member = { ...member, viewing: null };
     const c = { send: (s) => conn.send(s), member };
     const room = rooms.get(member.gameId) ?? new Set();
     rooms.set(member.gameId, room);
@@ -844,6 +875,13 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
         if (msg.t === 'roll') return roll(member, msg);
         if (msg.t === 'act') return act(member, msg);
         if (msg.t === 'rollTable') return rollTable(member, msg);
+        // A sheet changed (its light, darkvision): everyone gets the table again, worked out from the new sheet.
+        if (msg.t === 'refresh') return sendState(member.gameId, load(member.gameId));
+        // A Player picks the token they look through ({id}, or null for all of theirs); only they get a new view.
+        if (msg.t === 'view') {
+          member.viewing = typeof msg.id === 'string' ? msg.id : null;
+          return c.send(JSON.stringify({ t: 'state', ...view(load(member.gameId), member) }));
+        }
         if (msg.t === 'ping') {
           if (cell(msg.x) == null || cell(msg.y) == null) return;
           return broadcast(member.gameId, () => ({ t: 'ping', x: msg.x, y: msg.y, by: member.username }));

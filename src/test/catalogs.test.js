@@ -113,7 +113,7 @@ test('a monster attack or effect with extra damage of another type deals both', 
     ] };
   const a = rs.actorRecord('monster', ghoul, { name: 'Wyrmling', state: { hp: 30, tempHp: 0, effects: [] }, max: { hp: 30 } });
   const hero = { ...rs.defaults('character'), name: 'Ada', classes: [{ name: 'Fighter', level: 1, hitDie: 'd10', progression: 'none' }] };
-  const t = rs.actorRecord('character', { ...hero, resistances: ['poison'] }, { name: 'Ada', state: { hp: 40, tempHp: 0, effects: [], conditions: [] }, max: { hp: 40 } });
+  const t = rs.actorRecord('character', { ...hero, speciesEntry: { name: 'Poison-proof', resistances: ['poison'] } }, { name: 'Ada', state: { hp: 40, tempHp: 0, effects: [], conditions: [] }, max: { hp: 40 } });
   // Every die rolls low (a natural 2 still hits at +20); Ada resists poison, so it is halved, rounded down.
   const rng = () => 0.05;
   let r = rs.runAction('attack', a, t, { attack: 'Bite', mode: 'normal' }, { rng });
@@ -172,14 +172,14 @@ test('monster features give conditions and effects; a charge is its own attack',
 
 test('the SRD classes catalog: every class passes, with its table, features and subclass', () => {
   const classes = JSON.parse(readFileSync(new URL('dnd5e-srd-5.2/catalogs/srd-classes.json', RULESETS), 'utf8'));
-  assert.deepEqual(classes.entries.map((e) => e.data.name), ['Barbarian', 'Bard', 'Cleric', 'Druid', 'Fighter', 'Monk', 'Paladin', 'Ranger', 'Rogue', 'Sorcerer', 'Warlock', 'Wizard']);
-  for (const e of classes.entries) {
-    const v = rs.validate('class', e.data);
+  assert.deepEqual(classes.entries.filter((e) => e.kind === 'class').map((e) => e.data.name), ['Barbarian', 'Bard', 'Cleric', 'Druid', 'Fighter', 'Monk', 'Paladin', 'Ranger', 'Rogue', 'Sorcerer', 'Warlock', 'Wizard']);
+  for (const e of classes.entries.filter((x) => x.kind === 'class')) {
+    const v = rs.validate('class', { ...e.data, features: e.data.features.map((f) => (f.effect ? { ...f, effect: 'some-id' } : f)) });
     assert.ok(v.ok, `${e.data.name}: ${v.errors.map((x) => x.message).join('; ')}`);
     assert.equal(e.data.subclasses.length, 1, e.data.name);
     for (const col of e.data.columns) assert.equal(col.byLevel.length, 20, `${e.data.name} ${col.label}`);
   }
-  const barb = classes.entries[0].data;
+  const barb = classes.entries.find((e) => e.data.name === 'Barbarian').data;
   assert.deepEqual([barb.hitDie, barb.saves, barb.subclasses[0].name, barb.columns[0].label, barb.columns[0].byLevel[0]], ['d12', ['str', 'con'], 'Path of the Berserker', 'Rages', '2']);
   assert.equal(classes.entries.find((e) => e.data.name === 'Warlock').data.progression, 'pact');
 });

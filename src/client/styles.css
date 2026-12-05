@@ -104,6 +104,15 @@ table.grid code { white-space: pre-wrap; word-break: break-word; }
 .fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; display: grid; gap: 8px; }
 .record { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px 12px; }
 .record label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.record > .rec { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.record.rows { grid-template-columns: 1fr; gap: 4px; }
+.record.rows > label, .record.rows > .rec { min-height: 30px; }
+.record .shows { min-width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
+.form-row { display: grid; gap: 18px; align-items: start; }
+.form-col { display: grid; gap: 10px; align-content: start; min-width: 0; }
+.form-col .field { grid-template-columns: 130px minmax(0, 1fr); }
+.form-col .field.long { grid-template-columns: 1fr; }
+.form-col .field[data-path="abilities"], .form-col .field[data-path="abilityBoosts"], .form-col .field[data-path="saveProficiencies"], .form-col .field[data-path="skills"] { grid-template-columns: 1fr; }
 .checks { display: flex; flex-wrap: wrap; gap: 4px 14px; padding-top: 4px; }
 .checks label { display: flex; gap: 5px; align-items: center; }
 .list-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: start; border-left: 2px solid var(--line); padding-left: 8px; }
@@ -238,3 +247,41 @@ table.results td.mono { white-space: nowrap; width: 1%; }
 .list-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 0 14px 8px; font-size: 13px; }
 .list-tools label { display: flex; gap: 4px; align-items: center; }
 .list-tools select { max-width: 130px; }
+
+/* Entry editor on narrower screens: the side panel goes under the form, then the form's columns stack. */
+.content { container-type: inline-size; }
+@container (max-width: 1180px) {
+  .editor { grid-template-columns: minmax(0, 1fr); }
+  .side-panel { position: static; }
+}
+@container (max-width: 720px) {
+  .form-row { grid-template-columns: minmax(0, 1fr) !important; }
+}
+.form-col select, .form-col input:not([type="checkbox"]) { max-width: 100%; }
+
+/* The GM's token manager in Play */
+.token-manager { position: absolute; top: 58px; left: 10px; width: 440px; max-width: calc(100% - 20px); max-height: calc(100% - 80px); overflow: auto; z-index: 3; margin: 0; }
+.token-list { width: 100%; border-collapse: collapse; }
+.token-list td { padding: 4px 4px; border-top: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
+.token-list td.grow { width: 100%; white-space: normal; }
+.token-list tr.on td { background: rgba(216, 162, 74, 0.12); }
+.token-list .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.4); }
+.token-list .small { font-size: 12px; }
+.token-list button.link { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
+.token-list button.link:hover { color: var(--accent); text-decoration: underline; }
+
+/* A token's sheet, opened over the map in Play */
+.sheet-overlay { position: absolute; inset: 0; z-index: 5; background: rgba(0, 0, 0, 0.55); display: flex; padding: 16px; }
+.sheet-overlay .sheet-only { flex: 1; min-width: 0; background: var(--bg, #15171c); border: 1px solid var(--line); border-radius: var(--radius); overflow: auto; display: flex; }
+.sheet-overlay .sheet-only > .content { flex: 1; min-width: 0; }
+
+/* The game clock, top middle of the map in Play */
+.map-clock {
+  position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 2; display: grid; grid-template-columns: auto auto; align-items: center; gap: 6px 12px;
+  background: rgba(29, 32, 39, 0.92); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 10px; max-width: calc(100% - 20px);
+}
+.map-clock .mono { font-size: 15px; font-weight: 600; }
+/* The toolbar wraps before it reaches the clock in the middle. */
+.map-split.play .map-toolbar { max-width: calc(50% - 345px); min-width: 150px; }
+.map-clock .clock-buttons { display: grid; grid-template-columns: repeat(4, auto); gap: 4px; }
+.map-clock .clock-set { grid-column: 1 / -1; justify-content: center; }

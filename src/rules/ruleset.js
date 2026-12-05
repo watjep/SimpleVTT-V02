@@ -15,7 +15,8 @@
 //   clock      the game clock: seconds in a round of a fight, and the time a game starts at
 //   dice       the quick dice buttons at the table: [{label, formula}]
 // A token kind may also have `combat`: the roll it makes for initiative, a formula for initiative ties, and a
-// formula for how far it moves in a turn, and `vision`: a formula for how far it sees in the dark (feet).
+// formula for how far it moves in a turn, and `vision`: a formula for how far it sees in the dark (feet), and
+// `light`: {bright, dim (feet), color (#rrggbb or null)} formulas for the light it carries.
 // Any kind may have `area`: a formula giving the area it covers on a map ({shape: circle|cone|line|square, size,
 // width} in feet, or null), so a spell's area can be placed at the table.
 // See docs/ruleset-format.md for the full description.
@@ -80,6 +81,14 @@ export function loadRuleSet(json) {
     }
   }
   for (const id of Object.keys(tables)) if (!NAME_RE.test(id)) p(`table "${id}": its id must be a name`);
+
+  /** A spec with named types (types: {...}) replaced by what they stand for. */
+  const resolveType = (spec) => {
+    let s = spec;
+    const seen = new Set();
+    while (s && types[s.type] && !seen.has(s.type)) { seen.add(s.type); const { type, ...over } = s; s = { ...types[type], ...over, type: types[type].type }; }
+    return s;
+  };
 
   // Fields: walk every spec, checking its type and references.
   const checkSpec = (spec, where, stack = []) => {
@@ -163,6 +172,13 @@ export function loadRuleSet(json) {
     // Vision: how far the token sees without light (darkvision), in feet.
     if (k.vision) {
       c.vision = { darkvision: k.vision.darkvision ? compile(String(k.vision.darkvision), `${where} vision (darkvision)`, known) : null };
+      // The light the token carries (a torch, a spell): bright and dim radii in feet, and a color.
+      const l = k.vision.light;
+      if (l != null) {
+        if (typeof l !== 'object' || Array.isArray(l)) p(`${where} vision light: give {bright, dim, color} formulas`);
+        else c.vision.light = Object.fromEntries(['bright', 'dim', 'color'].filter((x) => l[x] != null)
+          .map((x) => [x, compile(String(l[x]), `${where} vision light (${x})`, known)]));
+      }
     }
     if (k.area) c.area = compile(String(k.area), `${where} area`, known);
     // The Data Sets list: fields it can sort by (besides the title) and filter by (enum fields).
@@ -180,6 +196,56 @@ export function loadRuleSet(json) {
         path: chk.path ?? null,
       });
     });
+    // Picking an entry in a ref field fills in the sheet: `path` names the ref ("classes.*.class"), `formula` returns
+    // the fields to set (and `row`, for the object that holds the ref) with `picked`, `row` and `index` known, and
+    // `then` returns more fields to set, worked out from the sheet once those are in (derived values included).
+    c.onPick = [];
+    (k.onPick ?? []).forEach((r, i) => {
+      const w = `${where} onPick ${i + 1}`;
+      if (typeof r?.path !== 'string' || typeof r.formula !== 'string') { p(`${w}: needs path and formula`); return; }
+      const path = r.path.split('.');
+      let spec = { type: 'object', fields: k.fields };
+      for (const part of path) {
+        const s = spec && resolveType(spec);
+        spec = part === '*' ? (s?.type === 'list' ? s.of : null) : (s?.type === 'object' ? s.fields[part] : null);
+      }
+      if (!spec || resolveType(spec).type !== 'ref') { p(`${w}: "${r.path}" is not a ref field`); return; }
+      if (r.byName != null && typeof r.byName !== 'string') p(`${w}: byName must be the name of the field beside the ref`);
+      c.onPick.push({
+        path, byName: r.byName ?? null, kind: resolveType(spec).kind ?? null,
+        formula: compile(r.formula, w, new Set([...known, 'picked', 'row', 'index'])),
+        then: r.then ? compile(r.then, `${w} (then)`, known) : null,
+      });
+    });
+    // Fields that follow a formula while they hold its value (Max HP follows the class average until it is typed in).
+    c.follow = [];
+    (k.follow ?? []).forEach((r, i) => {
+      const w = `${where} follow ${i + 1}`;
+      if (typeof r?.field !== 'string' || typeof r.formula !== 'string') { p(`${w}: needs field and formula`); return; }
+      const parts = r.field.split('.');
+      let spec = { type: 'object', fields: k.fields };
+      for (const part of parts) { const s = resolveType(spec); spec = s?.type === 'object' ? s.fields[part] : null; }
+      if (!spec) { p(`${w}: unknown field "${r.field}"`); return; }
+      const tree = compile(r.formula, w, known);
+      if (tree) c.follow.push({ path: parts, tree });
+    });
+    // The sheet's layout: rows of columns of field names; fields it leaves out follow underneath.
+    if (k.layout != null) {
+      if (!Array.isArray(k.layout)) p(`${where}: layout must be a list of rows`);
+      else {
+        for (const row of k.layout) {
+          if (!Array.isArray(row?.columns)) { p(`${where} layout: every row needs columns`); continue; }
+          for (const col of row.columns) for (const f of Array.isArray(col) ? col : []) if (!Object.hasOwn(k.fields, f)) p(`${where} layout: unknown field "${f}"`);
+        }
+      }
+    }
+    // A top-level field can offer its choices from a formula (`options`, a list of texts: a species' lineages) and
+    // show derived values beside its parts (`shows`: the final ability scores beside the point buy).
+    c.options = {};
+    for (const [f, spec] of Object.entries(k.fields)) {
+      if (spec?.options != null) { const t = compile(String(spec.options), `${where} field "${f}" (options)`, known); if (t) c.options[f] = t; }
+      for (const d of spec?.shows == null ? [] : [].concat(spec.shows)) if (!Object.hasOwn(derived, d)) p(`${where} field "${f}": shows unknown derived value "${d}"`);
+    }
     if (k.title && !Object.hasOwn(k.fields, k.title)) p(`${where}: title "${k.title}" is not one of its fields`);
     // Live state: fields a token keeps at the table (hit points, conditions), started from the entry by `initial`
     // and capped by `cap`, both formulas in the entry's scope.
@@ -450,6 +516,16 @@ export class RuleSet {
     return { values, errors };
   }
 
+  /** The choices a field with `options` offers for this value (refs resolved, as for derive): a list of texts. */
+  fieldOptions(kindId, field, value) {
+    const tree = this.compiled.kinds[kindId]?.options?.[field];
+    if (!tree) return null;
+    try {
+      const out = run(tree, this.entryScope(kindId, value));
+      return Array.isArray(out) ? out.filter((x) => typeof x === 'string' && x) : [];
+    } catch { return []; }
+  }
+
   /** The kind's checks on a cleaned value: [{path, message}]. */
   check(kindId, value) {
     const scope = this.entryScope(kindId, value);
@@ -519,11 +595,11 @@ export class RuleSet {
   }
 
   /**
-   * Replaces ref fields (ids of other entries) with those entries, two levels deep, for formulas that need them
+   * Replaces ref fields (ids of other entries) with those entries, three levels deep, for formulas that need them
    * (a character's spells, and the effect each spell puts on its target). `lookup(kind, id)` gives
    * {id, title, data} or null. Never store the result.
    */
-  withRefs(kindId, value, lookup, depth = 2) {
+  withRefs(kindId, value, lookup, depth = 3) {
     const walk = (spec, v) => {
       const s = this.resolve(spec);
       if (v == null) return v;
@@ -540,6 +616,101 @@ export class RuleSet {
     };
     const k = this.kind(kindId);
     return Object.fromEntries(Object.entries(value ?? {}).map(([f, v]) => [f, k.fields[f] ? walk(k.fields[f], v) : v]));
+  }
+
+  /**
+   * The ref fields an `onPick` rule watches that `next` points at a different entry than `prev` does (a class picked
+   * on a character's class row): [{rule, at (the path, list indexes as numbers), id}].
+   */
+  picksBetween(kindId, prev, next) {
+    const out = [];
+    (this.compiled.kinds[kindId]?.onPick ?? []).forEach((r, rule) => {
+      const walk = (parts, a, b, at) => {
+        if (!parts.length) { if (typeof b === 'string' && b && b !== a) out.push({ rule, at, id: b }); return; }
+        const [h, ...rest] = parts;
+        if (h === '*') { if (Array.isArray(b)) b.forEach((x, j) => walk(rest, Array.isArray(a) ? a[j] : undefined, x, [...at, j])); return; }
+        walk(rest, a?.[h], b?.[h], [...at, h]);
+      };
+      walk(r.path, prev, next, []);
+    });
+    return out;
+  }
+
+  /**
+   * Refs an `onPick` rule with `byName` watches that are empty while the field beside them names an entry (a class
+   * row that says "Fighter" but links no Class entry): [{rule, at, kind, name}].
+   */
+  unlinkedByName(kindId, value) {
+    const out = [];
+    (this.compiled.kinds[kindId]?.onPick ?? []).forEach((r, rule) => {
+      if (!r.byName) return;
+      const walk = (parts, v, at, holder) => {
+        if (!parts.length) { const name = holder?.[r.byName]; if (!v && typeof name === 'string' && name.trim()) out.push({ rule, at, kind: r.kind, name: name.trim() }); return; }
+        const [h, ...rest] = parts;
+        if (h === '*') { if (Array.isArray(v)) v.forEach((x, j) => walk(rest, x, [...at, j], x)); return; }
+        if (v && typeof v === 'object') walk(rest, v[h], [...at, h], v);
+      };
+      walk(r.path, value, [], value);
+    });
+    return out;
+  }
+
+  /**
+   * Fills in a sheet after an entry was picked in a ref field (see picksBetween): runs the rule's formula with
+   * `picked` (that entry's data, with id and title), `row` (the object holding the ref) and `index` (its place in
+   * the list), sets the fields it returns (`row` merges into the holder), then its `then` formula on the result.
+   * `lookup(kind, id)` gives the entries refs name, as for withRefs. Returns the cleaned new value.
+   */
+  applyPick(kindId, value, pick, picked, lookup) {
+    const r = this.compiled.kinds[kindId]?.onPick?.[pick.rule];
+    if (!r?.formula) return value;
+    const k = this.kind(kindId);
+    const at = pick.at.slice(0, -1);
+    const row = at.reduce((v, x) => v?.[x], value) ?? null;
+    const index = [...at].reverse().find((x) => typeof x === 'number') ?? null;
+    const setIn = (v, path, x) => {
+      if (!path.length) return x;
+      const [h, ...rest] = path;
+      const copy = Array.isArray(v) ? [...v] : { ...v };
+      copy[h] = setIn(v?.[h], rest, x);
+      return copy;
+    };
+    const setFields = (v, out) => {
+      let next = v;
+      if (out && typeof out === 'object') {
+        for (const [f, x] of Object.entries(out)) {
+          if (f === 'row' && at.length) next = setIn(next, at, { ...(at.reduce((y, p) => y?.[p], next) ?? {}), ...x });
+          else if (Object.hasOwn(k.fields, f)) next = { ...next, [f]: x };
+        }
+      }
+      return next;
+    };
+    const scopeOf = (v) => this.entryScope(kindId, this.withRefs(kindId, v, lookup));
+    let next = setFields(value, run(r.formula, scopeOf(value).child({ picked, row, index })));
+    next = this.clean(kindId, next).value;
+    if (r.then) next = this.clean(kindId, setFields(next, run(r.then, scopeOf(next)))).value;
+    return next;
+  }
+
+  /**
+   * After an edit from `prev` to `next`: each field a `follow` rule names that held its formula's value before the
+   * edit takes the formula's new value (Max HP keeps up with the class levels and Constitution until it is typed in).
+   * `lookup` resolves refs, as for withRefs. Returns the cleaned new value (or `next` when nothing follows).
+   */
+  followChanges(kindId, prev, next, lookup) {
+    const rules = this.compiled.kinds[kindId]?.follow ?? [];
+    if (!rules.length || !prev) return next;
+    const at = (v, path) => path.reduce((x, p) => x?.[p], v);
+    const setIn = (v, path, x) => (path.length ? { ...v, [path[0]]: setIn(v?.[path[0]], path.slice(1), x) } : x);
+    const valueOf = (tree, v) => { try { return run(tree, this.entryScope(kindId, this.withRefs(kindId, v, lookup))); } catch { return undefined; } };
+    let out = next;
+    for (const r of rules) {
+      const was = valueOf(r.tree, prev);
+      if (was == null || at(prev, r.path) !== was || at(next, r.path) !== was) continue;
+      const now = valueOf(r.tree, out);
+      if (now != null && now !== was) out = setIn(out, r.path, now);
+    }
+    return out === next ? next : this.clean(kindId, out).value;
   }
 
   /**
@@ -671,14 +842,23 @@ export class RuleSet {
     return { initiative: c.initiative, tiebreak: num(c.tiebreak) ?? 0, speed: num(c.speed) };
   }
 
-  /** How a token of this kind sees: {darkvision: feet}. Kinds without `vision` see nothing in the dark. */
+  /**
+   * How a token of this kind sees, and the light it carries: {darkvision: feet, light: {bright, dim (feet), color}
+   * or null}. Kinds without `vision` see nothing in the dark and carry no light.
+   */
   visionOf(kindId, value) {
     const v = this.compiled.kinds[kindId]?.vision;
-    if (!v?.darkvision) return { darkvision: 0 };
-    try {
-      const n = run(v.darkvision, this.entryScope(kindId, value));
-      return { darkvision: typeof n === 'number' && Number.isFinite(n) ? Math.max(0, n) : 0 };
-    } catch { return { darkvision: 0 }; }
+    const feet = (n) => (typeof n === 'number' && Number.isFinite(n) ? Math.min(1000, Math.max(0, n)) : 0);
+    let scope = null;
+    const at = (tree) => { try { return run(tree, scope ??= this.entryScope(kindId, value)); } catch { return null; } };
+    const darkvision = v?.darkvision ? feet(at(v.darkvision)) : 0;
+    let light = null;
+    if (v?.light) {
+      const bright = v.light.bright ? feet(at(v.light.bright)) : 0, dim = v.light.dim ? feet(at(v.light.dim)) : 0;
+      const c = v.light.color ? at(v.light.color) : null;
+      if (bright + dim > 0) light = { bright, dim, color: typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c) ? c : null };
+    }
+    return { darkvision, light };
   }
 
   /** Whether entries of a kind can have an area on the map. */

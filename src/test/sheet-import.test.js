@@ -63,7 +63,7 @@ test('a D&D Beyond druid sheet becomes a valid 5e character', () => {
   assert.deepEqual(r.problems, []);
   const v = r.value;
   assert.equal(v.name, 'Smog');
-  assert.deepEqual(v.classes, [{ name: 'Druid', subclass: '', level: 3, hitDie: 'd8', progression: 'full' }]);
+  assert.deepEqual(v.classes, [{ class: null, name: 'Druid', subclass: '', level: 3, hitDie: 'd8', progression: 'full' }]);
   assert.deepEqual(v.abilities, { str: 8, dex: 14, con: 16, int: 10, wis: 17, cha: 8 });
   assert.equal(v.saveProficiencies.wis, true);
   assert.equal(v.saveProficiencies.str, false);
