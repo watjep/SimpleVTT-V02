@@ -49,6 +49,10 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
     const f = state.fight;
     const carried = state.map ? tokenLights(state, member.gameId, rs, gm) : [];
     const sight = gm ? null : sightOf(state, member, rs, carried);
+    // The GM looking through a token they picked (member.viewing): what it sees, shown to the GM alone. The GM is
+    // still sent every token; the map darkens and hides the rest.
+    const gmToken = gm && state.map && member.viewing ? state.tokens.find((t) => t.id === member.viewing) : null;
+    const gmSight = gmToken ? sightFrom(state, member, rs, carried, [gmToken]) : null;
     const cellPx = (r) => { const g = state.map.grid; return [g.offsetX + r.x * g.size, g.offsetY + r.y * g.size, r.w * g.size, r.h * g.size]; };
     const visible = (r) => !sight || seesRect(sight, ...cellPx(r));
     if (map && !gm) map.hotspots = map.hotspots.filter(visible);
@@ -61,8 +65,8 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       areas: state.areas ?? [],
       weather: state.weather ?? { kind: 'none', strength: 2 },
       // `lights` are the lights tokens carry (a torch, a spell), on top of the map's own.
-      vision: state.map && state.vision?.on ? { on: true, doors: state.doors ?? {}, viewers: sight ? sight.from : [], lights: carried }
-        : { on: false, doors: state.doors ?? {}, viewers: [], lights: carried },
+      vision: { on: !!(state.map && state.vision?.on), doors: state.doors ?? {}, viewers: (gmSight ?? sight)?.from ?? [], lights: carried,
+        as: gmToken ? gmToken.id : null },
       tokens: state.tokens.filter(shows).map((t) => {
         const mine = t.owner === member.accountId;
         // Everyone sees a token's markers (conditions and effects) and auras; only the GM and its owner its state.
@@ -109,10 +113,14 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
    */
   function sightOf(state, member, rs, carried = []) {
     if (!state.map || !state.vision?.on) return null;
-    const g = state.map.grid;
     const own = state.tokens.filter((t) => t.owner === member.accountId);
     const picked = own.filter((t) => t.id === member.viewing);
-    const from = (picked.length ? picked : own).map((t) => {
+    return sightFrom(state, member, rs, carried, picked.length ? picked : own);
+  }
+  /** What some tokens see together: a scene with their sight and the map's and the carried lights. */
+  function sightFrom(state, member, rs, carried, tokens) {
+    const g = state.map.grid;
+    const from = tokens.map((t) => {
       const e = rs && t.entry && dataSets.get(game(member.gameId).ruleSetId, t.entry.id);
       const half = ((t.size ?? 1) * g.size) / 2;
       return { x: g.offsetX + t.x * g.size + half, y: g.offsetY + t.y * g.size + half, darkvision: e ? rs.visionOf(e.kind, e.data).darkvision : 0 };
@@ -406,6 +414,19 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       gmOnly(member);
       if (!['none', 'rain', 'snow', 'fog', 'ash'].includes(kind)) throw new Error('Unknown weather.');
       state.weather = { kind, strength: [1, 2, 3].includes(strength) ? strength : 2 };
+    },
+    /**
+     * The GM changes the map on show for this table only (its module stays as it is): {dark} makes it a dark map
+     * or a lit one, {bounce} 0-100 sets how much light bounces off walls.
+     */
+    mapFx(member, state, { dark, bounce }) {
+      gmOnly(member);
+      if (!state.map) throw new Error('Show a map first.');
+      if (dark !== undefined) state.map.dark = !!dark;
+      if (bounce !== undefined) {
+        if (!Number.isFinite(bounce) || bounce < 0 || bounce > 100) throw new Error('Light bounce is 0 to 100.');
+        state.map.bounce = Math.round(bounce);
+      }
     },
     /** The GM turns vision (walls, light and darkness) on or off for Players: {on}. */
     vision(member, state, { on }) {

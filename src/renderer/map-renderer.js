@@ -21,8 +21,11 @@ const DEFAULT_GRID = { size: 50, offsetX: 0, offsetY: 0, feet: 5, show: true, co
 const BLANK = { width: 30 * 50, height: 20 * 50 }; // the area drawn when a map has no image
 const PING_MS = 1600;
 
-import { scene, inside, sight, blockers } from '../shared/vision.js';
+import { scene, inside, sight, blockers, seesRect } from '../shared/vision.js';
 import { bounceLights } from '../shared/bounce.js';
+
+/** How bright dim light is, `f` of the way from a light's bright edge (0) to its outer edge (1): fast falloff. */
+const dimLevel = (f) => 0.6 * (1 - Math.min(1, Math.max(0, f))) ** 2.2;
 import { outline, circleOf } from '../shared/areas.js';
 
 export class MapRenderer {
@@ -115,6 +118,7 @@ export class MapRenderer {
    *   dark     the map is dark: only lights (and darkvision) light it
    *   walls    [{id, x1, y1, x2, y2, door}]; doors {wallId: open}; lights [{id, x, y, bright, dim}] (feet)
    *   viewers  [{x, y, darkvision (feet)}]: the Player's tokens
+ *   as       a token id while the GM looks through it: the map is drawn as that token sees it
  *   bounce   0-100, how strong light bounced off walls is on a dark map (default 50; looks only)
    *   edit     {draft: {x, y} or null, selected: id} while the Module Editor draws walls and lights
    */
@@ -183,8 +187,9 @@ export class MapRenderer {
   tokenAt(e) {
     const p = this.mapPoint(e);
     const g = this.grid;
-    for (let i = this.tokens.length - 1; i >= 0; i--) {
-      const t = this.tokens[i];
+    const tokens = this.shownTokens();
+    for (let i = tokens.length - 1; i >= 0; i--) {
+      const t = tokens[i];
       const n = t.size ?? 1;
       const x0 = g.offsetX + t.x * g.size, y0 = g.offsetY + t.y * g.size;
       if (p.x >= x0 && p.x < x0 + n * g.size && p.y >= y0 && p.y < y0 + n * g.size) return t;
@@ -464,7 +469,7 @@ export class MapRenderer {
     for (const li of sc.lights) {
       const d = Math.hypot(px - li.x, py - li.y);
       if (d > li.bright + li.dim || !inside(px, py, li.poly)) continue;
-      level = Math.max(level, d <= li.bright ? 1 : 0.6 - 0.3 * (d - li.bright) / Math.max(1, li.dim));
+      level = Math.max(level, d <= li.bright ? 1 : dimLevel((d - li.bright) / Math.max(1, li.dim)));
       if (level >= 1) break;
     }
     let bounced = 0;
@@ -526,14 +531,21 @@ export class MapRenderer {
         x.scale(k, k);
         x.globalCompositeOperation = 'destination-out';
         const path = (poly) => { x.beginPath(); for (let i = 0; i < poly.length; i += 2) (i ? x.lineTo : x.moveTo).call(x, poly[i], poly[i + 1]); x.closePath(); };
-        const glow = (cx, cy, bright, dim, strength = 1) => {
+        // A light: full inside its bright radius; its dim light starts at 60% and falls off fast, to nothing at
+        // its edge (`fade` off keeps it even, as darkvision is).
+        const glow = (cx, cy, bright, dim, strength = 1, fade = true) => {
           const r = bright + dim;
           if (r <= 0) return;
           const gr = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+          const e = Math.min(1, bright / r);
           gr.addColorStop(0, `rgba(0,0,0,${strength})`);
-          gr.addColorStop(Math.min(1, bright / r), `rgba(0,0,0,${strength})`);
-          gr.addColorStop(Math.min(1, bright / r + 0.001), `rgba(0,0,0,${strength * 0.6})`);
-          gr.addColorStop(1, `rgba(0,0,0,${dim > 0 ? strength * 0.45 : strength})`);
+          gr.addColorStop(e, `rgba(0,0,0,${strength})`);
+          if (dim > 0 && fade) {
+            for (const f of [0.001, 0.25, 0.5, 0.75, 1]) gr.addColorStop(Math.min(1, e + (1 - e) * f), `rgba(0,0,0,${strength * dimLevel(f)})`);
+          } else {
+            gr.addColorStop(Math.min(1, e + 0.001), `rgba(0,0,0,${strength * 0.6})`);
+            gr.addColorStop(1, `rgba(0,0,0,${dim > 0 ? strength * 0.45 : strength})`);
+          }
           x.fillStyle = gr;
           x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fill();
         };
@@ -554,7 +566,7 @@ export class MapRenderer {
           for (const v of sc.viewers) {
             x.save(); path(v.poly); x.clip();
             lit();
-            if (sc.dark && v.darkvision > 0) glow(v.x, v.y, 0, v.darkvision, 0.75);
+            if (sc.dark && v.darkvision > 0) glow(v.x, v.y, 0, v.darkvision, 0.75, false);
             x.restore();
           }
         } else lit();
@@ -684,12 +696,26 @@ export class MapRenderer {
     }
   }
 
+  /**
+   * The tokens to draw. While the GM looks through a token (lighting.as), only the tokens it sees, itself and the
+   * one being dragged; a Player is only sent what they see, so for them it is every token.
+   */
+  shownTokens() {
+    const l = this.lighting;
+    if (!l?.as) return this.tokens;
+    const sc = this.sightScene();
+    const g = this.grid;
+    return this.tokens.filter((t) => t.id === l.as || t.id === this.drag?.token?.id
+      || seesRect(sc, g.offsetX + t.x * g.size, g.offsetY + t.y * g.size, (t.size ?? 1) * g.size, (t.size ?? 1) * g.size));
+  }
+
   drawTokens(scale) {
     const { ctx } = this;
     const g = this.grid;
     const d = this.drag;
+    const tokens = this.shownTokens();
     // Auras first, under every token: a soft circle {radius (ft), color} reaching that far past the token's edge.
-    for (const t of this.tokens) {
+    for (const t of tokens) {
       if (!t.auras?.length) continue;
       const n = t.size ?? 1;
       const at = d?.mode === 'token' && d.moved && d.token.id === t.id && t.movable ? d.cell : t;
@@ -725,7 +751,7 @@ export class MapRenderer {
         ctx.restore();
       }
     }
-    for (const t of this.tokens) {
+    for (const t of tokens) {
       const n = t.size ?? 1;
       const at = d?.mode === 'token' && d.moved && d.token.id === t.id && t.movable ? d.cell : t;
       const cx = g.offsetX + (at.x + n / 2) * g.size;
@@ -734,7 +760,10 @@ export class MapRenderer {
       ctx.save();
       // A token in the dark fades: the less light where it stands, the more see-through (a Player's own tokens
       // less so, so they can find them).
-      const shade = 0.3 + 0.7 * this.lightLevel(cx, cy);
+      // Creatures nobody plays (monsters, NPCs: no owner) fade further and darken too, so one in dim light lurks.
+      const level = this.lightLevel(cx, cy);
+      const mob = t.owner == null;
+      const shade = mob ? 0.1 + 0.9 * level ** 1.5 : 0.3 + 0.7 * level; // a monster at the far edge of dim light: 90% see-through
       ctx.globalAlpha = (t.hidden ? 0.45 : 1) * (t.mine ? Math.max(0.55, shade) : shade);
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -763,6 +792,12 @@ export class MapRenderer {
         ctx.textBaseline = 'middle';
         ctx.fillStyle = '#111';
         ctx.fillText(label, cx, cy + 1);
+      }
+      if (mob && level < 1) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r + 1, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(8, 9, 12, ${(0.7 * (1 - level)).toFixed(3)})`;
+        ctx.fill();
       }
       if (t.name && scale * g.size > 28) {
         ctx.font = `600 ${Math.max(9, g.size * 0.22)}px system-ui, sans-serif`;

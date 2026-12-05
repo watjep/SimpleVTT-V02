@@ -109,6 +109,7 @@ function Table({ game, rs, session }) {
   const lookThrough = (id) => { setViewing(id); send({ t: 'view', id }); };
   // A new connection starts seeing through all of a Player's tokens, so tell it again after a reconnect.
   useEffect(() => { if (st.status === 'open' && viewing) send({ t: 'view', id: viewing }); }, [st.status]);
+  const [fx, setFx] = useState(false); // the GM's map effects dialog is open
   const [sheet, setSheet] = useState(null); // {kind, id}: the Data Set entry of a double-clicked token, open over the map
   useEffect(() => {
     const key = (e) => { if (e.key === 'Escape') setAreaDraft(null); };
@@ -117,6 +118,8 @@ function Table({ game, rs, session }) {
   }, []);
   const canvas = useRef(null);
   const gm = st.role === 'gm';
+  // The GM sees through the token they select (its sight and light), and the usual GM view with none selected.
+  useEffect(() => { if (gm && st.status === 'open') send({ t: 'view', id: selected ?? null }); }, [gm, selected, st.status]);
 
   useEffect(() => listen((m) => { if (m.t === 'ping') canvas.current?.renderer?.ping(m.x, m.y); }), []);
 
@@ -126,8 +129,9 @@ function Table({ game, rs, session }) {
     return { ...t, movable: gm || t.mine, bar: bar && typeof t.max?.[bar] === 'number' ? { value: t.state[bar], max: t.max[bar] } : null };
   }), [st.tokens, gm, rs]);
   const fog = useMemo(() => st.fog && { ...st.fog, gm }, [st.fog, gm]);
+  // While the GM looks through a selected token (vision.as), the map is drawn as that token sees it.
   const lighting = useMemo(() => st.map && st.vision && {
-    on: st.vision.on, gm, dark: !!st.map.dark, bounce: st.map.bounce, walls: st.map.walls ?? [], lights: [...(st.map.lights ?? []), ...(st.vision.lights ?? [])], doors: st.vision.doors, viewers: st.vision.viewers,
+    on: st.vision.on || !!st.vision.as, gm: gm && !st.vision.as, as: st.vision.as ?? null, dark: !!st.map.dark, bounce: st.map.bounce, walls: st.map.walls ?? [], lights: [...(st.map.lights ?? []), ...(st.vision.lights ?? [])], doors: st.vision.doors, viewers: st.vision.viewers,
   }, [st.map, st.vision, gm]);
   const sel = st.tokens.find((t) => t.id === selected);
   const map = st.map;
@@ -172,7 +176,11 @@ function Table({ game, rs, session }) {
             setSpot(h ?? null);
             setSelected(null);
           }} />
-        <Clock gm={gm} send={send} clock={st.clock} roundSeconds={st.roundSeconds} fight={!!st.fight} />
+        <Clock gm={gm} send={send} clock={st.clock} roundSeconds={st.roundSeconds} fight={!!st.fight}
+          fx={gm && map ? { open: fx, toggle: () => setFx(!fx) } : null} />
+        {gm && map && fx && (
+          <MapFx send={send} map={map} weather={st.weather} vision={st.vision} fog={st.fog} fogTool={fogTool} setFogTool={setFogTool} onClose={() => setFx(false)} />
+        )}
         <div className="map-toolbar">
           <strong>{game.room}</strong>
           <span className="muted">{map ? map.name : 'No map on show'}</span>
@@ -227,9 +235,6 @@ function Table({ game, rs, session }) {
         {gm && <RollTables rs={rs} send={send} />}
         {gm && <ShowMap rs={rs} send={send} map={map} fight={!!st.fight} />}
         {map && <Areas rs={rs} gm={gm} send={send} areas={st.areas ?? []} tokens={st.tokens} grid={map.grid} accountId={st.accountId} draft={areaDraft} setDraft={setAreaDraft} />}
-        {gm && map && <Weather send={send} weather={st.weather} />}
-        {gm && map && <Vision send={send} map={map} vision={st.vision} />}
-        {gm && map && <Fog send={send} fog={st.fog} tool={fogTool} setTool={setFogTool} />}
         <AddToken rs={rs} gm={gm} session={session} send={send} />
         {sel && <TokenPanel key={sel.id} t={sel} rs={rs} gm={gm} send={send} tokens={st.tokens} fight={st.fight} onClose={() => setSelected(null)} />}
         <Dice gm={gm} send={send} rolls={st.rolls} presets={rs.dice} />
@@ -243,7 +248,7 @@ const two = (n) => String(n).padStart(2, '0');
 export const clockText = (s = 0) => `Day ${Math.floor(s / 86400) + 1} · ${two(Math.floor((s % 86400) / 3600))}:${two(Math.floor((s % 3600) / 60))}:${two(s % 60)}`;
 
 /** The game clock; the GM moves it on, and effects run down as rounds pass. */
-function Clock({ gm, send, clock, roundSeconds = 6, fight }) {
+function Clock({ gm, send, clock, roundSeconds = 6, fight, fx = null }) {
   const [setting, setSetting] = useState(null); // {day, time: 'HH:MM:SS'} while the GM types a time
   if (clock == null) return null;
   const startSet = () => setSetting({ day: Math.floor(clock / 86400) + 1, time: clockText(clock).split(' · ')[1] });
@@ -259,6 +264,11 @@ function Clock({ gm, send, clock, roundSeconds = 6, fight }) {
   return (
     <div className="map-clock">
       <span className="row" style={{ gap: 6 }}><SkyIcon seconds={clock} /><span className="mono">{clockText(clock)}</span></span>
+      {fx && (
+        <button className={`btn fx-button${fx.open ? ' primary' : ''}`} title="Map effects: weather, vision, fog of war, darkness and bounced light" onClick={fx.toggle}>
+          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" fill="currentColor" /></svg>
+        </button>
+      )}
       {gm && !fight && (
         <div className="clock-buttons">
           {steps.map(([label, sec]) => <button key={label} className="btn small" onClick={() => send({ t: 'advanceClock', seconds: sec })}>+{label}</button>)}
@@ -563,6 +573,38 @@ function Weather({ send, weather }) {
           </select>
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * The GM's map effects, in a dialog under the clock: weather, vision, fog of war, and the map on show's darkness
+ * and bounced light (for this table only; the module keeps its own).
+ */
+function MapFx({ send, map, weather, vision, fog, fogTool, setFogTool, onClose }) {
+  const [bounce, setBounce] = useState(map.bounce ?? 50);
+  useEffect(() => setBounce(map.bounce ?? 50), [map.bounce]);
+  const sendBounce = () => { if (bounce !== (map.bounce ?? 50)) send({ t: 'mapFx', bounce }); };
+  return (
+    <div className="card map-fx">
+      <div className="row"><strong className="grow">Map effects</strong><button className="btn small" onClick={onClose}>✕</button></div>
+      <Weather send={send} weather={weather} />
+      <div className="card">
+        <div className="row">
+          <h4 className="grow" style={{ margin: 0 }}>Darkness</h4>
+          <label className="row" style={{ gap: 4 }} title="Only lights and darkvision show on a dark map">
+            <input type="checkbox" checked={!!map.dark} onChange={(e) => send({ t: 'mapFx', dark: e.target.checked })} />Dark map
+          </label>
+        </div>
+        <label className="row" style={{ gap: 6, marginTop: 8, opacity: map.dark ? 1 : 0.5 }} title="Light bounced off walls: a soft glow near lit walls and around corners. Looks only.">
+          <span>Light bounce</span>
+          <input className="grow" type="range" min={0} max={100} step={5} value={bounce} disabled={!map.dark}
+            onChange={(e) => setBounce(Number(e.target.value))} onPointerUp={sendBounce} onKeyUp={sendBounce} onBlur={sendBounce} />
+          <span className="mono" style={{ width: 40, textAlign: 'right' }}>{bounce}%</span>
+        </label>
+      </div>
+      <Vision send={send} map={map} vision={vision} />
+      <Fog send={send} fog={fog} tool={fogTool} setTool={setFogTool} />
     </div>
   );
 }

@@ -489,6 +489,21 @@ test('the table: walls, doors, light and vision', async () => {
     assert.equal(ps.vision.viewers.length, 1);
     p.send({ t: 'view', id: null });
     await p.next('state');
+    // The GM looks through any token they pick, and back to the GM view with none.
+    g.send({ t: 'view', id: mine.id });
+    let gs2 = await stateOf(g, (m) => m.vision.as === mine.id);
+    assert.equal(gs2.vision.viewers.length, 1);
+    assert.ok(gs2.tokens.some((t) => t.name === 'Lurker'), 'the GM is still sent every token');
+    g.send({ t: 'view', id: null });
+    gs2 = await stateOf(g, (m) => m.vision.as === null);
+    assert.equal(gs2.vision.viewers.length, 0);
+    // Map effects for this table: darkness and bounced light.
+    g.send({ t: 'mapFx', bounce: 80 });
+    gs2 = await stateOf(g, (m) => m.map.bounce === 80);
+    g.send({ t: 'mapFx', bounce: 300 });
+    assert.match((await g.next('error')).message, /0 to 100/);
+    p.send({ t: 'mapFx', dark: false });
+    assert.match((await p.next('error')).message, /Only the GM/);
     // A torch on Haku's sheet: the token carries the light, and the GM sees it too.
     const sheetNow = (await player.call('GET', `/api/datasets/${RS}/entry/${playerCharId}`)).body;
     const lit = await player.call('PUT', `/api/datasets/${RS}/entry/${playerCharId}`, { data: { ...sheetNow.data, lightSource: 'torch', lightColor: 'warm' }, version: sheetNow.version });
