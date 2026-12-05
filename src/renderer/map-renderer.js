@@ -460,14 +460,19 @@ export class MapRenderer {
     const playerView = l.on && !l.gm;
     if (playerView || (l.gm && l.dark)) {
       const sc = this.sightScene();
+      // Soft shadow edges: the mask is blurred by about a third of a grid cell. It has a dark border three times
+      // as wide as the blur, so the map's own edges stay dark.
+      const k = 0.5;
+      const soft = Math.max(2, Math.round((this.grid.size ?? 50) * k * 0.35));
+      const pad = soft * 3;
       if (!this.lightMask.canvas) {
-        const k = 0.5;
         const c = document.createElement('canvas');
-        c.width = Math.max(1, Math.ceil(m.width * k)); c.height = Math.max(1, Math.ceil(m.height * k));
+        c.width = Math.max(1, Math.ceil(m.width * k)) + pad * 2; c.height = Math.max(1, Math.ceil(m.height * k)) + pad * 2;
         const x = c.getContext('2d');
-        x.scale(k, k);
         x.fillStyle = 'rgb(13,14,17)';
-        x.fillRect(0, 0, m.width, m.height);
+        x.fillRect(0, 0, c.width, c.height);
+        x.translate(pad, pad);
+        x.scale(k, k);
         x.globalCompositeOperation = 'destination-out';
         const path = (poly) => { x.beginPath(); for (let i = 0; i < poly.length; i += 2) (i ? x.lineTo : x.moveTo).call(x, poly[i], poly[i + 1]); x.closePath(); };
         const glow = (cx, cy, bright, dim, strength = 1) => {
@@ -493,12 +498,22 @@ export class MapRenderer {
             x.restore();
           }
         } else lit();
-        this.lightMask.canvas = c;
+        let out = c;
+        const b = document.createElement('canvas');
+        b.width = c.width; b.height = c.height;
+        const bx = b.getContext('2d');
+        if ('filter' in bx) { // browsers without canvas filters keep hard edges
+          bx.filter = `blur(${soft}px)`;
+          bx.drawImage(c, 0, 0);
+          out = b;
+        }
+        this.lightMask.canvas = out;
       }
       ctx.save();
       ctx.globalAlpha = playerView ? 1 : 0.45;
       ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(this.lightMask.canvas, 0, 0, m.width, m.height);
+      const mc = this.lightMask.canvas;
+      ctx.drawImage(mc, pad, pad, mc.width - pad * 2, mc.height - pad * 2, 0, 0, m.width, m.height);
       ctx.restore();
       // Colored lights tint what they light (only what the Player's tokens see, in a Player's view).
       const colored = sc.lights.filter((li) => li.color);
