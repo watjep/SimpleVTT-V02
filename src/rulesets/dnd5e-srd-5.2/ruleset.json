@@ -713,14 +713,14 @@
       "fields": {
         "name": { "type": "text", "label": "Name", "max": 80, "required": true },
         "player": { "type": "text", "label": "Player", "max": 60 },
-        "speciesEntry": { "type": "ref", "kind": "species", "label": "Species (its rules apply)" },
-        "species": { "type": "text", "label": "Species (without an entry)", "max": 60 },
+        "speciesEntry": { "type": "ref", "kind": "species", "label": "Species" },
+        "species": { "type": "text", "label": "Species name", "max": 60, "hidden": true },
         "speciesOption": { "type": "text", "label": "Lineage, ancestry or legacy", "max": 60,
           "options": "if typeOf(speciesEntry) != 'record' then [] else map(speciesEntry.options ?? [], o => o.name)" },
         "size": { "type": "enum", "enum": "size", "label": "Size", "default": "medium" },
         "darkvision": { "type": "int", "label": "Darkvision (ft.) besides the species'", "min": 0, "max": 300, "default": 0 },
-        "backgroundEntry": { "type": "ref", "kind": "background", "label": "Background (its rules apply)" },
-        "background": { "type": "text", "label": "Background (without an entry)", "max": 60 },
+        "backgroundEntry": { "type": "ref", "kind": "background", "label": "Background" },
+        "background": { "type": "text", "label": "Background name", "max": 60, "hidden": true },
         "alignment": { "type": "text", "label": "Alignment", "max": 40 },
         "xp": { "type": "int", "label": "Experience points", "min": 0, "max": 1000000 },
         "classes": {
@@ -729,8 +729,8 @@
           "of": {
             "type": "object", "label": "Class",
             "fields": {
-              "class": { "type": "ref", "kind": "class", "label": "Class entry (its rules apply)" },
-              "name": { "type": "text", "label": "Class (without an entry)", "max": 40 },
+              "class": { "type": "ref", "kind": "class", "label": "Class" },
+              "name": { "type": "text", "label": "Class name", "max": 40, "hidden": true },
               "subclass": { "type": "text", "label": "Subclass", "max": 60 },
               "level": { "type": "int", "label": "Level", "min": 1, "max": 20, "default": 1 },
               "hitDie": { "type": "enum", "enum": "hitDie", "label": "Hit die", "default": "d8" },
@@ -800,7 +800,7 @@
       ],
       "layout": [
         { "columns": [
-          ["name", "player", "speciesEntry", "species", "speciesOption", "size", "backgroundEntry", "background", "alignment", "xp", "darkvision"],
+          ["name", "player", "speciesEntry", "speciesOption", "size", "backgroundEntry", "alignment", "xp", "darkvision"],
           ["classes"]
         ] },
         { "columns": [

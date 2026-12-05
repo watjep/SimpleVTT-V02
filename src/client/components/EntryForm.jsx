@@ -53,12 +53,14 @@ export default function EntryForm({ ruleSet, kind, value, onChange, errors = [],
       onChange={(v) => onChange({ ...value, [name]: v })} />
   );
   const placed = new Set((k.layout ?? []).flatMap((row) => (row.columns ?? []).flat()));
-  const rest = Object.keys(k.fields).filter((f) => !placed.has(f));
+  // Fields marked `hidden` keep their values (imports and name links use them) but are not on the form.
+  const shown = (f) => k.fields[f] && !k.fields[f].hidden;
+  const rest = Object.keys(k.fields).filter((f) => !placed.has(f) && shown(f));
   return (
     <div className="form">
       {(k.layout ?? []).map((row, i) => (
         <div key={i} className="form-row" style={{ gridTemplateColumns: (row.widths ?? row.columns.map(() => 1)).map((w) => `minmax(0, ${w}fr)`).join(' ') }}>
-          {row.columns.map((col, j) => <div key={j} className="form-col">{col.filter((f) => k.fields[f]).map(field)}</div>)}
+          {row.columns.map((col, j) => <div key={j} className="form-col">{col.filter(shown).map(field)}</div>)}
         </div>
       ))}
       {rest.map(field)}
@@ -132,7 +134,7 @@ function Input({ ruleSet, spec: s, path, value, onChange, errs, invalid, ctx = {
     case 'object':
       return (
         <div className="fieldset">
-          {Object.entries(s.fields).map(([f, spec]) => (
+          {Object.entries(s.fields).filter(([, spec]) => !spec.hidden).map(([f, spec]) => (
             <Field key={f} ruleSet={ruleSet} spec={spec} path={`${path}.${f}`} value={value?.[f]} errs={errs}
               onChange={(v) => onChange({ ...value, [f]: v })} />
           ))}

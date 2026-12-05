@@ -245,6 +245,8 @@ title (a class row that says "Fighter") is linked to that entry when the sheet i
   values beside each part (signed when the derived value has `"format": "signed"`).
 - `pointBuy` (on a record of numbers): `{ "points": 27, "costs": { "8": 0, ..., "15": 9 } }` gives the field a
   point-buy editor (with a switch to type scores in instead).
+- `hidden: true` (on a field) keeps the field's value (imports fill it, `byName` links by it) but leaves it off
+  the form. The 5e character keeps the plain species, background and class names this way.
 - `follow` (on a kind): `[{ "field": "hp.max", "formula": "maxHpByClass" }]`. While a field holds its formula's
   value, edits keep it up to date; once someone types another value, it stays.
 
