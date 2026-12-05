@@ -468,6 +468,13 @@ test('the table: walls, doors, light and vision', async () => {
     // Haku can't walk through the closed door; the player opens it and sees the goblin in the light.
     p.send({ t: 'move', id: mine.id, x: mine.x + 3, y: mine.y });
     assert.match((await p.next('error')).message, /wall is in the way/);
+    // The GM can move any token through a wall.
+    const gs = await stateOf(g, (m) => m.map?.name === 'Walled');
+    const lurker = gs.tokens.find((t) => t.name === 'Lurker');
+    g.send({ t: 'move', id: lurker.id, x: mine.x + 1, y: mine.y });
+    await stateOf(g, (m) => m.tokens.find((t) => t.id === lurker.id)?.x === mine.x + 1);
+    g.send({ t: 'move', id: lurker.id, x: gx, y: mine.y });
+    await stateOf(g, (m) => m.tokens.find((t) => t.id === lurker.id)?.x === gx);
     p.send({ t: 'door', id: 'door', open: true });
     ps = await stateOf(p, (m) => m.vision.doors.door);
     assert.ok(ps.tokens.some((t) => t.name === 'Lurker'));
