@@ -93,9 +93,12 @@ export function sees(sc, px, py) {
   return false;
 }
 
-/** Whether a scene's viewers see any of a rectangle's center and corners (pulled in a little), in pixels. */
+/**
+ * Whether a scene's viewers see a rectangle (a token or hot spot), in pixels: its center, or a point well inside
+ * each corner (30% in). A sliver of light on its edge, or a corner peeking past a wall, is not enough.
+ */
 export function seesRect(sc, x, y, w, h) {
-  const i = Math.min(w, h) * 0.1;
+  const i = Math.min(w, h) * 0.3;
   return [[x + w / 2, y + h / 2], [x + i, y + i], [x + w - i, y + i], [x + i, y + h - i], [x + w - i, y + h - i]]
     .some(([px, py]) => sees(sc, px, py));
 }

@@ -44,3 +44,15 @@ test('light bounces off walls twice, and only where it reaches', async () => {
   assert.ok(b.every((x) => !(x.x > 200 && x.y < 120)), 'nothing lands behind the wall');
   assert.deepEqual(bounceLights(sc.lights, segs, { strength: 0 }), []);
 });
+
+test('a token only lit at its very edge, or peeking past a wall, is not seen', async () => {
+  const { seesRect } = await import('../shared/vision.js');
+  const grid = { size: 50, feet: 5 };
+  // A light whose dim edge just touches the token's corner at (100, 100)-(150, 150).
+  const sc = scene({ walls: [], doors: {}, lights: [{ id: 'l', x: 10, y: 10, bright: 0, dim: 15 }], dark: true, grid, width: 500, height: 500 }, [{ x: 300, y: 125, darkvision: 0 }]);
+  assert.ok(!seesRect(sc, 110, 110, 50, 50), 'only a corner is lit');
+  assert.ok(seesRect(sc, 60, 60, 50, 50), 'its middle is lit');
+  // A wall covering all but the token's last few pixels.
+  const lit = scene({ walls: [{ id: 'w', x1: 200, y1: 0, x2: 200, y2: 146 }], doors: {}, lights: [], dark: false, grid, width: 500, height: 500 }, [{ x: 300, y: 50, darkvision: 0 }]);
+  assert.ok(!seesRect(lit, 100, 100, 50, 50));
+});
