@@ -264,23 +264,34 @@ function Clock({ gm, send, clock, roundSeconds = 6, fight }) {
   );
 }
 
-/** A small sun by day (6:00 to 18:00) and a moon by night, for the game clock. */
+/**
+ * The sky beside the game clock: the sun crosses an arc from 6:00 (rising on the left) to 18:00 (setting on the
+ * right), then the moon does the same through the night. Below the horizon it is cut off, so it rises and sets.
+ */
 function SkyIcon({ seconds }) {
-  const hour = Math.floor((((seconds % 86400) + 86400) % 86400) / 3600);
-  const day = hour >= 6 && hour < 18;
-  return day ? (
-    <svg width="18" height="18" viewBox="0 0 24 24" aria-label="Day"><title>Day</title>
-      <circle cx="12" cy="12" r="5" fill="#ffc83d" />
-      <g stroke="#ffc83d" strokeWidth="2" strokeLinecap="round">
-        {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => {
-          const r = (a * Math.PI) / 180;
-          return <line key={a} x1={12 + Math.cos(r) * 8} y1={12 + Math.sin(r) * 8} x2={12 + Math.cos(r) * 10.5} y2={12 + Math.sin(r) * 10.5} />;
-        })}
+  const t = ((((seconds % 86400) + 86400) % 86400) / 3600); // hours, 0 to 24
+  const day = t >= 6 && t < 18;
+  const f = day ? (t - 6) / 12 : ((t + 6) % 24) / 12; // 0 at rising, 1 at setting
+  const W = 40, H = 22, R = 15, cx = W / 2, base = 19;
+  // A little under the horizon at the ends, so it comes up over it and goes down behind it.
+  const a = Math.PI * (1 - f);
+  const x = cx + Math.cos(a) * R, y = base + 3 - Math.sin(a) * (R + 3);
+  const low = Math.sin(a) < 0.35; // near the horizon: a warmer sun
+  const label = `${day ? 'Day' : 'Night'}: the ${day ? 'sun' : 'moon'} ${f < 0.15 ? 'is rising' : f > 0.85 ? 'is setting' : 'is up'}`;
+  return (
+    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-label={label}><title>{label}</title>
+      <defs><clipPath id="sky-above"><rect x="0" y="0" width={W} height={base} /></clipPath></defs>
+      <path d={`M ${cx - R} ${base} A ${R} ${R} 0 0 1 ${cx + R} ${base}`} fill="none" stroke="rgba(255,255,255,0.18)" strokeDasharray="2 2" />
+      <g clipPath="url(#sky-above)">
+        {day ? (
+          <circle cx={x} cy={y} r="4.5" fill={low ? '#ff9a3c' : '#ffc83d'} />
+        ) : (
+          <g transform={`translate(${x - 5} ${y - 5}) scale(0.42)`}>
+            <path d="M15.5 3.5a8.5 8.5 0 1 0 5 15.4A7 7 0 0 1 15.5 3.5z" fill="#c9d6ff" />
+          </g>
+        )}
       </g>
-    </svg>
-  ) : (
-    <svg width="18" height="18" viewBox="0 0 24 24" aria-label="Night"><title>Night</title>
-      <path d="M15.5 3.5a8.5 8.5 0 1 0 5 15.4A7 7 0 0 1 15.5 3.5z" fill="#c9d6ff" />
+      <line x1="2" y1={base} x2={W - 2} y2={base} stroke="rgba(255,255,255,0.45)" strokeWidth="1" />
     </svg>
   );
 }
