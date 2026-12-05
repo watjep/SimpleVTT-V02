@@ -143,7 +143,12 @@ function Table({ game, rs, session }) {
       <div className="map-host">
         <MapCanvas ref={canvas} src={src} grid={map?.grid} tokens={tokens} hotspots={map?.hotspots ?? []} fog={fog} lighting={lighting} areas={st.areas} areaDraft={areaDraft} weather={st.weather} selected={selected}
           onDoorClick={(w) => send({ t: 'door', id: w.id, open: !st.vision?.doors?.[w.id] })}
-          onTokenDrop={(id, x, y) => send({ t: 'move', id, x, y })}
+          onTokenDrop={(id, x, y) => {
+            send({ t: 'move', id, x, y });
+            // A token you move is the one selected (and, for a Player, the one they see through).
+            setSelected(id);
+            if (!gm && st.tokens.some((t) => t.id === id && t.mine) && id !== viewing) lookThrough(id);
+          }}
           onTokenDoubleClick={(t) => {
             // A double-click opens the token's sheet: the GM any token's, a Player their own.
             if (t.entry && (gm || t.mine)) setSheet({ kind: t.entry.kind, id: t.entry.id });
