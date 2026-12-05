@@ -742,7 +742,7 @@
           "default": { "str": 8, "dex": 8, "con": 8, "int": 8, "wis": 8, "cha": 8 },
           "pointBuy": { "points": 27, "costs": { "8": 0, "9": 1, "10": 2, "11": 3, "12": 4, "13": 5, "14": 7, "15": 9 } } },
         "abilityBoosts": {
-          "type": "record", "keys": "ability", "label": "Background increases (+2 and +1, or +1 three times)", "rows": true,
+          "type": "record", "keys": "ability", "label": "Background increases", "help": "+2 and +1, or +1 three times", "rows": true,
           "of": { "type": "int", "min": 0, "max": 2 }
         },
         "saveProficiencies": { "type": "saveProficiencies", "rows": true, "shows": ["saves"] },
@@ -804,8 +804,9 @@
           ["classes"]
         ] },
         { "columns": [["hp"], ["armor"], ["speed", "initiativeBonus"]] },
+        { "columns": [["abilities"], ["abilityBoosts"], ["saveProficiencies"]], "widths": [2, 1, 1] },
         { "columns": [
-          ["abilities", "abilityBoosts", "saveProficiencies", "skills"],
+          ["skills"],
           ["weapons", "spellcastingAbility", "spells", "slotsUsed", "feats", "features", "conditions", "exhaustion", "portrait", "token", "notes"]
         ] }
       ],

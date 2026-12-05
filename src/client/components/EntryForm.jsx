@@ -236,11 +236,6 @@ function PointBuy({ ruleSet, spec: s, path, value, onChange, errs, ctx }) {
   };
   return (
     <div className="pointbuy">
-      <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
-        <button className={manual ? 'btn small' : 'btn small primary'} onClick={() => { setManual(false); if (!pb.valid) onChange(Object.fromEntries(keys.map((e) => [e.id, pb.min]))); }}>Point buy</button>
-        <button className={manual ? 'btn small primary' : 'btn small'} onClick={() => setManual(true)}>Type them in</button>
-        {!manual && <span className={left === 0 ? 'muted' : ''}>{left ?? '—'} of {pb.points} points left</span>}
-      </div>
       <div className="record rows">
         {keys.map((e) => {
           const v = value?.[e.id];
@@ -262,6 +257,12 @@ function PointBuy({ ruleSet, spec: s, path, value, onChange, errs, ctx }) {
             </div>
           );
         })}
+      </div>
+      {/* Under the scores, so they line up with fields beside them (background increases, saves). */}
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+        <button className={manual ? 'btn small' : 'btn small primary'} onClick={() => { setManual(false); if (!pb.valid) onChange(Object.fromEntries(keys.map((e) => [e.id, pb.min]))); }}>Point buy</button>
+        <button className={manual ? 'btn small primary' : 'btn small'} onClick={() => setManual(true)}>Type them in</button>
+        {!manual && <span className={left === 0 ? 'muted' : ''}>{left ?? '—'} of {pb.points} points left</span>}
       </div>
     </div>
   );
