@@ -285,7 +285,7 @@ function MapEditor({ map, mod, rs, images, change, onDelete }) {
     const g = map.grid, h = g.size / 2;
     return { x: Math.round((Math.round((p.x - g.offsetX) / h) * h + g.offsetX) * 10) / 10, y: Math.round((Math.round((p.y - g.offsetY) / h) * h + g.offsetY) * 10) / 10 };
   };
-  const lighting = useMemo(() => ({ on: false, gm: true, dark: !!map.dark, walls, lights, doors: {}, viewers: [],
+  const lighting = useMemo(() => ({ on: false, gm: true, dark: !!map.dark, bounce: map.bounce, walls, lights, doors: {}, viewers: [],
     edit: { draft: tool === 'wall' ? draft : null, selected: picked?.id, snap: (p) => snap(p) } }), [map, draft, tool, picked]);
   useEffect(() => {
     const key = (e) => { if (e.key === 'Escape') setDraft(null); };
@@ -364,6 +364,7 @@ function MapEditor({ map, mod, rs, images, change, onDelete }) {
             )}
             {map.gm && <label className="row" style={{ gap: 4 }}><input type="checkbox" checked={showGm} onChange={(e) => setShowGm(e.target.checked)} /> GM image</label>}
             <label className="row" style={{ gap: 4 }} title="Only lights and darkvision show on a dark map"><input type="checkbox" checked={!!map.dark} onChange={(e) => change((m) => { m.dark = e.target.checked; return m; })} /> Dark map</label>
+            {map.dark && <label className="row" style={{ gap: 4 }} title="Light bounced off walls: a soft glow near lit walls and around corners. Looks only; it never shows Players more.">Bounce <input type="range" min={0} max={100} step={5} value={map.bounce ?? 50} onChange={(e) => change((m) => { m.bounce = Number(e.target.value); return m; })} /> {map.bounce ?? 50}%</label>}
             <span className="muted">{tool === 'hotspot' ? 'Drag over cells' : tool === 'token' ? 'Click a cell'
               : tool === 'wall' ? (draft ? 'Click the next corner; click the last one again or press Esc to finish' : 'Click where a wall starts (Shift: off the grid)')
               : tool === 'light' ? 'Click where a light is' : 'Drag tokens; click walls and lights to edit them'}</span>

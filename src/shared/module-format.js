@@ -145,6 +145,8 @@ export function cleanMap(x, what = 'A map') {
     // Lighting: a dark map shows only what lights and darkvision reach. Walls (map pixels) block sight; doors
     // are walls that can open. Lights have bright and dim radii in feet.
     dark: !!x.dark,
+    // Light bounced off walls on a dark map, 0-100 (looks only: it never shows Players more).
+    bounce: Math.round(num(x.bounce ?? 50, 0, 100, 'Bounced light')),
     walls: unique(list(x.walls, LIMITS.walls, 'Walls').map((w, i) => ({
       id: id(w?.id, `Wall ${i + 1}`),
       x1: num(w.x1, -10000, 100000, 'A wall end'), y1: num(w.y1, -10000, 100000, 'A wall end'),

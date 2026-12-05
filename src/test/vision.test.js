@@ -29,3 +29,18 @@ test('moves cross walls', () => {
   assert.ok(crosses(segs, 100, 100, 300, 100));
   assert.ok(!crosses(segs, 100, 100, 150, 180));
 });
+
+test('light bounces off walls twice, and only where it reaches', async () => {
+  const { bounceLights } = await import('../shared/bounce.js');
+  // A 400×200 room split by a wall at x = 200 with a gap; a light in the left half.
+  const walls = [{ id: 'a', x1: 200, y1: 0, x2: 200, y2: 120 }];
+  const segs = blockers({ walls, doors: {}, width: 400, height: 200 });
+  const sc = scene({ walls, doors: {}, lights: [{ id: 'l', x: 100, y: 60, bright: 10, dim: 10 }], dark: true, grid: { size: 50, feet: 5 }, width: 400, height: 200 }, []);
+  const b = bounceLights(sc.lights, segs, { strength: 0.5 });
+  assert.ok(b.length > 0 && b.length <= 48);
+  assert.ok(b.every((x) => x.strength > 0 && x.strength <= 0.5 * 0.35 + 1e-9 && x.poly.length >= 6));
+  // First bounces sit on the light's side of the wall; some second bounce light reaches past the gap.
+  assert.ok(b.filter((x) => Math.abs(x.x - 198) < 1).length > 0);
+  assert.ok(b.every((x) => !(x.x > 200 && x.y < 120)), 'nothing lands behind the wall');
+  assert.deepEqual(bounceLights(sc.lights, segs, { strength: 0 }), []);
+});

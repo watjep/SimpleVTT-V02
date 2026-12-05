@@ -121,7 +121,7 @@ function Table({ game, rs, session }) {
   }), [st.tokens, gm, rs]);
   const fog = useMemo(() => st.fog && { ...st.fog, gm }, [st.fog, gm]);
   const lighting = useMemo(() => st.map && st.vision && {
-    on: st.vision.on, gm, dark: !!st.map.dark, walls: st.map.walls ?? [], lights: st.map.lights ?? [], doors: st.vision.doors, viewers: st.vision.viewers,
+    on: st.vision.on, gm, dark: !!st.map.dark, bounce: st.map.bounce, walls: st.map.walls ?? [], lights: st.map.lights ?? [], doors: st.vision.doors, viewers: st.vision.viewers,
   }, [st.map, st.vision, gm]);
   const sel = st.tokens.find((t) => t.id === selected);
   const map = st.map;

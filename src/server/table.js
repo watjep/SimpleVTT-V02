@@ -623,7 +623,7 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       const a = img ? db.q('SELECT width, height FROM assets WHERE id = ?').get(img) : null;
       const far = (k) => Math.max(0, ...(map.walls ?? []).flatMap((w) => [w[k + '1'], w[k + '2']]), ...(map.lights ?? []).map((l) => l[k]));
       state.map = { moduleId: mod.id, mapId: map.id, name: map.name, player: map.player, gm: map.gm, grid: map.grid, hotspots: map.hotspots,
-        dark: !!map.dark, walls: map.walls ?? [], lights: map.lights ?? [],
+        dark: !!map.dark, bounce: map.bounce ?? 50, walls: map.walls ?? [], lights: map.lights ?? [],
         width: a?.width || Math.max(far('x'), map.grid.size * 40), height: a?.height || Math.max(far('y'), map.grid.size * 30) };
       state.doors = {};
       state.areas = [];

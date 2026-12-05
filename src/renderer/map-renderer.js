@@ -21,6 +21,7 @@ const BLANK = { width: 30 * 50, height: 20 * 50 }; // the area drawn when a map 
 const PING_MS = 1600;
 
 import { scene, inside, sight, blockers } from '../shared/vision.js';
+import { bounceLights } from '../shared/bounce.js';
 import { outline, circleOf } from '../shared/areas.js';
 
 export class MapRenderer {
@@ -112,6 +113,7 @@ export class MapRenderer {
    *   dark     the map is dark: only lights (and darkvision) light it
    *   walls    [{id, x1, y1, x2, y2, door}]; doors {wallId: open}; lights [{id, x, y, bright, dim}] (feet)
    *   viewers  [{x, y, darkvision (feet)}]: the Player's tokens
+ *   bounce   0-100, how strong light bounced off walls is on a dark map (default 50; looks only)
    *   edit     {draft: {x, y} or null, selected: id} while the Module Editor draws walls and lights
    */
   setLighting(l) {
@@ -453,6 +455,13 @@ export class MapRenderer {
     const m = this.size();
     const sc = scene({ walls: l.walls ?? [], doors: l.doors ?? {}, lights: l.lights ?? [], dark: l.dark, grid: this.grid, width: m.width, height: m.height },
       l.gm ? [] : (l.viewers ?? []));
+    // Bounced light depends only on lights, walls and doors, so it is kept while tokens move.
+    const strength = sc.dark ? (l.bounce ?? 50) / 100 : 0;
+    const key = strength > 0 ? JSON.stringify([l.walls, l.lights, l.doors, this.grid, m.width, m.height, strength]) : '';
+    if (this.bounceCache?.key !== key) {
+      this.bounceCache = { key, lights: strength > 0 ? bounceLights(sc.lights, blockers({ walls: l.walls ?? [], doors: l.doors ?? {}, width: m.width, height: m.height }), { strength }) : [] };
+    }
+    sc.bounces = this.bounceCache.lights;
     this.lightMask = { ...(this.lightMask ?? {}), scene: sc };
     return sc;
   }
@@ -498,6 +507,15 @@ export class MapRenderer {
         const lit = () => {
           if (!sc.dark) { x.fillStyle = '#000'; x.fillRect(0, 0, m.width, m.height); return; }
           for (const li of sc.lights) { x.save(); path(li.poly); x.clip(); glow(li.x, li.y, li.bright, li.dim); x.restore(); }
+          // Indirect light: each bounce a soft glow fading to nothing at its radius.
+          for (const b of sc.bounces ?? []) {
+            x.save(); path(b.poly); x.clip();
+            const gr = x.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.radius);
+            gr.addColorStop(0, `rgba(0,0,0,${Math.min(1, b.strength)})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
+            x.fillStyle = gr;
+            x.beginPath(); x.arc(b.x, b.y, b.radius, 0, Math.PI * 2); x.fill();
+            x.restore();
+          }
         };
         if (playerView) {
           for (const v of sc.viewers) {
@@ -525,7 +543,7 @@ export class MapRenderer {
       ctx.drawImage(mc, pad, pad, mc.width - pad * 2, mc.height - pad * 2, 0, 0, m.width, m.height);
       ctx.restore();
       // Colored lights tint what they light (only what the Player's tokens see, in a Player's view).
-      const colored = sc.lights.filter((li) => li.color);
+      const colored = [...sc.lights.filter((li) => li.color), ...(sc.bounces ?? []).filter((b) => b.color)];
       if (colored.length) {
         const clips = playerView ? sc.viewers.map((v) => v.poly) : [null];
         for (const clip of clips) {
@@ -533,12 +551,12 @@ export class MapRenderer {
           if (clip) { this.polyPath(clip); ctx.clip(); }
           ctx.globalCompositeOperation = 'screen';
           for (const li of colored) {
-            const r = li.bright + li.dim;
+            const r = li.radius ?? li.bright + li.dim;
             if (r <= 0) continue;
             ctx.save();
             this.polyPath(li.poly); ctx.clip();
             const gr = ctx.createRadialGradient(li.x, li.y, 0, li.x, li.y, r);
-            gr.addColorStop(0, hexA(li.color, 0.45)); gr.addColorStop(1, hexA(li.color, 0));
+            gr.addColorStop(0, hexA(li.color, li.radius ? Math.min(0.2, li.strength * 0.5) : 0.45)); gr.addColorStop(1, hexA(li.color, 0));
             ctx.fillStyle = gr;
             ctx.beginPath(); ctx.arc(li.x, li.y, r, 0, Math.PI * 2); ctx.fill();
             ctx.restore();
