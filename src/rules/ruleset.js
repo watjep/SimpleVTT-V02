@@ -81,6 +81,14 @@ export function loadRuleSet(json) {
   }
   for (const id of Object.keys(tables)) if (!NAME_RE.test(id)) p(`table "${id}": its id must be a name`);
 
+  /** A spec with named types (types: {...}) replaced by what they stand for. */
+  const resolveType = (spec) => {
+    let s = spec;
+    const seen = new Set();
+    while (s && types[s.type] && !seen.has(s.type)) { seen.add(s.type); const { type, ...over } = s; s = { ...types[type], ...over, type: types[type].type }; }
+    return s;
+  };
+
   // Fields: walk every spec, checking its type and references.
   const checkSpec = (spec, where, stack = []) => {
     if (!spec || typeof spec !== 'object') { p(`${where}: a field must be an object`); return; }
@@ -178,6 +186,27 @@ export function loadRuleSet(json) {
         require: compile(chk.require, `${w} (require)`, known),
         message: chk.message,
         path: chk.path ?? null,
+      });
+    });
+    // Picking an entry in a ref field fills in the sheet: `path` names the ref ("classes.*.class"), `formula` returns
+    // the fields to set (and `row`, for the object that holds the ref) with `picked`, `row` and `index` known, and
+    // `then` returns more fields to set, worked out from the sheet once those are in (derived values included).
+    c.onPick = [];
+    (k.onPick ?? []).forEach((r, i) => {
+      const w = `${where} onPick ${i + 1}`;
+      if (typeof r?.path !== 'string' || typeof r.formula !== 'string') { p(`${w}: needs path and formula`); return; }
+      const path = r.path.split('.');
+      let spec = { type: 'object', fields: k.fields };
+      for (const part of path) {
+        const s = spec && resolveType(spec);
+        spec = part === '*' ? (s?.type === 'list' ? s.of : null) : (s?.type === 'object' ? s.fields[part] : null);
+      }
+      if (!spec || resolveType(spec).type !== 'ref') { p(`${w}: "${r.path}" is not a ref field`); return; }
+      if (r.byName != null && typeof r.byName !== 'string') p(`${w}: byName must be the name of the field beside the ref`);
+      c.onPick.push({
+        path, byName: r.byName ?? null, kind: resolveType(spec).kind ?? null,
+        formula: compile(r.formula, w, new Set([...known, 'picked', 'row', 'index'])),
+        then: r.then ? compile(r.then, `${w} (then)`, known) : null,
       });
     });
     if (k.title && !Object.hasOwn(k.fields, k.title)) p(`${where}: title "${k.title}" is not one of its fields`);
@@ -540,6 +569,80 @@ export class RuleSet {
     };
     const k = this.kind(kindId);
     return Object.fromEntries(Object.entries(value ?? {}).map(([f, v]) => [f, k.fields[f] ? walk(k.fields[f], v) : v]));
+  }
+
+  /**
+   * The ref fields an `onPick` rule watches that `next` points at a different entry than `prev` does (a class picked
+   * on a character's class row): [{rule, at (the path, list indexes as numbers), id}].
+   */
+  picksBetween(kindId, prev, next) {
+    const out = [];
+    (this.compiled.kinds[kindId]?.onPick ?? []).forEach((r, rule) => {
+      const walk = (parts, a, b, at) => {
+        if (!parts.length) { if (typeof b === 'string' && b && b !== a) out.push({ rule, at, id: b }); return; }
+        const [h, ...rest] = parts;
+        if (h === '*') { if (Array.isArray(b)) b.forEach((x, j) => walk(rest, Array.isArray(a) ? a[j] : undefined, x, [...at, j])); return; }
+        walk(rest, a?.[h], b?.[h], [...at, h]);
+      };
+      walk(r.path, prev, next, []);
+    });
+    return out;
+  }
+
+  /**
+   * Refs an `onPick` rule with `byName` watches that are empty while the field beside them names an entry (a class
+   * row that says "Fighter" but links no Class entry): [{rule, at, kind, name}].
+   */
+  unlinkedByName(kindId, value) {
+    const out = [];
+    (this.compiled.kinds[kindId]?.onPick ?? []).forEach((r, rule) => {
+      if (!r.byName) return;
+      const walk = (parts, v, at, holder) => {
+        if (!parts.length) { const name = holder?.[r.byName]; if (!v && typeof name === 'string' && name.trim()) out.push({ rule, at, kind: r.kind, name: name.trim() }); return; }
+        const [h, ...rest] = parts;
+        if (h === '*') { if (Array.isArray(v)) v.forEach((x, j) => walk(rest, x, [...at, j], x)); return; }
+        if (v && typeof v === 'object') walk(rest, v[h], [...at, h], v);
+      };
+      walk(r.path, value, [], value);
+    });
+    return out;
+  }
+
+  /**
+   * Fills in a sheet after an entry was picked in a ref field (see picksBetween): runs the rule's formula with
+   * `picked` (that entry's data, with id and title), `row` (the object holding the ref) and `index` (its place in
+   * the list), sets the fields it returns (`row` merges into the holder), then its `then` formula on the result.
+   * `lookup(kind, id)` gives the entries refs name, as for withRefs. Returns the cleaned new value.
+   */
+  applyPick(kindId, value, pick, picked, lookup) {
+    const r = this.compiled.kinds[kindId]?.onPick?.[pick.rule];
+    if (!r?.formula) return value;
+    const k = this.kind(kindId);
+    const at = pick.at.slice(0, -1);
+    const row = at.reduce((v, x) => v?.[x], value) ?? null;
+    const index = [...at].reverse().find((x) => typeof x === 'number') ?? null;
+    const setIn = (v, path, x) => {
+      if (!path.length) return x;
+      const [h, ...rest] = path;
+      const copy = Array.isArray(v) ? [...v] : { ...v };
+      copy[h] = setIn(v?.[h], rest, x);
+      return copy;
+    };
+    const setFields = (v, out) => {
+      let next = v;
+      if (out && typeof out === 'object') {
+        for (const [f, x] of Object.entries(out)) {
+          if (f === 'row' && at.length) next = setIn(next, at, { ...(at.reduce((y, p) => y?.[p], next) ?? {}), ...x });
+          else if (Object.hasOwn(k.fields, f)) next = { ...next, [f]: x };
+        }
+      }
+      return next;
+    };
+    const scopeOf = (v) => this.entryScope(kindId, this.withRefs(kindId, v, lookup));
+    let next = setFields(value, run(r.formula, scopeOf(value).child({ picked, row, index })));
+    next = this.clean(kindId, next).value;
+    if (r.then) next = this.clean(kindId, setFields(next, run(r.then, scopeOf(next)))).value;
+    return next;
   }
 
   /**

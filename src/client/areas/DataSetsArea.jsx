@@ -91,12 +91,78 @@ export default function DataSetsArea({ ruleSet: rs, session }) {
   };
   if (!rs) return <div className="content">No Rule Set is loaded.</div>;
 
+  const setIn = (v, path, x) => {
+    if (!path.length) return x;
+    const [h, ...rest] = path;
+    const copy = Array.isArray(v) ? [...v] : { ...v };
+    copy[h] = setIn(v?.[h], rest, x);
+    return copy;
+  };
+  /** Links the refs the kind's onPick rules find empty beside a name that matches an entry's title. */
+  const linkByName = async (value) => {
+    let todo;
+    try { todo = rs.unlinkedByName(k, value); } catch { return value; }
+    const lists = {};
+    let next = value;
+    for (const t of todo) {
+      lists[t.kind] ??= (await get(`${base}/${t.kind}`).catch(() => ({ entries: [] }))).entries;
+      const hit = lists[t.kind].find((x) => String(x.title).trim().toLowerCase() === t.name.toLowerCase());
+      if (hit) next = setIn(next, t.at, hit.id);
+    }
+    return next;
+  };
+  /**
+   * Fills in the sheet from the entries `value` picks in ref fields the kind's onPick rules watch that `prev` did
+   * not (a class on a character's class row: hit die, saving throws, hit points). Returns the filled-in value.
+   */
+  const fillPicks = async (prev, value) => {
+    const picks = rs.picksBetween(k, prev, value);
+    if (!picks.length) return value;
+    const known = { ...linked };
+    const lookup = (kind, id) => known[id] ?? null;
+    let next = value;
+    for (const pick of picks) {
+      if (!known[pick.id]) {
+        const e = await get(`${base}/entry/${encodeURIComponent(pick.id)}?refs=1`);
+        known[e.id] = e;
+        Object.assign(known, e.refs ?? {});
+      }
+      const e = known[pick.id];
+      next = rs.applyPick(k, next, pick, { ...rs.withRefs(e.kind, e.data, lookup, 1), id: e.id, title: e.title }, lookup);
+    }
+    setLinked((x) => ({ ...x, ...known }));
+    return next;
+  };
+  /** A change in the form, filled in further when it picks an entry (see fillPicks). */
+  const edit = async (value) => {
+    const prev = editing.value;
+    setEditing((x) => ({ ...x, value }));
+    try {
+      const next = await fillPicks(prev, value);
+      if (next !== value) setEditing((x) => (x && x.value === value ? { ...x, value: next } : x));
+    } catch (err) { setError(`Could not fill in the sheet from the picked entry: ${err.message}`); }
+  };
+  /** A new entry: its defaults, with rows that name an entry (the default class row) linked and filled in. */
+  const startNew = async () => {
+    setImported(null);
+    setError(null);
+    const value = rs.defaults(k);
+    setEditing({ id: null, version: null, value });
+    try {
+      const next = await fillPicks(value, await linkByName(value));
+      if (next !== value) setEditing((x) => (x && !x.id && x.value === value ? { ...x, value: next } : x));
+    } catch { /* keep the defaults */ }
+  };
   const open = async (id) => {
     setError(null);
     try {
       const e = await get(`${base}/entry/${id}`);
-      setEditing({ id: e.id, version: e.version, owner: e.owner, value: rs.clean(k, e.data).value });
+      const value = rs.clean(k, e.data).value;
+      setEditing({ id: e.id, version: e.version, owner: e.owner, value });
       setImported(null);
+      // A row that names an entry without linking it (a class row saying "Fighter") gets linked, so its rules apply.
+      const linkedValue = await linkByName(value);
+      if (linkedValue !== value) setEditing((x) => (x?.id === e.id && x.value === value ? { ...x, value: linkedValue } : x));
     } catch (err) { setError(err.message); }
   };
   const v = editing ? rs.validate(k, editing.value) : null;
@@ -160,12 +226,12 @@ ${c.license}`}>
                   <div><b>{c.name}</b></div>
                   <div className="muted">{kindsText(c.counts)}{have > 0 ? `; ${have === total ? 'all' : have} here` : ''}</div>
                   <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
-                    {have < total && (
-                      <button className="btn" disabled={!!loading} onClick={() => addCatalog(c)}>
-                        {loading === c.id ? 'Adding…' : have ? `Add the missing ${total - have}` : 'Add to the Data Set'}
-                      </button>
-                    )}
-                    {have > 0 && <button className="btn" disabled={!!loading} onClick={() => addCatalog(c, true)}>Reimport</button>}
+                    {have < total
+                      ? <button className="btn" disabled={!!loading} onClick={() => addCatalog(c)}>
+                          {loading === c.id ? 'Importing…' : have ? `Import the missing ${total - have}` : 'Import'}
+                        </button>
+                      : <button className="btn" disabled={!!loading} title="Replace this catalog's entries with its own versions again"
+                          onClick={() => addCatalog(c, true)}>{loading === c.id ? 'Reimporting…' : 'Reimport'}</button>}
                   </div>
                 </div>
               );
@@ -178,7 +244,7 @@ ${c.license}`}>
       </aside>
       <aside className="sidebar">
         <div style={{ padding: '0 14px 8px', display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-          {canWrite && <button className="btn primary" onClick={() => { setImported(null); setEditing({ id: null, version: null, value: rs.defaults(k) }); }}>New {rs.kinds[k].label}</button>}
+          {canWrite && <button className="btn primary" onClick={startNew}>New {rs.kinds[k].label}</button>}
           {canWrite && sheetKinds.has(k) && (
             <>
               <button className="btn" disabled={busy} title={`From a PDF: ${sheetRules.filter((r) => r.kind === k).map((r) => r.label ?? r.kind).join(', ')}`}
@@ -187,17 +253,6 @@ ${c.license}`}>
                 onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importSheet(f); }} />
             </>
           )}
-          {gm && catalogs.filter((c) => c.counts[k] && (c.present[k] ?? 0) >= c.counts[k]).map((c) => (
-            <button key={c.id} className="btn" disabled={!!loading} title="Replace this catalog's entries with its own versions again"
-              onClick={() => addCatalog(c, true)}>{loading === c.id ? 'Reimporting…' : `Reimport ${c.name}`}</button>
-          ))}
-          {gm && catalogs.filter((c) => c.counts[k] && (c.present[k] ?? 0) < c.counts[k]).map((c) => (
-            <button key={c.id} className="btn" disabled={!!loading} title={`${c.description}
-
-${c.license}`} onClick={() => addCatalog(c)}>
-              {loading === c.id ? 'Importing…' : `Import ${c.name}${c.present[k] ? ` (${c.counts[k] - c.present[k]} missing)` : ''}`}
-            </button>
-          ))}
         </div>
         {gm && catalogNote && <p className="muted" style={{ padding: '0 14px' }}>{catalogNote}</p>}
         {(listSorts.length > 0 || listFilters.length > 0) && entries.length > 0 && (
@@ -248,7 +303,7 @@ ${c.license}`} onClick={() => addCatalog(c)}>
                 {editing.id && canWrite && <button className="btn" onClick={remove}>Delete</button>}
                 {canWrite && <button className="btn primary" disabled={!v.ok} onClick={save}>Save</button>}
               </div>
-              <EntryForm ruleSet={rs} kind={k} value={editing.value} onChange={(value) => setEditing({ ...editing, value })} errors={v.errors} />
+              <EntryForm ruleSet={rs} kind={k} value={editing.value} onChange={edit} errors={v.errors} />
             </div>
             <div className="side-panel">
               <ProblemsPanel errors={v.errors} />

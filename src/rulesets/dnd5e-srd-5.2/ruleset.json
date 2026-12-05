@@ -773,6 +773,13 @@
         "token": { "type": "asset", "label": "Token", "accept": "image" },
         "notes": { "type": "text", "label": "Notes", "long": true, "max": 20000 }
       },
+      "onPick": [
+        {
+          "path": "classes.*.class", "byName": "name",
+          "formula": "{ row: { name: picked.name, hitDie: picked.hitDie, progression: picked.progression }, saveProficiencies: (if index == 0 then mapValues(saveProficiencies, (p, a) => has(picked.saves ?? [], a)) else saveProficiencies) }",
+          "then": "if maxHpByClass == null then {} else { hp: { max: maxHpByClass, current: (if hp.current >= hp.max then maxHpByClass else min(hp.current, maxHpByClass)), temp: hp.temp } }"
+        }
+      ],
       "derived": {
         "classRows": { "label": "Classes", "hidden": true, "formula": "map(classes, c => classRow(c))" },
         "level": { "label": "Level", "formula": "sum(classes, c => c.level)" },

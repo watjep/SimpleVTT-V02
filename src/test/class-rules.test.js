@@ -65,3 +65,30 @@ test('Rage: resistance and the Rage Damage bonus; Sneak Attack dice; Second Wind
   r = rs.runAction('useFeature', fighter, null, { feature: 'Second Wind' }, { rng: () => 0.5 });
   assert.deepEqual([r.rolls[0].dice, r.changes[0].set.hp], ['1d10 + 3', 20 + 6 + 3]);
 });
+
+test('picking a class on a class row fills in the sheet: name, hit die, spellcasting, saves and hit points', () => {
+  const before = { ...rs.defaults('character'), name: 'Hero', abilities: { str: 10, dex: 10, con: 14, int: 10, wis: 10, cha: 10 },
+    classes: [{ class: null, name: '', subclass: '', level: 3, hitDie: 'd8', progression: 'none' }] };
+  const after = { ...before, classes: [{ ...before.classes[0], class: 'Wizard' }] };
+  const picks = rs.picksBetween('character', before, after);
+  assert.deepEqual(picks, [{ rule: 0, at: ['classes', 0, 'class'], id: 'Wizard' }]);
+  const v = rs.applyPick('character', after, picks[0], { ...byTitle.Wizard.data, id: 'Wizard', title: 'Wizard' }, lookup);
+  assert.deepEqual(v.classes[0], { class: 'Wizard', name: 'Wizard', subclass: '', level: 3, hitDie: 'd6', progression: 'full' });
+  assert.equal(v.saveProficiencies.int, true);
+  assert.equal(v.saveProficiencies.wis, true);
+  assert.equal(v.saveProficiencies.str, false);
+  assert.deepEqual(v.hp, { max: 6 + 2 + 2 * (4 + 2), current: 6 + 2 + 2 * (4 + 2), temp: 0 });
+  // A second class row leaves the saves alone.
+  const two = { ...v, classes: [...v.classes, { class: 'Fighter', name: '', subclass: '', level: 1, hitDie: 'd8', progression: 'none' }] };
+  const p2 = rs.picksBetween('character', v, two);
+  assert.equal(p2.length, 1);
+  const v2 = rs.applyPick('character', two, p2[0], { ...byTitle.Fighter.data, id: 'Fighter', title: 'Fighter' }, lookup);
+  assert.equal(v2.saveProficiencies.str, false);
+  assert.equal(v2.classes[1].hitDie, 'd10');
+});
+
+test('a class row that names a class without linking it is found by name', () => {
+  const v = rs.defaults('character');
+  assert.deepEqual(rs.unlinkedByName('character', v), [{ rule: 0, at: ['classes', 0, 'class'], kind: 'class', name: 'Fighter' }]);
+  assert.deepEqual(rs.unlinkedByName('character', { ...v, classes: [{ ...v.classes[0], class: 'x' }] }), []);
+});

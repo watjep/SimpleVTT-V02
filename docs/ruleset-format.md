@@ -216,6 +216,24 @@ entry on the character (Rage; a `column` such as "Rage Damage" adds that bonus t
 and `heal` features; the attack action's **Add to the damage** picks an `attackDice` one. Effects can give
 `resistances`, and an effect modifier `on: "damage"` adds to damage rolls.
 
+### Filling in a sheet when an entry is picked (`onPick`)
+
+A kind can list `onPick` rules: when a ref field they name gets an entry picked in Data Sets, the sheet fills in.
+
+```json
+"onPick": [
+  { "path": "classes.*.class", "byName": "name",
+    "formula": "{ row: { name: picked.name, hitDie: picked.hitDie }, saveProficiencies: (if index == 0 then mapValues(saveProficiencies, (p, a) => has(picked.saves, a)) else saveProficiencies) }",
+    "then": "{ hp: { max: maxHpByClass, current: maxHpByClass, temp: hp.temp } }" }
+]
+```
+
+`path` names the ref (`*` for each list item). `formula` runs in the entry's scope plus `picked` (the picked
+entry's data), `row` (the object holding the ref) and `index` (its place in the list); it returns fields to set,
+and `row` to merge into the holder. `then` runs afterwards on the filled-in sheet, so it can use derived values, and
+returns more fields to set. With `byName`, a ref left empty beside a field of that name that matches an entry's
+title (a class row that says "Fighter") is linked to that entry when the sheet is opened.
+
 ## Imports
 
 A Rule Set says how content from other tools becomes its entries, so importers stay free of any game system.
