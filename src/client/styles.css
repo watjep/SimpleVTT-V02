@@ -277,9 +277,11 @@ table.results td.mono { white-space: nowrap; width: 1%; }
 
 /* The game clock, top middle of the map in Play */
 .map-clock {
-  position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 2; display: grid; grid-template-columns: auto auto; align-items: center; gap: 6px 12px;
   background: rgba(29, 32, 39, 0.92); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 10px; max-width: calc(100% - 20px);
 }
 .map-clock .mono { font-size: 15px; font-weight: 600; }
 /* The toolbar wraps before it reaches the clock in the middle. */
-.map-split.play .map-toolbar { max-width: calc(50% - 280px); min-width: 150px; }
+.map-split.play .map-toolbar { max-width: calc(50% - 345px); min-width: 150px; }
+.map-clock .clock-buttons { display: grid; grid-template-columns: repeat(4, auto); gap: 4px; }
+.map-clock .clock-set { grid-column: 1 / -1; justify-content: center; }

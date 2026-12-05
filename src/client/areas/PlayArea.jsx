@@ -245,14 +245,14 @@ function Clock({ gm, send, clock, roundSeconds = 6, fight }) {
     <div className="map-clock">
       <span className="row" style={{ gap: 6 }}><SkyIcon seconds={clock} /><span className="mono">{clockText(clock)}</span></span>
       {gm && !fight && (
-        <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
+        <div className="clock-buttons">
           {steps.map(([label, sec]) => <button key={label} className="btn small" onClick={() => send({ t: 'advanceClock', seconds: sec })}>+{label}</button>)}
           <button className="btn small" title="Go back a minute" onClick={() => send({ t: 'advanceClock', seconds: -60 })}>−1 min</button>
-          {!setting && <button className="btn small" title="Set the day and time" onClick={startSet}>Set…</button>}
+          <button className={`btn small${setting ? ' primary' : ''}`} title="Set the day and time" onClick={setting ? () => setSetting(null) : startSet}>Set…</button>
         </div>
       )}
       {gm && !fight && setting && (
-        <div className="row" style={{ gap: 6 }}>
+        <div className="row clock-set" style={{ gap: 6 }}>
           <label className="row" style={{ gap: 4 }}>Day <input type="number" min={1} style={{ width: 64 }} value={setting.day} onChange={(e) => setSetting({ ...setting, day: e.target.value })} /></label>
           <input type="time" step={1} value={setting.time} onChange={(e) => setSetting({ ...setting, time: e.target.value })}
             onKeyDown={(e) => { if (e.key === 'Enter') applySet(); }} />
