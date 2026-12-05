@@ -321,8 +321,9 @@ export class MapRenderer {
   }
 
   /**
-   * Draws the fog from a mask with one pixel per grid cell, scaled up without smoothing, so the cost doesn't
-   * grow with the number of revealed cells. The mask reaches one cell past each edge of the map.
+   * Draws the fog from a mask with one pixel per grid cell, so the cost doesn't grow with the number of revealed
+   * cells. The mask is scaled up a few pixels per cell and blurred by about half a cell, so its edges are soft
+   * rather than stair steps. It reaches one cell past each edge of the map.
    */
   drawFog(m) {
     if (!this.fog) return;
@@ -343,14 +344,26 @@ export class MapRenderer {
         if (cx2 >= 0 && cy2 >= 0 && cx2 < c.width && cy2 < c.height) img.data[(cy2 * c.width + cx2) * 4 + 3] = 0;
       }
       cx.putImageData(img, 0, 0);
-      this.fogMask = { key, canvas: c };
+      // Up to 8 pixels a cell (under 4096 pixels a side), blurred.
+      const r = Math.max(1, Math.min(8, Math.floor(4096 / Math.max(c.width, c.height))));
+      const big = document.createElement('canvas');
+      big.width = c.width * r; big.height = c.height * r;
+      const bx = big.getContext('2d');
+      bx.imageSmoothingEnabled = false;
+      bx.drawImage(c, 0, 0, big.width, big.height);
+      let out = big;
+      const soft = document.createElement('canvas');
+      soft.width = big.width; soft.height = big.height;
+      const sx = soft.getContext('2d');
+      if ('filter' in sx) { sx.filter = `blur(${r * 0.5}px)`; sx.drawImage(big, 0, 0); out = soft; } // else hard edges
+      this.fogMask = { key, canvas: out };
     }
     const { ctx } = this;
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, 0, m.width, m.height);
     ctx.clip();
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true;
     ctx.globalAlpha = this.fog.gm ? 0.55 : 1;
     ctx.drawImage(this.fogMask.canvas, g.offsetX + x0 * g.size, g.offsetY + y0 * g.size, cols * g.size, rows * g.size);
     ctx.restore();
@@ -462,7 +475,7 @@ export class MapRenderer {
    */
   lightLevel(px, py) {
     const l = this.lighting;
-    if (!l?.dark || (!l.gm && !l.on)) return 1; // darkness only shows to Players with vision on
+    if (!l?.dark || l.gm || !l.on) return 1; // tokens fade only in a Player's view (or the GM's through a token)
     const sc = this.sightScene();
     const cache = (this.lightMask.levels ??= new Map());
     const key = `${px},${py}`;
