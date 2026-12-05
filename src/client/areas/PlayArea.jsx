@@ -105,6 +105,10 @@ function Table({ game, rs, session }) {
   const [fogTool, setFogTool] = useState(null); // 'reveal' or 'hide' while the GM paints fog
   const [areaDraft, setAreaDraft] = useState(null); // {shape, size, width, color, label, origin} while placing an area
   const [manager, setManager] = useState(false); // the GM's token manager is open
+  const [viewing, setViewing] = useState(null); // a Player's token they see through (null: all of theirs)
+  const lookThrough = (id) => { setViewing(id); send({ t: 'view', id }); };
+  // A new connection starts seeing through all of a Player's tokens, so tell it again after a reconnect.
+  useEffect(() => { if (st.status === 'open' && viewing) send({ t: 'view', id: viewing }); }, [st.status]);
   const [sheet, setSheet] = useState(null); // {kind, id}: the Data Set entry of a double-clicked token, open over the map
   useEffect(() => {
     const key = (e) => { if (e.key === 'Escape') setAreaDraft(null); };
@@ -147,6 +151,8 @@ function Table({ game, rs, session }) {
               return canvas.current?.renderer?.handlers.onCellClick?.({ x: t.x, y: t.y }, e, { x: g.offsetX + (t.x + n / 2) * g.size, y: g.offsetY + (t.y + n / 2) * g.size });
             }
             setSelected(t.id);
+            // A Player sees through the token they pick (vision comes from it alone).
+            if (!gm && t.mine && t.id !== viewing) lookThrough(t.id);
           }}
           onCellDrag={gm && fogTool ? (rect) => send({ t: 'fogArea', rect, hide: fogTool === 'hide' }) : undefined}
           onCellClick={(cell, e, p) => {
@@ -172,6 +178,15 @@ function Table({ game, rs, session }) {
           <span className="muted">{map ? map.name : 'No map on show'}</span>
           {gm && map?.gm && <label className="row" style={{ gap: 4 }}><input type="checkbox" checked={gmImage} onChange={(e) => setGmImage(e.target.checked)} /> GM image</label>}
           {gm && map && <button className={`btn small${manager ? ' primary' : ''}`} onClick={() => setManager(!manager)}>Tokens ({st.tokens.length})</button>}
+          {!gm && st.vision?.on && st.tokens.filter((t) => t.mine).length > 1 && (
+            <label className="row" style={{ gap: 4 }} title="Whose eyes you see the map through; clicking one of your tokens picks it too">
+              <span className="muted">Seeing as</span>
+              <select value={viewing ?? ''} onChange={(e) => lookThrough(e.target.value || null)}>
+                <option value="">All my tokens</option>
+                {st.tokens.filter((t) => t.mine).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            </label>
+          )}
           <span className="muted">Shift-click to ping</span>
           {st.status !== 'open' && <span className="bad">{st.status === 'connecting' ? 'Connecting…' : 'Reconnecting…'}</span>}
         </div>

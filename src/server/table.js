@@ -103,11 +103,16 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
   const sendState = (gameId, state) => broadcast(gameId, (m) => ({ t: 'state', ...view(state, m) }));
 
   // ---- Vision ----------------------------------------------------------------------------------------------
-  /** What a Player's tokens see on the map on show, or null when vision is off (they see everything). */
+  /**
+   * What a Player sees on the map on show, or null when vision is off (they see everything): through the token
+   * they picked (member.viewing) when it is one of theirs, otherwise through all their tokens.
+   */
   function sightOf(state, member, rs, carried = []) {
     if (!state.map || !state.vision?.on) return null;
     const g = state.map.grid;
-    const from = state.tokens.filter((t) => t.owner === member.accountId).map((t) => {
+    const own = state.tokens.filter((t) => t.owner === member.accountId);
+    const picked = own.filter((t) => t.id === member.viewing);
+    const from = (picked.length ? picked : own).map((t) => {
       const e = rs && t.entry && dataSets.get(game(member.gameId).ruleSetId, t.entry.id);
       const half = ((t.size ?? 1) * g.size) / 2;
       return { x: g.offsetX + t.x * g.size + half, y: g.offsetY + t.y * g.size + half, darkvision: e ? rs.visionOf(e.kind, e.data).darkvision : 0 };
@@ -853,6 +858,8 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
 
   /** A new connection from a member of a game. */
   function connect(conn, member) {
+    // Each connection keeps its own `viewing`: the token a Player looks through (see sightOf).
+    member = { ...member, viewing: null };
     const c = { send: (s) => conn.send(s), member };
     const room = rooms.get(member.gameId) ?? new Set();
     rooms.set(member.gameId, room);
@@ -870,6 +877,11 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
         if (msg.t === 'rollTable') return rollTable(member, msg);
         // A sheet changed (its light, darkvision): everyone gets the table again, worked out from the new sheet.
         if (msg.t === 'refresh') return sendState(member.gameId, load(member.gameId));
+        // A Player picks the token they look through ({id}, or null for all of theirs); only they get a new view.
+        if (msg.t === 'view') {
+          member.viewing = typeof msg.id === 'string' ? msg.id : null;
+          return c.send(JSON.stringify({ t: 'state', ...view(load(member.gameId), member) }));
+        }
         if (msg.t === 'ping') {
           if (cell(msg.x) == null || cell(msg.y) == null) return;
           return broadcast(member.gameId, () => ({ t: 'ping', x: msg.x, y: msg.y, by: member.username }));

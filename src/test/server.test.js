@@ -480,6 +480,15 @@ test('the table: walls, doors, light and vision', async () => {
     assert.ok(ps.tokens.some((t) => t.name === 'Lurker'));
     p.send({ t: 'move', id: mine.id, x: mine.x + 3, y: mine.y });
     ps = await stateOf(p, (m) => m.tokens.find((t) => t.id === mine.id).x === mine.x + 3);
+    // A Player looks through one token they pick; someone else's token id falls back to all of theirs.
+    p.send({ t: 'view', id: mine.id });
+    ps = await p.next('state');
+    assert.deepEqual(ps.vision.viewers.length, 1);
+    p.send({ t: 'view', id: 'g2' });
+    ps = await p.next('state');
+    assert.equal(ps.vision.viewers.length, 1);
+    p.send({ t: 'view', id: null });
+    await p.next('state');
     // A torch on Haku's sheet: the token carries the light, and the GM sees it too.
     const sheetNow = (await player.call('GET', `/api/datasets/${RS}/entry/${playerCharId}`)).body;
     const lit = await player.call('PUT', `/api/datasets/${RS}/entry/${playerCharId}`, { data: { ...sheetNow.data, lightSource: 'torch', lightColor: 'warm' }, version: sheetNow.version });
