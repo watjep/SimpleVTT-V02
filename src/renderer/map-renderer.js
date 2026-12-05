@@ -21,7 +21,7 @@ const DEFAULT_GRID = { size: 50, offsetX: 0, offsetY: 0, feet: 5, show: true, co
 const BLANK = { width: 30 * 50, height: 20 * 50 }; // the area drawn when a map has no image
 const PING_MS = 1600;
 
-import { scene, inside, sight, blockers } from '../shared/vision.js';
+import { scene, inside, sight, blockers, seesRect } from '../shared/vision.js';
 import { bounceLights } from '../shared/bounce.js';
 
 /** How bright dim light is, `f` of the way from a light's bright edge (0) to its outer edge (1): fast falloff. */
@@ -118,6 +118,7 @@ export class MapRenderer {
    *   dark     the map is dark: only lights (and darkvision) light it
    *   walls    [{id, x1, y1, x2, y2, door}]; doors {wallId: open}; lights [{id, x, y, bright, dim}] (feet)
    *   viewers  [{x, y, darkvision (feet)}]: the Player's tokens
+ *   as       a token id while the GM looks through it: the map is drawn as that token sees it
  *   bounce   0-100, how strong light bounced off walls is on a dark map (default 50; looks only)
    *   edit     {draft: {x, y} or null, selected: id} while the Module Editor draws walls and lights
    */
@@ -186,8 +187,9 @@ export class MapRenderer {
   tokenAt(e) {
     const p = this.mapPoint(e);
     const g = this.grid;
-    for (let i = this.tokens.length - 1; i >= 0; i--) {
-      const t = this.tokens[i];
+    const tokens = this.shownTokens();
+    for (let i = tokens.length - 1; i >= 0; i--) {
+      const t = tokens[i];
       const n = t.size ?? 1;
       const x0 = g.offsetX + t.x * g.size, y0 = g.offsetY + t.y * g.size;
       if (p.x >= x0 && p.x < x0 + n * g.size && p.y >= y0 && p.y < y0 + n * g.size) return t;
@@ -694,12 +696,26 @@ export class MapRenderer {
     }
   }
 
+  /**
+   * The tokens to draw. While the GM looks through a token (lighting.as), only the tokens it sees, itself and the
+   * one being dragged; a Player is only sent what they see, so for them it is every token.
+   */
+  shownTokens() {
+    const l = this.lighting;
+    if (!l?.as) return this.tokens;
+    const sc = this.sightScene();
+    const g = this.grid;
+    return this.tokens.filter((t) => t.id === l.as || t.id === this.drag?.token?.id
+      || seesRect(sc, g.offsetX + t.x * g.size, g.offsetY + t.y * g.size, (t.size ?? 1) * g.size, (t.size ?? 1) * g.size));
+  }
+
   drawTokens(scale) {
     const { ctx } = this;
     const g = this.grid;
     const d = this.drag;
+    const tokens = this.shownTokens();
     // Auras first, under every token: a soft circle {radius (ft), color} reaching that far past the token's edge.
-    for (const t of this.tokens) {
+    for (const t of tokens) {
       if (!t.auras?.length) continue;
       const n = t.size ?? 1;
       const at = d?.mode === 'token' && d.moved && d.token.id === t.id && t.movable ? d.cell : t;
@@ -735,7 +751,7 @@ export class MapRenderer {
         ctx.restore();
       }
     }
-    for (const t of this.tokens) {
+    for (const t of tokens) {
       const n = t.size ?? 1;
       const at = d?.mode === 'token' && d.moved && d.token.id === t.id && t.movable ? d.cell : t;
       const cx = g.offsetX + (at.x + n / 2) * g.size;
