@@ -747,7 +747,7 @@ export class MapRenderer {
       // Creatures nobody plays (monsters, NPCs: no owner) fade further and darken too, so one in dim light lurks.
       const level = this.lightLevel(cx, cy);
       const mob = t.owner == null;
-      const shade = mob ? 0.12 + 0.88 * level ** 1.5 : 0.3 + 0.7 * level;
+      const shade = mob ? 0.1 + 0.9 * level ** 1.5 : 0.3 + 0.7 * level; // a monster at the far edge of dim light: 90% see-through
       ctx.globalAlpha = (t.hidden ? 0.45 : 1) * (t.mine ? Math.max(0.55, shade) : shade);
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
