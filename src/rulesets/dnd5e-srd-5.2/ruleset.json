@@ -803,9 +803,10 @@
           ["name", "player", "speciesEntry", "speciesOption", "size", "backgroundEntry", "alignment", "xp", "darkvision"],
           ["classes"]
         ] },
+        { "columns": [["hp"], ["armor"], ["speed", "initiativeBonus"]] },
         { "columns": [
           ["abilities", "abilityBoosts", "saveProficiencies", "skills"],
-          ["hp", "armor", "speed", "initiativeBonus", "weapons", "spellcastingAbility", "spells", "slotsUsed", "feats", "features", "conditions", "exhaustion", "portrait", "token", "notes"]
+          ["weapons", "spellcastingAbility", "spells", "slotsUsed", "feats", "features", "conditions", "exhaustion", "portrait", "token", "notes"]
         ] }
       ],
       "onPick": [

@@ -256,3 +256,4 @@ table.results td.mono { white-space: nowrap; width: 1%; }
 @container (max-width: 720px) {
   .form-row { grid-template-columns: minmax(0, 1fr) !important; }
 }
+.form-col select, .form-col input:not([type="checkbox"]) { max-width: 100%; }
