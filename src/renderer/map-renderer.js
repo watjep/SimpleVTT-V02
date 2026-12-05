@@ -516,10 +516,10 @@ export class MapRenderer {
     const playerView = l.on && !l.gm;
     if (playerView || (l.gm && l.dark)) {
       const sc = this.sightScene();
-      // Soft shadow edges: the mask is blurred by about a third of a grid cell. It has a dark border three times
+      // Soft shadow edges: the mask is blurred by about half a grid cell. It has a dark border three times
       // as wide as the blur, so the map's own edges stay dark.
       const k = 0.5;
-      const soft = Math.max(2, Math.round((this.grid.size ?? 50) * k * 0.35));
+      const soft = Math.max(2, Math.round((this.grid.size ?? 50) * k * 0.5));
       const pad = soft * 3;
       if (!this.lightMask.canvas) {
         const c = document.createElement('canvas');
@@ -587,27 +587,47 @@ export class MapRenderer {
       const mc = this.lightMask.canvas;
       ctx.drawImage(mc, pad, pad, mc.width - pad * 2, mc.height - pad * 2, 0, 0, m.width, m.height);
       ctx.restore();
-      // Colored lights tint what they light (only what the Player's tokens see, in a Player's view).
+      // Colored lights tint what they light (only what the Player's tokens see, in a Player's view). The tint is
+      // drawn on its own half-size canvas and blurred like the darkness, so its shadow edges are soft too.
       const colored = [...sc.lights.filter((li) => li.color), ...(sc.bounces ?? []).filter((b) => b.color)];
       if (colored.length) {
-        const clips = playerView ? sc.viewers.map((v) => v.poly) : [null];
-        for (const clip of clips) {
-          ctx.save();
-          if (clip) { this.polyPath(clip); ctx.clip(); }
-          ctx.globalCompositeOperation = 'screen';
-          for (const li of colored) {
-            const r = li.radius ?? li.bright + li.dim;
-            if (r <= 0) continue;
-            ctx.save();
-            this.polyPath(li.poly); ctx.clip();
-            const gr = ctx.createRadialGradient(li.x, li.y, 0, li.x, li.y, r);
-            gr.addColorStop(0, hexA(li.color, li.radius ? Math.min(0.2, li.strength * 0.5) : 0.45)); gr.addColorStop(1, hexA(li.color, 0));
-            ctx.fillStyle = gr;
-            ctx.beginPath(); ctx.arc(li.x, li.y, r, 0, Math.PI * 2); ctx.fill();
-            ctx.restore();
+        if (!this.lightMask.tint) {
+          const t = document.createElement('canvas');
+          t.width = mc.width; t.height = mc.height;
+          const tx = t.getContext('2d');
+          tx.translate(pad, pad);
+          tx.scale(k, k);
+          const tpath = (poly) => { tx.beginPath(); for (let i = 0; i < poly.length; i += 2) (i ? tx.lineTo : tx.moveTo).call(tx, poly[i], poly[i + 1]); tx.closePath(); };
+          const clips = playerView ? sc.viewers.map((v) => v.poly) : [null];
+          for (const clip of clips) {
+            tx.save();
+            if (clip) { tpath(clip); tx.clip(); }
+            tx.globalCompositeOperation = 'lighter';
+            for (const li of colored) {
+              const r = li.radius ?? li.bright + li.dim;
+              if (r <= 0) continue;
+              tx.save();
+              tpath(li.poly); tx.clip();
+              const gr = tx.createRadialGradient(li.x, li.y, 0, li.x, li.y, r);
+              gr.addColorStop(0, hexA(li.color, li.radius ? Math.min(0.2, li.strength * 0.5) : 0.45)); gr.addColorStop(1, hexA(li.color, 0));
+              tx.fillStyle = gr;
+              tx.beginPath(); tx.arc(li.x, li.y, r, 0, Math.PI * 2); tx.fill();
+              tx.restore();
+            }
+            tx.restore();
           }
-          ctx.restore();
+          let tint = t;
+          const tb = document.createElement('canvas');
+          tb.width = t.width; tb.height = t.height;
+          const tbx = tb.getContext('2d');
+          if ('filter' in tbx) { tbx.filter = `blur(${soft}px)`; tbx.drawImage(t, 0, 0); tint = tb; }
+          this.lightMask.tint = tint;
         }
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(this.lightMask.tint, pad, pad, mc.width - pad * 2, mc.height - pad * 2, 0, 0, m.width, m.height);
+        ctx.restore();
       }
     }
     // Walls, doors and lights.
