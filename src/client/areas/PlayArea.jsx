@@ -166,6 +166,7 @@ function Table({ game, rs, session }) {
             setSpot(h ?? null);
             setSelected(null);
           }} />
+        <Clock gm={gm} send={send} clock={st.clock} roundSeconds={st.roundSeconds} fight={!!st.fight} />
         <div className="map-toolbar">
           <strong>{game.room}</strong>
           <span className="muted">{map ? map.name : 'No map on show'}</span>
@@ -203,7 +204,6 @@ function Table({ game, rs, session }) {
         <div className="muted" style={{ marginBottom: 8 }}>
           {gm ? 'You are the GM.' : 'You are a Player.'} At the table: {st.who.map((w) => w.name).join(', ') || '…'}
         </div>
-        <Clock gm={gm} send={send} clock={st.clock} roundSeconds={st.roundSeconds} fight={!!st.fight} />
         {st.request && <RequestPrompt key={st.request.id} rs={rs} gm={gm} send={send} request={st.request} />}
         <Fight gm={gm} send={send} fight={st.fight} map={map} onPick={setSelected} />
         {gm && <AskRoll rs={rs} send={send} tokens={st.tokens} />}
@@ -229,15 +229,35 @@ export const clockText = (s = 0) => `Day ${Math.floor(s / 86400) + 1} · ${two(M
 
 /** The game clock; the GM moves it on, and effects run down as rounds pass. */
 function Clock({ gm, send, clock, roundSeconds = 6, fight }) {
+  const [setting, setSetting] = useState(null); // {day, time: 'HH:MM:SS'} while the GM types a time
   if (clock == null) return null;
-  const steps = [['1 round', roundSeconds], ['1 min', 60], ['10 min', 600], ['1 h', 3600], ['8 h', 8 * 3600]];
+  const startSet = () => setSetting({ day: Math.floor(clock / 86400) + 1, time: clockText(clock).split(' · ')[1] });
+  // Setting the time moves the clock by the difference, so effects run down as they would going forward.
+  const applySet = () => {
+    const [h = 0, m = 0, sec = 0] = setting.time.split(':').map(Number);
+    const to = (Math.max(1, Math.floor(Number(setting.day) || 1)) - 1) * 86400 + h * 3600 + m * 60 + (sec || 0);
+    if (Number.isFinite(to) && to !== clock) send({ t: 'advanceClock', seconds: to - clock });
+    setSetting(null);
+  };
+  const steps = [['1 round', roundSeconds], ['1 min', 60], ['10 min', 600], ['1 hour', 3600], ['8 hours', 8 * 3600], ['1 day', 86400]];
+  // Sits at the top middle of the map; in a fight time moves on by rounds, so the buttons step aside.
   return (
-    <div className="card">
-      <div className="row"><h4 className="grow" style={{ margin: 0 }}>Time</h4><span className="mono">{clockText(clock)}</span></div>
+    <div className="map-clock">
+      <span className="mono">{clockText(clock)}</span>
       {gm && !fight && (
-        <div className="row" style={{ gap: 4, flexWrap: 'wrap', marginTop: 8 }}>
+        <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
           {steps.map(([label, sec]) => <button key={label} className="btn small" onClick={() => send({ t: 'advanceClock', seconds: sec })}>+{label}</button>)}
           <button className="btn small" title="Go back a minute" onClick={() => send({ t: 'advanceClock', seconds: -60 })}>−1 min</button>
+          {!setting && <button className="btn small" title="Set the day and time" onClick={startSet}>Set…</button>}
+        </div>
+      )}
+      {gm && !fight && setting && (
+        <div className="row" style={{ gap: 6 }}>
+          <label className="row" style={{ gap: 4 }}>Day <input type="number" min={1} style={{ width: 64 }} value={setting.day} onChange={(e) => setSetting({ ...setting, day: e.target.value })} /></label>
+          <input type="time" step={1} value={setting.time} onChange={(e) => setSetting({ ...setting, time: e.target.value })}
+            onKeyDown={(e) => { if (e.key === 'Enter') applySet(); }} />
+          <button className="btn small primary" onClick={applySet}>Set</button>
+          <button className="btn small" onClick={() => setSetting(null)}>Cancel</button>
         </div>
       )}
     </div>

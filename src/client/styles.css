@@ -274,3 +274,12 @@ table.results td.mono { white-space: nowrap; width: 1%; }
 .sheet-overlay { position: absolute; inset: 0; z-index: 5; background: rgba(0, 0, 0, 0.55); display: flex; padding: 16px; }
 .sheet-overlay .sheet-only { flex: 1; min-width: 0; background: var(--bg, #15171c); border: 1px solid var(--line); border-radius: var(--radius); overflow: auto; display: flex; }
 .sheet-overlay .sheet-only > .content { flex: 1; min-width: 0; }
+
+/* The game clock, top middle of the map in Play */
+.map-clock {
+  position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  background: rgba(29, 32, 39, 0.92); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 10px; max-width: calc(100% - 20px);
+}
+.map-clock .mono { font-size: 15px; font-weight: 600; }
+/* The toolbar wraps before it reaches the clock in the middle. */
+.map-split.play .map-toolbar { max-width: calc(50% - 280px); min-width: 150px; }
