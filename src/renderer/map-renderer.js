@@ -143,6 +143,15 @@ export class MapRenderer {
     this.changed();
   }
 
+  /** Puts a grid cell (or the middle of a token `size` cells wide) in the middle of the view, keeping the zoom. */
+  centerOn(x, y, size = 1) {
+    const { width, height } = this.cssSize();
+    const g = this.grid, s = this.view.scale;
+    const px = g.offsetX + (x + size / 2) * g.size, py = g.offsetY + (y + size / 2) * g.size;
+    this.view = { scale: s, x: px - width / s / 2, y: py - height / s / 2 };
+    this.changed();
+  }
+
   cssSize() {
     const r = this.canvas.getBoundingClientRect();
     return { width: r.width, height: r.height };

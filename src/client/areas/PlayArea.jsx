@@ -103,6 +103,7 @@ function Table({ game, rs, session }) {
   const [gmImage, setGmImage] = useState(false);
   const [fogTool, setFogTool] = useState(null); // 'reveal' or 'hide' while the GM paints fog
   const [areaDraft, setAreaDraft] = useState(null); // {shape, size, width, color, label, origin} while placing an area
+  const [manager, setManager] = useState(false); // the GM's token manager is open
   useEffect(() => {
     const key = (e) => { if (e.key === 'Escape') setAreaDraft(null); };
     window.addEventListener('keydown', key);
@@ -163,9 +164,15 @@ function Table({ game, rs, session }) {
           <strong>{game.room}</strong>
           <span className="muted">{map ? map.name : 'No map on show'}</span>
           {gm && map?.gm && <label className="row" style={{ gap: 4 }}><input type="checkbox" checked={gmImage} onChange={(e) => setGmImage(e.target.checked)} /> GM image</label>}
+          {gm && map && <button className={`btn small${manager ? ' primary' : ''}`} onClick={() => setManager(!manager)}>Tokens ({st.tokens.length})</button>}
           <span className="muted">Shift-click to ping</span>
           {st.status !== 'open' && <span className="bad">{st.status === 'connecting' ? 'Connecting…' : 'Reconnecting…'}</span>}
         </div>
+        {gm && manager && map && (
+          <TokenManager rs={rs} send={send} tokens={tokens} fight={st.fight} selected={selected}
+            onPick={(t) => { setSelected(t.id); canvas.current?.renderer?.centerOn(t.x, t.y, t.size ?? 1); }}
+            onClose={() => setManager(false)} />
+        )}
         {spot && (
           <div className="card hotspot-card">
             <div className="row"><strong className="grow">{spot.title || 'Hot spot'}</strong><button className="btn small" onClick={() => setSpot(null)}>✕</button></div>
@@ -701,6 +708,65 @@ function ParamInputs({ rs, roll, params, setParams, choices = {} }) {
     if (s.type === 'bool') return <label key={n} className="row" style={{ gap: 4 }}><input type="checkbox" checked={!!v} onChange={(e) => setParams({ ...params, [n]: e.target.checked })} />{s.label}</label>;
     return null;
   });
+}
+
+/**
+ * The GM's token manager: every token on the map in one list, to find one (the map moves to it), show or hide
+ * it, and take it away. Hidden tokens, tokens in the fight and Players' tokens are marked.
+ */
+function TokenManager({ rs, send, tokens, fight, selected, onPick, onClose }) {
+  const [filter, setFilter] = useState('');
+  const [sort, setSort] = useState('name');
+  const [players, setPlayers] = useState([]);
+  useEffect(() => { get(`/datasets/${encodeURIComponent(rs.id)}/players`).then((r) => setPlayers(r.players ?? [])).catch(() => setPlayers([])); }, [rs.id]);
+  const nameOf = (id) => players.find((p) => p.id === id)?.name ?? 'a Player';
+  const q = filter.trim().toLowerCase();
+  const kindOf = (t) => rs.kinds[t.entry?.kind]?.label ?? '';
+  const list = tokens
+    .filter((t) => !q || t.name.toLowerCase().includes(q) || kindOf(t).toLowerCase().includes(q))
+    .sort((a, b) => sort === 'kind' ? kindOf(a).localeCompare(kindOf(b)) || a.name.localeCompare(b.name)
+      : sort === 'place' ? a.y - b.y || a.x - b.x : a.name.localeCompare(b.name));
+  const hidden = tokens.filter((t) => t.hidden).length;
+  return (
+    <div className="card token-manager">
+      <div className="row">
+        <strong className="grow">Tokens on this map ({tokens.length}{hidden ? `, ${hidden} hidden` : ''})</strong>
+        <button className="btn small" onClick={onClose}>✕</button>
+      </div>
+      <div className="row" style={{ margin: '8px 0' }}>
+        <input className="grow" placeholder="Find by name or kind" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <select value={sort} onChange={(e) => setSort(e.target.value)} title="Order">
+          <option value="name">By name</option>
+          <option value="kind">By kind</option>
+          <option value="place">By place</option>
+        </select>
+      </div>
+      {list.length === 0 && <div className="muted">{tokens.length ? 'No token matches.' : 'No tokens on the map yet.'}</div>}
+      <table className="token-list">
+        <tbody>
+          {list.map((t) => (
+            <tr key={t.id} className={t.id === selected ? 'on' : ''}>
+              <td><span className="dot" style={{ background: t.color }} /></td>
+              <td className="grow">
+                <button className="link" onClick={() => onPick(t)} title="Select it and move the map to it">{t.name}</button>
+                <div className="muted small">
+                  {[kindOf(t), t.owner != null && `${nameOf(t.owner)}'s`, t.hidden && 'hidden', fight?.order.some((o) => o.id === t.id) && 'in the fight']
+                    .filter(Boolean).join(' · ')}
+                </div>
+              </td>
+              <td className="muted small">{t.bar ? `${t.bar.value}/${t.bar.max}` : ''}</td>
+              <td className="muted small">{t.x},{t.y}</td>
+              <td>
+                <button className="btn small" title={t.hidden ? 'Show to Players' : 'Hide from Players'}
+                  onClick={() => send({ t: 'edit', id: t.id, patch: { hidden: !t.hidden } })}>{t.hidden ? 'Show' : 'Hide'}</button>
+              </td>
+              <td><button className="btn small" title="Take it off the map" onClick={() => { if (confirm(`Take ${t.name} off the map?`)) send({ t: 'remove', id: t.id }); }}>✕</button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 function TokenPanel({ t, rs, gm, send, tokens, fight, onClose }) {
