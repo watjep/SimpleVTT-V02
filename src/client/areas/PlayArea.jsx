@@ -882,17 +882,18 @@ function TokenManager({ rs, send, tokens, players, fight, selected, onPick, onCl
               <td className="grow">
                 <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
                   <button className="link" onClick={() => onPick(t)} title="Select it and move the map to it">{t.name}</button>
-                  <select className="owner" value={t.owner ?? ''} title="Who plays this token"
+                  <select className="owner" style={{ marginLeft: 'auto' }} value={t.owner ?? ''} title="Who plays this token"
                     onChange={(e) => send({ t: 'edit', id: t.id, patch: { owner: e.target.value === '' ? null : Number(e.target.value) } })}>
                     <option value="">GM</option>
                     {players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                     {t.owner != null && !players.some((p) => p.id === t.owner) && <option value={t.owner}>Someone gone</option>}
                   </select>
                 </div>
-                <div className="muted small">
-                  {[kindOf(t), t.hidden && 'hidden', fight?.order.some((o) => o.id === t.id) && 'in the fight']
-                    .filter(Boolean).join(' · ')}
-                </div>
+                {(t.hidden || fight?.order.some((o) => o.id === t.id)) && (
+                  <div className="muted small">
+                    {[t.hidden && 'hidden', fight?.order.some((o) => o.id === t.id) && 'in the fight'].filter(Boolean).join(' · ')}
+                  </div>
+                )}
               </td>
               <td className="muted small">{t.bar ? `${t.bar.value}/${t.bar.max}` : ''}</td>
               <td className="muted small">{t.x},{t.y}</td>
