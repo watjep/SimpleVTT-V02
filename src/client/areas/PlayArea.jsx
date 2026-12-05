@@ -243,7 +243,7 @@ function Clock({ gm, send, clock, roundSeconds = 6, fight }) {
   // Sits at the top middle of the map; in a fight time moves on by rounds, so the buttons step aside.
   return (
     <div className="map-clock">
-      <span className="mono">{clockText(clock)}</span>
+      <span className="row" style={{ gap: 6 }}><SkyIcon seconds={clock} /><span className="mono">{clockText(clock)}</span></span>
       {gm && !fight && (
         <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
           {steps.map(([label, sec]) => <button key={label} className="btn small" onClick={() => send({ t: 'advanceClock', seconds: sec })}>+{label}</button>)}
@@ -261,6 +261,27 @@ function Clock({ gm, send, clock, roundSeconds = 6, fight }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** A small sun by day (6:00 to 18:00) and a moon by night, for the game clock. */
+function SkyIcon({ seconds }) {
+  const hour = Math.floor((((seconds % 86400) + 86400) % 86400) / 3600);
+  const day = hour >= 6 && hour < 18;
+  return day ? (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-label="Day"><title>Day</title>
+      <circle cx="12" cy="12" r="5" fill="#ffc83d" />
+      <g stroke="#ffc83d" strokeWidth="2" strokeLinecap="round">
+        {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => {
+          const r = (a * Math.PI) / 180;
+          return <line key={a} x1={12 + Math.cos(r) * 8} y1={12 + Math.sin(r) * 8} x2={12 + Math.cos(r) * 10.5} y2={12 + Math.sin(r) * 10.5} />;
+        })}
+      </g>
+    </svg>
+  ) : (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-label="Night"><title>Night</title>
+      <path d="M15.5 3.5a8.5 8.5 0 1 0 5 15.4A7 7 0 0 1 15.5 3.5z" fill="#c9d6ff" />
+    </svg>
   );
 }
 
