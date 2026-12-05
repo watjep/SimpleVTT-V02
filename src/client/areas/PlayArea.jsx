@@ -902,8 +902,6 @@ function TokenManager({ rs, send, tokens, players, fight, selected, onPick, onCl
                   </div>
                 )}
               </td>
-              <td className="muted small">{t.bar ? `${t.bar.value}/${t.bar.max}` : ''}</td>
-              <td className="muted small">{t.x},{t.y}</td>
               <td>
                 <button className="btn small" title={t.hidden ? 'Show to Players' : 'Hide from Players'}
                   onClick={() => send({ t: 'edit', id: t.id, patch: { hidden: !t.hidden } })}>{t.hidden ? 'Show' : 'Hide'}</button>
