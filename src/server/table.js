@@ -868,6 +868,8 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
         if (msg.t === 'roll') return roll(member, msg);
         if (msg.t === 'act') return act(member, msg);
         if (msg.t === 'rollTable') return rollTable(member, msg);
+        // A sheet changed (its light, darkvision): everyone gets the table again, worked out from the new sheet.
+        if (msg.t === 'refresh') return sendState(member.gameId, load(member.gameId));
         if (msg.t === 'ping') {
           if (cell(msg.x) == null || cell(msg.y) == null) return;
           return broadcast(member.gameId, () => ({ t: 'ping', x: msg.x, y: msg.y, by: member.username }));

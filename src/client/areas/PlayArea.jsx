@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { get, post } from '../api.js';
 import MapCanvas from '../components/MapCanvas.jsx';
+import DataSetsArea from './DataSetsArea.jsx';
 import Markdown from '../components/Markdown.jsx';
 import { touches } from '../../shared/areas.js';
 
@@ -104,6 +105,7 @@ function Table({ game, rs, session }) {
   const [fogTool, setFogTool] = useState(null); // 'reveal' or 'hide' while the GM paints fog
   const [areaDraft, setAreaDraft] = useState(null); // {shape, size, width, color, label, origin} while placing an area
   const [manager, setManager] = useState(false); // the GM's token manager is open
+  const [sheet, setSheet] = useState(null); // {kind, id}: the Data Set entry of a double-clicked token, open over the map
   useEffect(() => {
     const key = (e) => { if (e.key === 'Escape') setAreaDraft(null); };
     window.addEventListener('keydown', key);
@@ -134,6 +136,10 @@ function Table({ game, rs, session }) {
         <MapCanvas ref={canvas} src={src} grid={map?.grid} tokens={tokens} hotspots={map?.hotspots ?? []} fog={fog} lighting={lighting} areas={st.areas} areaDraft={areaDraft} weather={st.weather} selected={selected}
           onDoorClick={(w) => send({ t: 'door', id: w.id, open: !st.vision?.doors?.[w.id] })}
           onTokenDrop={(id, x, y) => send({ t: 'move', id, x, y })}
+          onTokenDoubleClick={(t) => {
+            // A double-click opens the token's sheet: the GM any token's, a Player their own.
+            if (t.entry && (gm || t.mine)) setSheet({ kind: t.entry.kind, id: t.entry.id });
+          }}
           onTokenClick={(t, e) => {
             // While placing an area, a click on a token counts as a click on its middle.
             if (areaDraft && map) {
@@ -172,6 +178,11 @@ function Table({ game, rs, session }) {
           <TokenManager rs={rs} send={send} tokens={tokens} fight={st.fight} selected={selected}
             onPick={(t) => { setSelected(t.id); canvas.current?.renderer?.centerOn(t.x, t.y, t.size ?? 1); }}
             onClose={() => setManager(false)} />
+        )}
+        {sheet && (
+          <div className="sheet-overlay" onClick={(e) => { if (e.target === e.currentTarget) { setSheet(null); send({ t: 'refresh' }); } }}>
+            <DataSetsArea key={sheet.id} ruleSet={rs} session={session} only={sheet} onClose={() => { setSheet(null); send({ t: 'refresh' }); }} />
+          </div>
         )}
         {spot && (
           <div className="card hotspot-card">

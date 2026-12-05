@@ -7,9 +7,13 @@ import { DerivedPanel, ProblemsPanel, RollPanel } from '../components/EntryPanel
 /** A name as entries are matched by: any case, no marks such as "[R]", single spaces. */
 const nameKey = (n) => String(n ?? '').toLowerCase().replace(/\[[a-z]\]/g, '').replace(/[’']/g, "'").replace(/\s+/g, ' ').trim();
 
-export default function DataSetsArea({ ruleSet: rs, session }) {
+/**
+ * The Data Sets: entries of every kind, each in a form the Rule Set describes. With `only` ({kind, id}) it shows just
+ * that one entry's sheet, with a Close button calling `onClose` (Play opens a token's sheet this way).
+ */
+export default function DataSetsArea({ ruleSet: rs, session, only = null, onClose = null }) {
   const kinds = Object.keys(rs?.kinds ?? {});
-  const [kind, setKind] = useState(kinds[0]);
+  const [kind, setKind] = useState(only?.kind ?? kinds[0]);
   const [entries, setEntries] = useState([]);
   const [counts, setCounts] = useState({});
   const [editing, setEditing] = useState(null); // {id, version, value, owner}
@@ -79,6 +83,7 @@ export default function DataSetsArea({ ruleSet: rs, session }) {
     return () => { live = false; };
   }, [rs?.id, k, editing?.value]);
   useEffect(() => { if (rs) { setEditing(null); setImported(null); setError(null); refresh().catch((e) => setError(e.message)); } }, [rs?.id, k]);
+  useEffect(() => { if (rs && only?.id) open(only.id); }, [rs?.id, only?.id]);
 
   // Sheet import: the Rule Set's imports.pdfForm rules turn a filled-in PDF form into an entry, which opens here
   // unsaved so it can be checked first. Names of other entries (weapons, spells) are matched in this Data Set.
@@ -221,6 +226,52 @@ export default function DataSetsArea({ ruleSet: rs, session }) {
       return (x < y ? -1 : x > y ? 1 : 0) || a.title.localeCompare(b.title);
     });
 
+  const section = (
+    <section className="content">
+      {only && (
+        <div className="row" style={{ justifyContent: 'flex-end', marginBottom: 8 }}>
+          <button className="btn" onClick={onClose}>Close</button>
+        </div>
+      )}
+      {error && <div className="card bad">{error}</div>}
+      {editing && !editing.id && imported && (
+        <div className="card">
+          Read from <b>{imported.file}</b>. Check it, then Save; nothing is stored until you do. The PDF stayed in this browser.
+          {imported.problems.length > 0 && <ul style={{ margin: '8px 0 0' }}>{imported.problems.map((p, i) => <li key={i}>{p}</li>)}</ul>}
+        </div>
+      )}
+      {!editing && <p className="muted">Pick an entry{canWrite ? ' or make a new one' : ''}. Its form, values and checks all come from the {rs.name} Rule Set, and the server checks it again on save.</p>}
+      {editing && (
+        <div className="editor">
+          <div>
+            <div className="row" style={{ marginBottom: 12 }}>
+              <h2 className="grow" style={{ margin: 0 }}>{rs.titleOf(k, editing.value)}</h2>
+              {gm && editing.id && rs.kinds[k]?.players && players.length > 0 && (
+                <label className="row" style={{ gap: 6 }} title="Give to player: who owns this entry. A Player sees and changes their own, and places it at the table.">
+                  <span className="muted">Belongs to</span>
+                  <select value={editing.ownerId ?? ''} onChange={(e) => giveTo(Number(e.target.value))}>
+                    {editing.ownerId != null && !players.some((x) => x.id === editing.ownerId) && <option value={editing.ownerId}>{editing.owner ?? 'Someone else'}</option>}
+                    {players.map((x) => <option key={x.id} value={x.id}>{x.id === session.user.id ? `${x.name} (you, GM)` : `${x.name}${x.games.length ? ` (${x.games.join(', ')})` : ''}`}</option>)}
+                  </select>
+                </label>
+              )}
+              {editing.id && canWrite && <button className="btn" onClick={remove}>Delete</button>}
+              {canWrite && <button className="btn primary" disabled={!v.ok} onClick={save}>Save</button>}
+            </div>
+            <EntryForm ruleSet={rs} kind={k} value={editing.value} onChange={edit} errors={v.errors}
+              derived={formDerived} optionsFor={(f) => rs.fieldOptions(k, f, withLinks(v.value))} />
+          </div>
+          <div className="side-panel">
+            <ProblemsPanel errors={v.errors} />
+            <RollPanel key={`${k}-${editing.id}`} ruleSet={rs} kind={k} value={v.value} />
+            <DerivedPanel ruleSet={rs} kind={k} value={withLinks(v.value)} />
+          </div>
+        </div>
+      )}
+    </section>
+  );
+  if (only) return <div className="sheet-only">{section}</div>;
+
   return (
     <div className="split-3">
       <aside className="sidebar">
@@ -303,43 +354,7 @@ ${c.license}`}>
           </button>
         ))}
       </aside>
-      <section className="content">
-        {error && <div className="card bad">{error}</div>}
-        {editing && !editing.id && imported && (
-          <div className="card">
-            Read from <b>{imported.file}</b>. Check it, then Save; nothing is stored until you do. The PDF stayed in this browser.
-            {imported.problems.length > 0 && <ul style={{ margin: '8px 0 0' }}>{imported.problems.map((p, i) => <li key={i}>{p}</li>)}</ul>}
-          </div>
-        )}
-        {!editing && <p className="muted">Pick an entry{canWrite ? ' or make a new one' : ''}. Its form, values and checks all come from the {rs.name} Rule Set, and the server checks it again on save.</p>}
-        {editing && (
-          <div className="editor">
-            <div>
-              <div className="row" style={{ marginBottom: 12 }}>
-                <h2 className="grow" style={{ margin: 0 }}>{rs.titleOf(k, editing.value)}</h2>
-                {gm && editing.id && rs.kinds[k]?.players && players.length > 0 && (
-                  <label className="row" style={{ gap: 6 }} title="Give to player: who owns this entry. A Player sees and changes their own, and places it at the table.">
-                    <span className="muted">Belongs to</span>
-                    <select value={editing.ownerId ?? ''} onChange={(e) => giveTo(Number(e.target.value))}>
-                      {editing.ownerId != null && !players.some((x) => x.id === editing.ownerId) && <option value={editing.ownerId}>{editing.owner ?? 'Someone else'}</option>}
-                      {players.map((x) => <option key={x.id} value={x.id}>{x.id === session.user.id ? `${x.name} (you, GM)` : `${x.name}${x.games.length ? ` (${x.games.join(', ')})` : ''}`}</option>)}
-                    </select>
-                  </label>
-                )}
-                {editing.id && canWrite && <button className="btn" onClick={remove}>Delete</button>}
-                {canWrite && <button className="btn primary" disabled={!v.ok} onClick={save}>Save</button>}
-              </div>
-              <EntryForm ruleSet={rs} kind={k} value={editing.value} onChange={edit} errors={v.errors}
-                derived={formDerived} optionsFor={(f) => rs.fieldOptions(k, f, withLinks(v.value))} />
-            </div>
-            <div className="side-panel">
-              <ProblemsPanel errors={v.errors} />
-              <RollPanel key={`${k}-${editing.id}`} ruleSet={rs} kind={k} value={v.value} />
-              <DerivedPanel ruleSet={rs} kind={k} value={withLinks(v.value)} />
-            </div>
-          </div>
-        )}
-      </section>
+      {section}
     </div>
   );
 }

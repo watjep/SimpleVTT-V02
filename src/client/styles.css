@@ -269,3 +269,8 @@ table.results td.mono { white-space: nowrap; width: 1%; }
 .token-list .small { font-size: 12px; }
 .token-list button.link { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
 .token-list button.link:hover { color: var(--accent); text-decoration: underline; }
+
+/* A token's sheet, opened over the map in Play */
+.sheet-overlay { position: absolute; inset: 0; z-index: 5; background: rgba(0, 0, 0, 0.55); display: flex; padding: 16px; }
+.sheet-overlay .sheet-only { flex: 1; min-width: 0; background: var(--bg, #15171c); border: 1px solid var(--line); border-radius: var(--radius); overflow: auto; display: flex; }
+.sheet-overlay .sheet-only > .content { flex: 1; min-width: 0; }
