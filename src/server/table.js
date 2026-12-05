@@ -63,6 +63,8 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
     const seen = (id) => { const t = state.tokens.find((x) => x.id === id); return t && shows(t) ? t : null; };
     return {
       map,
+      // The GM gets the game's Players, to give tokens to.
+      ...(gm ? { players: db.q("SELECT a.id, a.username AS name FROM memberships m JOIN accounts a ON a.id = m.account_id WHERE m.game_id = ? AND m.role = 'player' ORDER BY a.username").all(member.gameId) } : {}),
       fog: state.map && state.fog?.on ? { on: true, cells: state.fog.cells, dim: state.fog.dim ?? 50 } : { on: false, cells: [], dim: state.fog?.dim ?? 50 },
       areas: state.areas ?? [],
       weather: state.weather ?? { kind: 'none', strength: 2 },
@@ -767,7 +769,11 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       if ('hidden' in patch) t.hidden = !!patch.hidden;
       if ('size' in patch && Number.isInteger(patch.size) && patch.size >= 1 && patch.size <= 10) t.size = patch.size;
       if ('name' in patch && typeof patch.name === 'string') t.name = patch.name.trim().slice(0, 80) || t.name;
-      if ('owner' in patch) t.owner = patch.owner == null ? null : Number(patch.owner);
+      if ('owner' in patch) {
+        const to = patch.owner == null || patch.owner === '' ? null : Number(patch.owner);
+        if (to != null && !isPlayerHere(member.gameId, to)) throw new Error('That account is not a Player in this game.');
+        t.owner = to;
+      }
     },
     /** Sets fields of a token's live state by hand (the GM, or a player for their own token). */
     setState(member, state, { id, set }) {

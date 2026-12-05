@@ -74,8 +74,8 @@ function useTable(gameId) {
         listeners.current.forEach((f) => f(m));
         setState((st) => {
           switch (m.t) {
-            case 'hello': return { ...st, status: 'open', role: m.role, accountId: m.accountId, map: m.map, tokens: m.tokens, fight: m.fight, clock: m.clock, roundSeconds: m.roundSeconds, request: m.request, handouts: m.handouts ?? [], sounds: m.sounds ?? [], fog: m.fog, vision: m.vision, areas: m.areas ?? [], weather: m.weather, rolls: m.rolls, error: null };
-            case 'state': return { ...st, map: m.map, tokens: m.tokens, fight: m.fight, clock: m.clock, roundSeconds: m.roundSeconds, request: m.request, handouts: m.handouts ?? [], sounds: m.sounds ?? [], fog: m.fog, vision: m.vision, areas: m.areas ?? [], weather: m.weather, error: null };
+            case 'hello': return { ...st, status: 'open', role: m.role, accountId: m.accountId, map: m.map, tokens: m.tokens, fight: m.fight, clock: m.clock, roundSeconds: m.roundSeconds, request: m.request, handouts: m.handouts ?? [], sounds: m.sounds ?? [], fog: m.fog, vision: m.vision, areas: m.areas ?? [], weather: m.weather, players: m.players ?? [], rolls: m.rolls, error: null };
+            case 'state': return { ...st, map: m.map, tokens: m.tokens, fight: m.fight, clock: m.clock, roundSeconds: m.roundSeconds, request: m.request, handouts: m.handouts ?? [], sounds: m.sounds ?? [], fog: m.fog, vision: m.vision, areas: m.areas ?? [], weather: m.weather, players: m.players ?? [], error: null };
             case 'roll': return { ...st, rolls: [...st.rolls, m.roll].slice(-100) };
             case 'presence': return { ...st, who: m.who };
             case 'error': return { ...st, error: m.message };
@@ -199,7 +199,7 @@ function Table({ game, rs, session }) {
           {st.status !== 'open' && <span className="bad">{st.status === 'connecting' ? 'Connecting…' : 'Reconnecting…'}</span>}
         </div>
         {gm && manager && map && (
-          <TokenManager rs={rs} send={send} tokens={tokens} fight={st.fight} selected={selected}
+          <TokenManager rs={rs} send={send} tokens={tokens} players={st.players ?? []} fight={st.fight} selected={selected}
             onPick={(t) => { setSelected(t.id); canvas.current?.renderer?.centerOn(t.x, t.y, t.size ?? 1); }}
             onClose={() => setManager(false)} />
         )}
@@ -849,12 +849,9 @@ function ParamInputs({ rs, roll, params, setParams, choices = {} }) {
  * The GM's token manager: every token on the map in one list, to find one (the map moves to it), show or hide
  * it, and take it away. Hidden tokens, tokens in the fight and Players' tokens are marked.
  */
-function TokenManager({ rs, send, tokens, fight, selected, onPick, onClose }) {
+function TokenManager({ rs, send, tokens, players, fight, selected, onPick, onClose }) {
   const [filter, setFilter] = useState('');
   const [sort, setSort] = useState('name');
-  const [players, setPlayers] = useState([]);
-  useEffect(() => { get(`/datasets/${encodeURIComponent(rs.id)}/players`).then((r) => setPlayers(r.players ?? [])).catch(() => setPlayers([])); }, [rs.id]);
-  const nameOf = (id) => players.find((p) => p.id === id)?.name ?? 'a Player';
   const q = filter.trim().toLowerCase();
   const kindOf = (t) => rs.kinds[t.entry?.kind]?.label ?? '';
   const list = tokens
@@ -883,9 +880,17 @@ function TokenManager({ rs, send, tokens, fight, selected, onPick, onClose }) {
             <tr key={t.id} className={t.id === selected ? 'on' : ''}>
               <td><span className="dot" style={{ background: t.color }} /></td>
               <td className="grow">
-                <button className="link" onClick={() => onPick(t)} title="Select it and move the map to it">{t.name}</button>
+                <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                  <button className="link" onClick={() => onPick(t)} title="Select it and move the map to it">{t.name}</button>
+                  <select className="owner" value={t.owner ?? ''} title="Who plays this token"
+                    onChange={(e) => send({ t: 'edit', id: t.id, patch: { owner: e.target.value === '' ? null : Number(e.target.value) } })}>
+                    <option value="">GM</option>
+                    {players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    {t.owner != null && !players.some((p) => p.id === t.owner) && <option value={t.owner}>Someone gone</option>}
+                  </select>
+                </div>
                 <div className="muted small">
-                  {[kindOf(t), t.owner != null && `${nameOf(t.owner)}'s`, t.hidden && 'hidden', fight?.order.some((o) => o.id === t.id) && 'in the fight']
+                  {[kindOf(t), t.hidden && 'hidden', fight?.order.some((o) => o.id === t.id) && 'in the fight']
                     .filter(Boolean).join(' · ')}
                 </div>
               </td>

@@ -535,6 +535,26 @@ test('the table: walls, doors, light and vision', async () => {
   } finally { g.ws.close(); p.ws.close(); }
 });
 
+test('the table: the GM gives a token to a Player', async () => {
+  const g = await connect(gm);
+  const p = await connect(player);
+  try {
+    const gh = await g.next('hello');
+    const ph = await p.next('hello');
+    assert.ok(gh.players.some((x) => x.id === ph.accountId), 'the GM is sent the game\'s Players');
+    assert.equal(ph.players, undefined, 'Players are not');
+    const stateOf = async (c, pred) => { for (;;) { const m = await c.next('state'); if (pred(m)) return m; } };
+    const t = gh.tokens.find((x) => x.owner == null && !x.hidden) ?? gh.tokens.find((x) => x.owner == null);
+    assert.ok(t, 'a token nobody plays');
+    g.send({ t: 'edit', id: t.id, patch: { owner: ph.accountId } });
+    let ps = await stateOf(p, (m) => m.tokens.some((x) => x.id === t.id && x.mine));
+    g.send({ t: 'edit', id: t.id, patch: { owner: 99999 } });
+    assert.match((await g.next('error')).message, /not a Player in this game/);
+    g.send({ t: 'edit', id: t.id, patch: { owner: null } });
+    ps = await stateOf(p, (m) => !m.tokens.some((x) => x.id === t.id && x.mine));
+  } finally { g.ws.close(); p.ws.close(); }
+});
+
 test('the table: areas and weather', async () => {
   const g = await connect(gm);
   const p = await connect(player);
