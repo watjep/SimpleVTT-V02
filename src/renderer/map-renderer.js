@@ -103,12 +103,14 @@ export class MapRenderer {
   setGrid(grid) { this.grid = { ...this.grid, ...grid }; this.lightMask = null; this.invalidate(); }
   setTokens(tokens) { this.tokens = tokens ?? []; this.invalidate(); }
   /**
-   * Fog of war: {on, cells: ["x,y", ...] revealed cells, gm}. Players see fog as solid black; the GM sees it as a
-   * dark tint so the map under it stays readable.
+   * Fog of war: {on, cells: ["x,y", ...] revealed cells, dim, gm}. Players see fog as solid black; the GM sees it as
+   * a dark tint so the map under it stays readable. With vision on, revealed cells a Player doesn't see now are
+   * drawn `dim` percent dark (default 50).
    */
   setFog(fog) {
-    this.fog = fog?.on ? { cells: new Set(fog.cells ?? []), gm: !!fog.gm } : null;
+    this.fog = fog?.on ? { cells: new Set(fog.cells ?? []), gm: !!fog.gm, dim: Number.isFinite(fog.dim) ? fog.dim / 100 : 0.5 } : null;
     this.fogMask = null;
+    this.lightMask = null;
     this.invalidate();
   }
   /**
@@ -563,6 +565,17 @@ export class MapRenderer {
           }
         };
         if (playerView) {
+          // Explored fog: cells the Players have seen before show through, darkened, where no token sees now.
+          if (this.fog?.cells.size && this.fog.dim < 1) {
+            const g = this.grid;
+            x.fillStyle = `rgba(0,0,0,${1 - this.fog.dim})`;
+            x.beginPath();
+            for (const key of this.fog.cells) {
+              const [cx, cy] = key.split(',').map(Number);
+              x.rect(g.offsetX + cx * g.size, g.offsetY + cy * g.size, g.size, g.size);
+            }
+            x.fill();
+          }
           for (const v of sc.viewers) {
             x.save(); path(v.poly); x.clip();
             lit();

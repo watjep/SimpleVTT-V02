@@ -86,6 +86,8 @@ files (images, sounds, PDFs) as handouts; every Player can read them, even from 
 Fog of war: the GM turns fog on for the map on show and reveals it by hand (click a cell or drag a rectangle)
 or a hot spot's area at a time, and can cover areas again. Players see unrevealed parts as black and are not sent
 the tokens and hot spots under the fog; their own tokens always show. The GM sees the fog as a dark tint.
+With vision on, the Players' characters reveal what they see as they explore, and places explored but out of
+sight now are drawn darkened (how dark is set in the Map effects dialog, the lightning button by the clock).
 The Player map image itself is still sent whole.
 
 Walls, doors and light: in the Module Editor the GM draws walls (click corner to corner), marks some as doors,

@@ -6,7 +6,8 @@
 // seconds from day 1, and rounds of effects run down as it moves on. The GM can ask tokens for a roll against a
 // DC (a request; each token's owner rolls) and share handouts (story pages and files) with the game's Players.
 // Fog of war covers the map for Players until the GM reveals cells, by hand or a hot spot at a time; Players are
-// not sent the tokens and hot spots under it (their own tokens always show). With vision on, Players see only
+// not sent the tokens and hot spots under it (their own tokens always show). With vision on, cells the Players'
+// tokens see are revealed as they go (explored), and what they explored but don't see now is drawn darkened. With vision on, Players see only
 // what their tokens see: walls block sight and movement, and on a dark map only lights and darkvision show.
 // Anyone can put areas on the map (a spell's sphere, cone, line or cube) for all to see; the GM sets the weather.
 import { randomUUID, randomInt } from 'node:crypto';
@@ -30,6 +31,7 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
     return r ? JSON.parse(r.state) : { map: null, tokens: [] };
   };
   const store = (gameId, state) => {
+    explore(state, gameId);
     db.q('INSERT INTO tables (game_id, state, updated_at) VALUES (?, ?, ?) ON CONFLICT(game_id) DO UPDATE SET state = excluded.state, updated_at = excluded.updated_at')
       .run(gameId, JSON.stringify(state), Date.now());
   };
@@ -61,7 +63,7 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
     const seen = (id) => { const t = state.tokens.find((x) => x.id === id); return t && shows(t) ? t : null; };
     return {
       map,
-      fog: state.map && state.fog?.on ? { on: true, cells: state.fog.cells } : { on: false, cells: [] },
+      fog: state.map && state.fog?.on ? { on: true, cells: state.fog.cells, dim: state.fog.dim ?? 50 } : { on: false, cells: [], dim: state.fog?.dim ?? 50 },
       areas: state.areas ?? [],
       weather: state.weather ?? { kind: 'none', strength: 2 },
       // `lights` are the lights tokens carry (a torch, a spell), on top of the map's own.
@@ -168,7 +170,41 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       if (hide) cells.delete(`${x},${y}`); else cells.add(`${x},${y}`);
     }
     if (cells.size > MAX_FOG_CELLS) throw new Error('That reveals too much: turn fog off instead.');
-    state.fog = { on: state.fog?.on ?? false, cells: [...cells] };
+    state.fog = { ...state.fog, on: state.fog?.on ?? false, cells: [...cells] };
+  }
+  /**
+   * Explored fog: with fog and vision on, every cell the Players' tokens see now (its middle, or a point well inside
+   * a corner, by walls and light) is revealed and stays so. Runs whenever the table is stored.
+   */
+  function explore(state, gameId) {
+    if (!state.map || !state.fog?.on || !state.vision?.on) return;
+    const own = state.tokens.filter((t) => t.owner != null && !t.hidden);
+    if (!own.length) return;
+    let rs = null;
+    try { rs = ruleSets.get(game(gameId).ruleSetId); } catch { /* no Rule Set: no darkvision or carried lights */ }
+    const sc = sightFrom(state, { gameId }, rs, tokenLights(state, gameId, rs, false), own);
+    const g = state.map.grid;
+    if (!(g.size > 0)) return;
+    const cells = new Set(state.fog.cells ?? []);
+    const before = cells.size;
+    for (const v of sc.viewers) {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (let i = 0; i < v.poly.length; i += 2) {
+        x0 = Math.min(x0, v.poly[i]); x1 = Math.max(x1, v.poly[i]); y0 = Math.min(y0, v.poly[i + 1]); y1 = Math.max(y1, v.poly[i + 1]);
+      }
+      const cx0 = Math.floor((x0 - g.offsetX) / g.size), cx1 = Math.floor((x1 - g.offsetX) / g.size);
+      const cy0 = Math.floor((y0 - g.offsetY) / g.size), cy1 = Math.floor((y1 - g.offsetY) / g.size);
+      const one = { ...sc, viewers: [v] };
+      for (let x = cx0; x <= cx1; x++) for (let y = cy0; y <= cy1; y++) {
+        const k = `${x},${y}`;
+        if (cells.has(k)) continue;
+        if (seesRect(one, g.offsetX + x * g.size, g.offsetY + y * g.size, g.size, g.size)) {
+          cells.add(k);
+          if (cells.size >= MAX_FOG_CELLS) break;
+        }
+      }
+    }
+    if (cells.size !== before) state.fog = { ...state.fog, cells: [...cells] };
   }
 
   // ---- Requests and handouts ---------------------------------------------------------------------------
@@ -440,11 +476,16 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       if (!w) throw new Error('That door is gone.');
       state.doors = { ...(state.doors ?? {}), [id]: !!open };
     },
-    /** The GM turns fog of war on or off: {on}. Revealed cells stay as they are. */
-    fog(member, state, { on }) {
+    /**
+     * The GM turns fog of war on or off ({on}; revealed cells stay as they are) and sets how dark explored cells
+     * the Players don't see now are drawn ({dim}: 0 to 100).
+     */
+    fog(member, state, { on, dim }) {
       gmOnly(member);
       if (!state.map) throw new Error('Show a map first.');
-      state.fog = { on: !!on, cells: state.fog?.cells ?? [] };
+      if (dim !== undefined && (!Number.isFinite(dim) || dim < 0 || dim > 100)) throw new Error('Fog darkness is 0 to 100.');
+      state.fog = { ...state.fog, on: on === undefined ? !!state.fog?.on : !!on, cells: state.fog?.cells ?? [],
+        ...(dim !== undefined ? { dim: Math.round(dim) } : {}) };
     },
     /** The GM reveals an area, or covers it again: {rect: {x, y, w, h} in cells, hide} or {hotspot: id, hide}. */
     fogArea(member, state, { rect, hotspot, hide }) {
@@ -460,7 +501,7 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
     /** The GM covers the whole map again. */
     fogReset(member, state) {
       gmOnly(member);
-      state.fog = { on: state.fog?.on ?? false, cells: [] };
+      state.fog = { ...state.fog, on: state.fog?.on ?? false, cells: [] };
     },
     /**
      * The GM asks tokens for a roll: {roll, params (the ones the GM fixes), dc, secretDc, secretResults, text,
@@ -678,7 +719,7 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       // Players' own tokens stay; everything from the last map goes.
       state.tokens = [...state.tokens.filter((t) => t.owner != null), ...tokensFor(map, g.ruleSetId)];
       state.fight = null; // a new map ends any fight
-      state.fog = { on: state.fog?.on ?? false, cells: [] }; // and starts it fully fogged, if fog is on
+      state.fog = { ...state.fog, on: state.fog?.on ?? false, cells: [] }; // and starts it fully fogged, if fog is on
     },
     clearMap(member, state) { gmOnly(member); state.map = null; },
     addToken(member, state, { entryId, x, y }) {

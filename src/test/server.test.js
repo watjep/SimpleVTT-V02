@@ -511,6 +511,22 @@ test('the table: walls, doors, light and vision', async () => {
     p.send({ t: 'door', id: 'door', open: false });
     ps = await stateOf(p, (m) => !m.vision.doors.door);
     assert.deepEqual(ps.vision.lights.map((l) => [l.token, l.bright, l.dim, l.color]), [[mine.id, 20, 20, '#ff9a3c']]);
+    // Explored fog: with fog on, the cells Haku sees by torchlight are revealed, not those behind the closed door.
+    g.send({ t: 'fog', on: true });
+    ps = await stateOf(p, (m) => m.fog.on);
+    assert.ok(ps.fog.cells.includes(`${mine.x + 3},${mine.y}`), 'Haku has explored where he stands');
+    assert.ok(ps.fog.cells.includes(`${mine.x + 5},${mine.y}`), 'and what his torch lights');
+    assert.ok(!ps.fog.cells.includes(`${mine.x + 1},${mine.y}`), 'but not behind the wall');
+    assert.equal(ps.fog.dim, 50);
+    g.send({ t: 'fog', dim: 70 });
+    ps = await stateOf(p, (m) => m.fog.dim === 70);
+    assert.ok(ps.fog.on, 'setting the darkness leaves fog on');
+    g.send({ t: 'fog', dim: 300 });
+    assert.match((await g.next('error')).message, /0 to 100/);
+    g.send({ t: 'fogReset' });
+    await stateOf(p, (m) => m.fog.cells.length === 0 || m.fog.cells.includes(`${mine.x + 3},${mine.y}`));
+    g.send({ t: 'fog', on: false });
+    await stateOf(p, (m) => !m.fog.on);
     // With vision off, Players see everything again.
     p.send({ t: 'vision', on: false });
     assert.match((await p.next('error')).message, /Only the GM/);

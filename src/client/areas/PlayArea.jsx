@@ -604,7 +604,7 @@ function MapFx({ send, map, weather, vision, fog, fogTool, setFogTool, onClose }
         </label>
       </div>
       <Vision send={send} map={map} vision={vision} />
-      <Fog send={send} fog={fog} tool={fogTool} setTool={setFogTool} />
+      <Fog send={send} fog={fog} vision={vision} tool={fogTool} setTool={setFogTool} />
     </div>
   );
 }
@@ -626,10 +626,16 @@ function Vision({ send, map, vision }) {
   );
 }
 
-/** The GM's fog of war tools: fog on or off, and painting cells revealed or covered on the map. */
-function Fog({ send, fog, tool, setTool }) {
+/**
+ * The GM's fog of war tools: fog on or off, how dark explored places the Players don't see now are, and painting
+ * cells revealed or covered on the map.
+ */
+function Fog({ send, fog, vision, tool, setTool }) {
   const on = !!fog?.on;
   const pick = (t) => setTool(tool === t ? null : t);
+  const [dim, setDim] = useState(fog?.dim ?? 50);
+  useEffect(() => setDim(fog?.dim ?? 50), [fog?.dim]);
+  const sendDim = (v) => { const n = Math.max(0, Math.min(100, Math.round(Number(v)))); if (Number.isFinite(n) && n !== (fog?.dim ?? 50)) send({ t: 'fog', dim: n }); };
   return (
     <div className="card">
       <div className="row">
@@ -638,6 +644,14 @@ function Fog({ send, fog, tool, setTool }) {
       </div>
       {on && (
         <>
+          <label className="row" style={{ gap: 6, marginTop: 8, opacity: vision?.on ? 1 : 0.5 }}
+            title="How dark places the Players explored, but don't see now, are drawn (100% is black)">
+            <span className="grow">Explored, out of sight</span>
+            <input type="number" min={0} max={100} step={5} value={dim} style={{ width: 64 }} disabled={!vision?.on}
+              onChange={(e) => { setDim(e.target.value); if (e.target.value !== '') sendDim(e.target.value); }}
+              onBlur={(e) => sendDim(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') sendDim(e.target.value); }} />
+            <span>% dark</span>
+          </label>
           <div className="row" style={{ marginTop: 8 }}>
             <button className={`btn small${tool === 'reveal' ? ' btn-on' : ''}`} onClick={() => pick('reveal')}>Reveal</button>
             <button className={`btn small${tool === 'hide' ? ' btn-on' : ''}`} onClick={() => pick('hide')}>Cover</button>
@@ -647,6 +661,7 @@ function Fog({ send, fog, tool, setTool }) {
           <p className="muted" style={{ margin: '6px 0 0' }}>
             {tool ? `Click a cell or drag a rectangle to ${tool === 'reveal' ? 'reveal' : 'cover'} it; Alt-drag pans.` : 'Pick Reveal or Cover, or click a hot spot to reveal its area.'}
             {' '}Players see {fog.cells.length ? `${fog.cells.length} revealed cells` : 'nothing yet'}.
+            {vision?.on ? ' With vision on, what their characters see is revealed as they explore.' : ' Turn vision on to reveal what their characters see as they explore.'}
           </p>
         </>
       )}
