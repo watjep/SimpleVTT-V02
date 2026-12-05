@@ -23,6 +23,9 @@ const PING_MS = 1600;
 
 import { scene, inside, sight, blockers } from '../shared/vision.js';
 import { bounceLights } from '../shared/bounce.js';
+
+/** How bright dim light is, `f` of the way from a light's bright edge (0) to its outer edge (1): fast falloff. */
+const dimLevel = (f) => 0.6 * (1 - Math.min(1, Math.max(0, f))) ** 2.2;
 import { outline, circleOf } from '../shared/areas.js';
 
 export class MapRenderer {
@@ -464,7 +467,7 @@ export class MapRenderer {
     for (const li of sc.lights) {
       const d = Math.hypot(px - li.x, py - li.y);
       if (d > li.bright + li.dim || !inside(px, py, li.poly)) continue;
-      level = Math.max(level, d <= li.bright ? 1 : 0.6 - 0.3 * (d - li.bright) / Math.max(1, li.dim));
+      level = Math.max(level, d <= li.bright ? 1 : dimLevel((d - li.bright) / Math.max(1, li.dim)));
       if (level >= 1) break;
     }
     let bounced = 0;
@@ -526,14 +529,21 @@ export class MapRenderer {
         x.scale(k, k);
         x.globalCompositeOperation = 'destination-out';
         const path = (poly) => { x.beginPath(); for (let i = 0; i < poly.length; i += 2) (i ? x.lineTo : x.moveTo).call(x, poly[i], poly[i + 1]); x.closePath(); };
-        const glow = (cx, cy, bright, dim, strength = 1) => {
+        // A light: full inside its bright radius; its dim light starts at 60% and falls off fast, to nothing at
+        // its edge (`fade` off keeps it even, as darkvision is).
+        const glow = (cx, cy, bright, dim, strength = 1, fade = true) => {
           const r = bright + dim;
           if (r <= 0) return;
           const gr = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+          const e = Math.min(1, bright / r);
           gr.addColorStop(0, `rgba(0,0,0,${strength})`);
-          gr.addColorStop(Math.min(1, bright / r), `rgba(0,0,0,${strength})`);
-          gr.addColorStop(Math.min(1, bright / r + 0.001), `rgba(0,0,0,${strength * 0.6})`);
-          gr.addColorStop(1, `rgba(0,0,0,${dim > 0 ? strength * 0.45 : strength})`);
+          gr.addColorStop(e, `rgba(0,0,0,${strength})`);
+          if (dim > 0 && fade) {
+            for (const f of [0.001, 0.25, 0.5, 0.75, 1]) gr.addColorStop(Math.min(1, e + (1 - e) * f), `rgba(0,0,0,${strength * dimLevel(f)})`);
+          } else {
+            gr.addColorStop(Math.min(1, e + 0.001), `rgba(0,0,0,${strength * 0.6})`);
+            gr.addColorStop(1, `rgba(0,0,0,${dim > 0 ? strength * 0.45 : strength})`);
+          }
           x.fillStyle = gr;
           x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fill();
         };
@@ -554,7 +564,7 @@ export class MapRenderer {
           for (const v of sc.viewers) {
             x.save(); path(v.poly); x.clip();
             lit();
-            if (sc.dark && v.darkvision > 0) glow(v.x, v.y, 0, v.darkvision, 0.75);
+            if (sc.dark && v.darkvision > 0) glow(v.x, v.y, 0, v.darkvision, 0.75, false);
             x.restore();
           }
         } else lit();
