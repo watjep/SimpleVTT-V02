@@ -628,14 +628,15 @@ export class MapRenderer {
           for (const clip of clips) {
             tx.save();
             if (clip) { tpath(clip); tx.clip(); }
-            tx.globalCompositeOperation = 'lighter';
+            // Where lights overlap the stronger tint wins (they don't add up), so several lights never wash the map out.
+            tx.globalCompositeOperation = 'lighten';
             for (const li of colored) {
               const r = li.radius ?? li.bright + li.dim;
               if (r <= 0) continue;
               tx.save();
               tpath(li.poly); tx.clip();
               const gr = tx.createRadialGradient(li.x, li.y, 0, li.x, li.y, r);
-              gr.addColorStop(0, hexA(li.color, li.radius ? Math.min(0.2, li.strength * 0.5) : 0.45)); gr.addColorStop(1, hexA(li.color, 0));
+              gr.addColorStop(0, hexA(li.color, li.radius ? Math.min(0.15, li.strength * 0.4) : 0.35)); gr.addColorStop(1, hexA(li.color, 0));
               tx.fillStyle = gr;
               tx.beginPath(); tx.arc(li.x, li.y, r, 0, Math.PI * 2); tx.fill();
               tx.restore();
