@@ -2,7 +2,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { MapRenderer } from '../../renderer/map-renderer.js';
 
-const MapCanvas = forwardRef(function MapCanvas({ src, grid, tokens, hotspots, fog, lighting, areas, areaDraft, weather, selected, onTokenDrop, onTokenClick, onTokenDoubleClick, onCellClick, onCellDrag, onDoorClick, onReady }, ref) {
+const MapCanvas = forwardRef(function MapCanvas({ src, grid, tokens, hotspots, fog, lighting, areas, areaDraft, weather, selected, onTokenDrop, onTokenClick, onTokenDoubleClick, onCellClick, onCellDoubleClick, onCellDrag, onDoorClick, onReady }, ref) {
   const canvas = useRef(null);
   const renderer = useRef(null);
 
@@ -14,7 +14,7 @@ const MapCanvas = forwardRef(function MapCanvas({ src, grid, tokens, hotspots, f
   }, []);
   useImperativeHandle(ref, () => ({ get renderer() { return renderer.current; } }), []);
 
-  useEffect(() => { renderer.current?.setHandlers({ onTokenDrop, onTokenClick, onTokenDoubleClick, onCellClick, onCellDrag, onDoorClick }); });
+  useEffect(() => { renderer.current?.setHandlers({ onTokenDrop, onTokenClick, onTokenDoubleClick, onCellClick, onCellDoubleClick, onCellDrag, onDoorClick }); });
   useEffect(() => { renderer.current?.setMap({ src: src ?? null, grid }).catch(() => {}); }, [src]);
   useEffect(() => { renderer.current?.setGrid(grid ?? {}); }, [JSON.stringify(grid)]);
   useEffect(() => { renderer.current?.setTokens(tokens); }, [tokens]);

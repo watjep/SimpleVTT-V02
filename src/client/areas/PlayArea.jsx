@@ -158,9 +158,9 @@ function Table({ game, rs, session }) {
             // A Player sees through the token they pick (vision comes from it alone).
             if (!gm && t.mine && t.id !== viewing) lookThrough(t.id);
           }}
+          onCellDoubleClick={(cell) => { if (!areaDraft && !(gm && fogTool)) send({ t: 'ping', x: cell.x, y: cell.y }); }}
           onCellDrag={gm && fogTool ? (rect) => send({ t: 'fogArea', rect, hide: fogTool === 'hide' }) : undefined}
           onCellClick={(cell, e, p) => {
-            if (e.shiftKey) return send({ t: 'ping', x: cell.x, y: cell.y });
             if (areaDraft && p) {
               // Circles and squares sit where you click; cones and lines take a second click to aim them.
               const g = map.grid, h = g.size / 2;
@@ -195,7 +195,7 @@ function Table({ game, rs, session }) {
               </select>
             </label>
           )}
-          <span className="muted">Shift-click to ping</span>
+          <span className="muted">Double-click to ping</span>
           {st.status !== 'open' && <span className="bad">{st.status === 'connecting' ? 'Connecting…' : 'Reconnecting…'}</span>}
         </div>
         {gm && manager && map && (

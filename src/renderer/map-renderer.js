@@ -4,7 +4,7 @@
 // a canvas and calls its methods.
 //
 //   const r = new MapRenderer(canvas, { onTokenDrop: (id, x, y) => …, onCellClick: (cell, e) => … });
-//   r.setHandlers({ onTokenDoubleClick: (token, e) => … }); // and any other handler
+//   r.setHandlers({ onTokenDoubleClick: (token, e) => …, onCellDoubleClick: (cell, e) => … }); // and any other handler
 //   r.setMap({ src: url, grid: { size: 50, offsetX: 0, offsetY: 0, feet: 5 } });
 //   r.setTokens([{ id: 'a', x: 10, y: 4, size: 1, name: 'Haku', color: '#d8a24a', hidden: false, movable: true }]);
 //   (a token may also carry bar: {value, max}, drawn as a bar above it; marks: [{name, color}], drawn as dots;
@@ -64,7 +64,7 @@ export class MapRenderer {
     this.on(window, 'pointerup', (e) => this.pointerUp(e));
     this.on(canvas, 'wheel', (e) => this.wheel(e), { passive: false });
     this.on(canvas, 'contextmenu', (e) => e.preventDefault());
-    this.on(canvas, 'dblclick', (e) => { const t = this.tokenAt(e); if (t) this.handlers.onTokenDoubleClick?.(t, e); });
+    this.on(canvas, 'dblclick', (e) => { const t = this.tokenAt(e); if (t) this.handlers.onTokenDoubleClick?.(t, e); else this.handlers.onCellDoubleClick?.(this.cellAt(e), e); });
     this.fitCanvas();
     this.loop();
   }
