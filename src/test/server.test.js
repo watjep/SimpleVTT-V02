@@ -104,6 +104,22 @@ test('Data Sets are checked by the Rule Set and scoped by owner', async () => {
   assert.equal((await player.call('PUT', `/api/datasets/${RS}/entry/${playerCharId}`, { data: { name: 'Old' }, version: 1 })).status, 409);
 });
 
+test('Give to player: the GM hands a character to a Player of their game', async () => {
+  const made = await gm.call('POST', `/api/datasets/${RS}/character`, { data: { name: 'Gift' } });
+  const players = (await gm.call('GET', `/api/datasets/${RS}/players`)).body.players;
+  const pat = players.find((x) => x.name === 'Pat');
+  assert.deepEqual(pat.games, ['Croaker Cave']);
+  assert.equal((await player.call('GET', `/api/datasets/${RS}/players`)).status, 403);
+  assert.equal((await player.call('GET', `/api/datasets/${RS}/entry/${made.body.id}`)).status, 404);
+  const given = await gm.call('PUT', `/api/datasets/${RS}/entry/${made.body.id}/owner`, { accountId: pat.id });
+  assert.equal(given.status, 200);
+  assert.equal(given.body.owner, 'Pat');
+  assert.equal((await player.call('GET', `/api/datasets/${RS}/entry/${made.body.id}`)).body.title, 'Gift');
+  assert.equal((await player.call('PUT', `/api/datasets/${RS}/entry/${made.body.id}/owner`, { accountId: pat.id })).status, 403);
+  assert.equal((await gm.call('PUT', `/api/datasets/${RS}/entry/${made.body.id}/owner`, { accountId: 9999 })).status, 400);
+  assert.equal((await gm.call('DELETE', `/api/datasets/${RS}/entry/${made.body.id}`)).status, 204);
+});
+
 test('modules are checked by the module format', async () => {
   const doc = {
     manifest: { name: 'Croaker Cave', ruleSet: { id: RS, version: '0.1.0' } },

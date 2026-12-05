@@ -232,6 +232,14 @@ export function createDataSets({ db, ruleSets, catalogs = new Map() }) {
       });
       return { added, kept, replaced, unlinked };
     },
+    /** Gives an entry to another account (GMs only; the caller checks who may receive it). */
+    setOwner(user, rsId, id, accountId) {
+      const e = get(rsId, id);
+      if (!e) throw notFound();
+      if (!user.gm) throw new HttpError(403, 'Only a GM can give entries to Players.');
+      db.q('UPDATE entries SET owner_id = ?, version = version + 1, updated_at = ? WHERE id = ?').run(accountId, Date.now(), id);
+      return get(rsId, id);
+    },
     remove(user, rsId, id) {
       const rs = ruleSets.get(rsId);
       const e = get(rsId, id);

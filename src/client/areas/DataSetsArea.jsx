@@ -24,6 +24,7 @@ export default function DataSetsArea({ ruleSet: rs, session }) {
   // Entries the one being edited links to (a character's class, weapons and spells, and what those link to), so
   // the values the Rule Set works out can use them: {id: {id, kind, title, data}}.
   const [linked, setLinked] = useState({});
+  const [players, setPlayers] = useState([]); // GMs: who an entry can be given to (the accounts in their games)
   const fileInput = useRef(null);
   const k = kinds.includes(kind) ? kind : kinds[0];
   const base = rs ? `/datasets/${encodeURIComponent(rs.id)}` : '';
@@ -51,6 +52,18 @@ export default function DataSetsArea({ ruleSet: rs, session }) {
     } catch (e) { setError(e.message); } finally { setLoading(null); }
   };
   useEffect(() => { setSortBy(''); setFilters({}); }, [rs?.id, k]);
+  useEffect(() => { if (rs && gm) get(`${base}/players`).then((r) => setPlayers(r.players)).catch(() => setPlayers([])); }, [rs?.id, gm]);
+  /** Give to player: the GM hands the open entry to an account in one of their games. */
+  const giveTo = async (accountId) => {
+    const to = players.find((x) => x.id === accountId);
+    if (!to || !confirm(`Give ${rs.titleOf(k, editing.value)} to ${to.name}? ${to.id === session.user.id ? 'It becomes yours again.' : 'They can then see, change and place it at the table, and its token is theirs.'}`)) return;
+    setError(null);
+    try {
+      const e = await put(`${base}/entry/${editing.id}/owner`, { accountId });
+      setEditing((x) => (x?.id === e.id ? { ...x, version: e.version, owner: e.owner, ownerId: e.ownerId } : x));
+      await refresh();
+    } catch (err) { setError(err.message); }
+  };
   useEffect(() => {
     if (!rs || !editing) return;
     const want = new Set();
@@ -160,7 +173,7 @@ export default function DataSetsArea({ ruleSet: rs, session }) {
     try {
       const e = await get(`${base}/entry/${id}`);
       const value = rs.clean(k, e.data).value;
-      setEditing({ id: e.id, version: e.version, owner: e.owner, value });
+      setEditing({ id: e.id, version: e.version, owner: e.owner, ownerId: e.ownerId, value });
       setImported(null);
       // A row that names an entry without linking it (a class row saying "Fighter") gets linked, so its rules apply.
       const linkedValue = await linkByName(value);
@@ -174,7 +187,7 @@ export default function DataSetsArea({ ruleSet: rs, session }) {
       const e = editing.id
         ? await put(`${base}/entry/${editing.id}`, { data: v.value, version: editing.version })
         : await post(`${base}/${k}`, { data: v.value });
-      setEditing({ id: e.id, version: e.version, owner: e.owner, value: rs.clean(k, e.data).value });
+      setEditing({ id: e.id, version: e.version, owner: e.owner, ownerId: e.ownerId, value: rs.clean(k, e.data).value });
       setImported(null);
       await refresh();
     } catch (err) { setError(err.message); }
@@ -304,6 +317,15 @@ ${c.license}`}>
             <div>
               <div className="row" style={{ marginBottom: 12 }}>
                 <h2 className="grow" style={{ margin: 0 }}>{rs.titleOf(k, editing.value)}</h2>
+                {gm && editing.id && rs.kinds[k]?.players && players.length > 0 && (
+                  <label className="row" style={{ gap: 6 }} title="Give to player: who owns this entry. A Player sees and changes their own, and places it at the table.">
+                    <span className="muted">Belongs to</span>
+                    <select value={editing.ownerId ?? ''} onChange={(e) => giveTo(Number(e.target.value))}>
+                      {editing.ownerId != null && !players.some((x) => x.id === editing.ownerId) && <option value={editing.ownerId}>{editing.owner ?? 'Someone else'}</option>}
+                      {players.map((x) => <option key={x.id} value={x.id}>{x.id === session.user.id ? `${x.name} (you, GM)` : `${x.name}${x.games.length ? ` (${x.games.join(', ')})` : ''}`}</option>)}
+                    </select>
+                  </label>
+                )}
                 {editing.id && canWrite && <button className="btn" onClick={remove}>Delete</button>}
                 {canWrite && <button className="btn primary" disabled={!v.ok} onClick={save}>Save</button>}
               </div>

@@ -34,6 +34,7 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       .run(gameId, JSON.stringify(state), Date.now());
   };
   const game = (gameId) => db.q('SELECT id, room, ruleset_id AS ruleSetId FROM games WHERE id = ?').get(gameId);
+  const isPlayerHere = (gameId, accountId) => !!db.q("SELECT 1 FROM memberships WHERE game_id = ? AND account_id = ? AND role = 'player'").get(gameId, accountId);
 
   /** What one member sees of the table. */
   function view(state, member) {
@@ -642,7 +643,9 @@ export function createTables({ db, ruleSets, dataSets, modules, log = console.er
       const gm = member.role === 'gm';
       if (!gm && e.ownerId !== member.accountId) throw new Error('You can only place your own characters.');
       const at = { x: cell(x) ?? 1, y: cell(y) ?? 1 };
-      state.tokens.push({ id: randomUUID(), name: e.title, entry: { kind: e.kind, id: e.id }, owner: gm ? null : member.accountId,
+      // A character given to a Player of this game stays theirs when the GM places it.
+      const owner = !gm ? member.accountId : (e.ownerId != null && e.ownerId !== member.accountId && isPlayerHere(member.gameId, e.ownerId) ? e.ownerId : null);
+      state.tokens.push({ id: randomUUID(), name: e.title, entry: { kind: e.kind, id: e.id }, owner,
         ...at, size: 1, hidden: false, color: COLORS[state.tokens.length % COLORS.length], ...freshState(rs, e) });
     },
     move(member, state, { id, x, y }) {

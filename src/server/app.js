@@ -78,6 +78,16 @@ export function createApp({ dbPath, assetDir, staticDir = null, log = console.er
     return { 'Set-Cookie': cookie(req, token) };
   }
 
+  /** The accounts in the games `user` runs as GM (themselves included): [{id, name, games}]. */
+  const playersOf = (user) => {
+    const rows = q(`SELECT a.id, a.username AS name, g.room FROM memberships gm JOIN memberships m ON m.game_id = gm.game_id
+      JOIN accounts a ON a.id = m.account_id JOIN games g ON g.id = m.game_id
+      WHERE gm.account_id = ? AND gm.role = 'gm' ORDER BY a.username COLLATE NOCASE`).all(user.id);
+    const out = new Map([[user.id, { id: user.id, name: user.name, games: [] }]]);
+    for (const r of rows) { if (!out.has(r.id)) out.set(r.id, { id: r.id, name: r.name, games: [] }); out.get(r.id).games.push(r.room); }
+    return [...out.values()].map((x) => ({ ...x, games: [...new Set(x.games)] }));
+  };
+
   const games = (account) => q(`SELECT g.id, g.room, g.ruleset_id AS ruleSetId, m.role FROM memberships m JOIN games g ON g.id = m.game_id
     WHERE m.account_id = ? ORDER BY g.room COLLATE NOCASE`).all(account.id);
 
@@ -265,6 +275,18 @@ export function createApp({ dbPath, assetDir, staticDir = null, log = console.er
       if (p[2] === 'catalogs') {
         if (req.method === 'GET' && p.length === 3) return send(res, 200, { catalogs: dataSets.catalogs(user, rsId) });
         if (req.method === 'POST' && p.length === 4) return send(res, 200, dataSets.loadCatalog(user, rsId, p[3], { replace: !!(await readJson(req)).replace }));
+      }
+      // Who can be given an entry: the GM and the Players of the games the GM runs.
+      if (route.startsWith('GET ') && p[2] === 'players' && p.length === 3) {
+        if (!user.gm) throw new HttpError(403, 'Only a GM can give entries to Players.');
+        return send(res, 200, { players: playersOf(user) });
+      }
+      // Give to player: the GM hands an entry (a character) to a Player of one of their games, or takes it back.
+      if (p[2] === 'entry' && p[4] === 'owner' && p.length === 5 && req.method === 'PUT') {
+        if (!user.gm) throw new HttpError(403, 'Only a GM can give entries to Players.');
+        const to = Number((await readJson(req)).accountId);
+        if (to !== user.id && !playersOf(user).some((x) => x.id === to)) throw new HttpError(400, 'That account is not in one of your games.');
+        return send(res, 200, dataSets.setOwner(user, rsId, p[3], to));
       }
       if (p[2] === 'entry' && p.length === 4) {
         if (req.method === 'GET') return send(res, 200, qs('refs') ? dataSets.readWithRefs(user, rsId, p[3]) : dataSets.read(user, rsId, p[3]));
