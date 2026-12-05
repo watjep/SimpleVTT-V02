@@ -1,0 +1,805 @@
+{
+ "name": "SRD 5.2 species, backgrounds and feats",
+ "description": "The 9 species, 4 backgrounds and 17 feats of the System Reference Document 5.2, and the effects some of them give (Gnomish Cunning, Large Form, Draconic Flight, Stonecunning). Species give darkvision, speed, resistances and their lineage or ancestry choices; backgrounds give ability increases, skills and their Origin feat. Entries already in the Data Set (by name) are left as they are.",
+ "license": "System Reference Document 5.2 by Wizards of the Coast LLC, CC-BY-4.0 (see ATTRIBUTION.md).",
+ "entries": [
+  {
+   "kind": "effect",
+   "data": {
+    "name": "Gnomish Cunning",
+    "color": "#5e8c31",
+    "description": "Advantage on Intelligence, Wisdom and Charisma saving throws (a Gnome trait, always on).",
+    "mods": [
+     {
+      "on": "save",
+      "mode": "advantage",
+      "abilities": [
+       "int",
+       "wis",
+       "cha"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "effect",
+   "data": {
+    "name": "Large Form",
+    "color": "#8d6e63",
+    "description": "Size Large; Advantage on Strength checks; Speed increases by 10 feet. Lasts 10 minutes or until ended (no action required).",
+    "mods": [
+     {
+      "on": "check",
+      "mode": "advantage",
+      "abilities": [
+       "str"
+      ]
+     }
+    ],
+    "rounds": 100
+   }
+  },
+  {
+   "kind": "effect",
+   "data": {
+    "name": "Draconic Flight",
+    "color": "#ef6c00",
+    "description": "Spectral wings: a Fly Speed equal to the Speed. Lasts 10 minutes, until the wings are retracted (no action required) or until the Incapacitated condition.",
+    "mods": [],
+    "rounds": 100
+   }
+  },
+  {
+   "kind": "effect",
+   "data": {
+    "name": "Stonecunning",
+    "color": "#78909c",
+    "description": "Tremorsense with a range of 60 feet while on or touching a stone surface. Lasts 10 minutes.",
+    "mods": [],
+    "rounds": 100
+   }
+  },
+  {
+   "kind": "feat",
+   "data": {
+    "name": "Alert",
+    "category": "origin",
+    "prerequisite": "",
+    "repeatable": false,
+    "description": "Initiative Proficiency. When you roll Initiative, you can add your Proficiency Bonus to the roll.\n\nInitiative Swap. Immediately after you roll Initiative, you can swap your Initiative with the Initiative of one willing ally in the same combat. You can’t make this swap if you or the ally has the Incapacitated condition.",
+    "initiativePb": true
+   }
+  },
+  {
+   "kind": "feat",
+   "data": {
+    "name": "Magic Initiate",
+    "category": "origin",
+    "prerequisite": "",
+    "repeatable": true,
+    "description": "Two Cantrips. You learn two cantrips of your choice from the Cleric, Druid, or Wizard spell list. Intelligence, Wisdom, or Charisma is your spellcasting ability for this feat’s spells (choose when you select this feat).\n\nLevel 1 Spell. Choose a level 1 spell from the same list you selected for this feat’s cantrips. You always have that spell prepared. You can cast it once without a spell slot, and you regain the ability to cast it in that way when you finish a Long Rest. You can also cast the spell using any spell slots you have.\n\nSpell Change. Whenever you gain a new level, you can replace one of the spells you chose for this feat with a different spell of the same level from the chosen spell list.\n\nRepeatable. You can take this feat more than once, but you must choose a different spell list each time."
+   }
+  },
+  {
+   "kind": "feat",
+   "data": {
+    "name": "Savage Attacker",
+    "category": "origin",
+    "prerequisite": "",
+    "repeatable": false,
+    "description": "You’ve trained to deal particularly damaging strikes. Once per turn when you hit a target with a weapon, you can roll the weapon’s damage dice twice and use either roll against the target."
+   }
+  },
+  {
+   "kind": "feat",
+   "data": {
+    "name": "Skilled",
+    "category": "origin",
+    "prerequisite": "",
+    "repeatable": true,
+    "description": "You gain proficiency in any combination of three skills or tools of your choice.\n\nRepeatable. You can take this feat more than once."
+   }
+  },
+  {
+   "kind": "feat",
+   "data": {
+    "name": "Ability Score Improvement",
+    "category": "general",
+    "prerequisite": "Level 4+",
+    "repeatable": true,
+    "description": "Increase one ability score of your choice by 2, or increase two ability scores of your choice by 1. This feat can’t increase an ability score above 20.\n\nRepeatable. You can take this feat more than once."
+   }
+  },
+  {
+   "kind": "feat",
+   "data": {
+    "name": "Grappler",
+    "category": "general",
+    "prerequisite": "Level 4+, Strength or Dexterity 13+",
+    "repeatable": false,
+    "description": "Ability Score Increase. Increase your Strength or Dexterity score by 1, to a maximum of 20.\n\nPunch and Grab. When you hit a creature with an Unarmed Strike as part of the Attack action on your turn, you can use both the Damage and the Grapple option. You can use this benefit only once per turn.\n\nAttack Advantage. You have Advantage on attack rolls against a creature Grappled by you.\n\nFast Wrestler. You don’t have to spend extra movement to move a creature Grappled by you if the creature is your size or smaller."
+   }
+  },
+  {
+   "kind": "feat",
+   "data": {
+    "name": "Archery",
+    "category": "fightingStyle",
+    "prerequisite": "Fighting Style Feature",
+    "repeatable": false,
+    "description": "You gain a +2 bonus to attack rolls you make with Ranged weapons."
+   }
+  },
+  {
+   "kind": "feat",
+   "data": {
+    "name": "Defense",
+    "category": "fightingStyle",
+    "prerequisite": "Fighting Style Feature",
+    "repeatable": false,
+    "description": "While you’re wearing Light, Medium, or Heavy armor, you gain a +1 bonus to Armor Class."
+   }
+  },
+  {
+   "kind": "feat",
+   "data": {
+    "name": "Great Weapon Fighting",
+    "category": "fightingStyle",
+    "prerequisite": "Fighting Style Feature",
+    "repeatable": false,
+    "description": "When you roll damage for an attack you make with a Melee weapon that you are holding with two hands, you can treat any 1 or 2 on a damage die as a 3. The weapon must have the Two-Handed or Versatile property to gain this benefit."
+   }
+  },
+  {
+   "kind": "feat",
+   "data": {
+    "name": "Two-Weapon Fighting",
+    "category": "fightingStyle",
+    "prerequisite": "Fighting Style Feature",
+    "repeatable": false,
+    "description": "When you make an extra attack as a result of using a weapon that has the Light property, you can add your ability modifier to the damage of that attack if you aren’t already adding it to the damage."
+   }
+  },
+  {
+   "kind": "feat",
+   "data": {
+    "name": "Boon of Combat Prowess",
+    "category": "epicBoon",
+    "prerequisite": "Level 19+",
+    "repeatable": false,
+    "description": "Ability Score Increase. Increase one ability score of your choice by 1, to a maximum of 30.\n\nPeerless Aim. When you miss with an attack roll, you can hit instead. Once you use this benefit, you can’t use it again until the start of your next turn."
+   }
+  },
+  {
+   "kind": "feat",
+   "data": {
+    "name": "Boon of Dimensional Travel",
+    "category": "epicBoon",
+    "prerequisite": "Level 19+",
+    "repeatable": false,
+    "description": "Ability Score Increase. Increase one ability score of your choice by 1, to a maximum of 30.\n\nBlink Steps. Immediately after you take the Attack action or the Magic action, you can teleport up to 30 feet to an unoccupied space you can see."
+   }
+  },
+  {
+   "kind": "feat",
+   "data": {
+    "name": "Boon of Fate",
+    "category": "epicBoon",
+    "prerequisite": "Level 19+",
+    "repeatable": false,
+    "description": "Ability Score Increase. Increase one ability score of your choice by 1, to a maximum of 30.\n\nImprove Fate. When you or another creature within 60 feet of you succeeds on or fails a D20 Test, you can roll 2d4 and apply the total rolled as a bonus or penalty to the d20 roll. Once you use this benefit, you can’t use it again until you roll Initiative or finish a Short or Long Rest."
+   }
+  },
+  {
+   "kind": "feat",
+   "data": {
+    "name": "Boon of Irresistible Offense",
+    "category": "epicBoon",
+    "prerequisite": "Level 19+",
+    "repeatable": false,
+    "description": "Ability Score Increase. Increase your Strength or Dexterity score by 1, to a maximum of 30.\n\nOvercome Defenses. The Bludgeoning, Piercing, and Slashing damage you deal always ignores Resistance.\n\nOverwhelming Strike. When you roll a 20 on the d20 for an attack roll, you can deal extra damage to the target equal to the ability score increased by this feat. The extra damage’s type is the same as the attack’s type."
+   }
+  },
+  {
+   "kind": "feat",
+   "data": {
+    "name": "Boon of Spell Recall",
+    "category": "epicBoon",
+    "prerequisite": "Level 19+, Spellcasting Feature",
+    "repeatable": false,
+    "description": "Ability Score Increase. Increase your Intelligence, Wisdom, or Charisma score by 1, to a maximum of 30.\n\nFree Casting. Whenever you cast a spell with a level 1–4 spell slot, roll 1d4. If the number you roll is the same as the slot’s level, the slot isn’t expended."
+   }
+  },
+  {
+   "kind": "feat",
+   "data": {
+    "name": "Boon of the Night Spirit",
+    "category": "epicBoon",
+    "prerequisite": "Level 19+",
+    "repeatable": false,
+    "description": "Ability Score Increase. Increase one ability score of your choice by 1, to a maximum of 30.\n\nMerge with Shadows. While within Dim Light or Darkness, you can give yourself the Invisible condition as a Bonus Action. The condition ends on you immediately after you take an action, a Bonus Action, or a Reaction.\n\nShadowy Form. While within Dim Light or Darkness, you have Resistance to all damage except Psychic and Radiant."
+   }
+  },
+  {
+   "kind": "feat",
+   "data": {
+    "name": "Boon of Truesight",
+    "category": "epicBoon",
+    "prerequisite": "Level 19+",
+    "repeatable": false,
+    "description": "Ability Score Increase. Increase one ability score of your choice by 1, to a maximum of 30.\n\nTruesight. You have Truesight with a range of 60 feet."
+   }
+  },
+  {
+   "kind": "background",
+   "data": {
+    "name": "Acolyte",
+    "description": "Feat: Magic Initiate (Cleric).",
+    "abilities": [
+     "int",
+     "wis",
+     "cha"
+    ],
+    "feat": "Magic Initiate",
+    "skills": [
+     "insight",
+     "religion"
+    ],
+    "tool": "Calligrapher’s Supplies",
+    "equipment": "Choose A or B: (A) Calligrapher’s Supplies, Book (prayers), Holy Symbol, Parchment (10 sheets), Robe, 8 GP; or (B) 50 GP"
+   }
+  },
+  {
+   "kind": "background",
+   "data": {
+    "name": "Criminal",
+    "description": "Feat: Alert.",
+    "abilities": [
+     "dex",
+     "con",
+     "int"
+    ],
+    "feat": "Alert",
+    "skills": [
+     "sleightOfHand",
+     "stealth"
+    ],
+    "tool": "Thieves’ Tools",
+    "equipment": "Choose A or B: (A) 2 Daggers, Thieves’ Tools, Crowbar, 2 Pouches, Traveler’s Clothes, 16 GP; or (B) 50 GP"
+   }
+  },
+  {
+   "kind": "background",
+   "data": {
+    "name": "Sage",
+    "description": "Feat: Magic Initiate (Wizard).",
+    "abilities": [
+     "con",
+     "int",
+     "wis"
+    ],
+    "feat": "Magic Initiate",
+    "skills": [
+     "arcana",
+     "history"
+    ],
+    "tool": "Calligrapher’s Supplies",
+    "equipment": "Choose A or B: (A) Quarterstaff, Calligrapher’s Supplies, Book (history), Parchment (8 sheets), Robe, 8 GP; or (B) 50 GP"
+   }
+  },
+  {
+   "kind": "background",
+   "data": {
+    "name": "Soldier",
+    "description": "Feat: Savage Attacker.",
+    "abilities": [
+     "str",
+     "dex",
+     "con"
+    ],
+    "feat": "Savage Attacker",
+    "skills": [
+     "athletics",
+     "intimidation"
+    ],
+    "tool": "Choose one kind of Gaming Set",
+    "equipment": "Choose A or B: (A) Spear, Shortbow, 20 Arrows, Gaming Set (same as above), Healer’s Kit, Quiver, Traveler’s Clothes, 14 GP; or (B) 50 GP"
+   }
+  },
+  {
+   "kind": "species",
+   "data": {
+    "creatureType": "humanoid",
+    "name": "Dragonborn",
+    "sizes": [
+     "medium"
+    ],
+    "speed": 30,
+    "darkvision": 60,
+    "description": "Size Medium (about 5–7 feet tall). Speed 30 feet.",
+    "traits": [
+     {
+      "level": 1,
+      "name": "Draconic Ancestry",
+      "text": "Your lineage stems from a dragon progenitor. Choose the kind of dragon from the Draconic Ancestors table. Your choice affects your Breath Weapon and Damage Resistance traits as well as your appearance.",
+      "use": "none"
+     },
+     {
+      "level": 1,
+      "name": "Breath Weapon",
+      "text": "When you take the Attack action on your turn, you can replace one of your attacks with an exhalation of magical energy in either a 15-foot Cone or a 30-foot Line that is 5 feet wide (choose the shape each time). Each creature in that area must make a Dexterity saving throw (DC 8 plus your Constitution modifier and Proficiency Bonus). On a failed save, a creature takes 1d10 damage of the type determined by your Draconic Ancestry trait. On a successful save, a creature takes half as much damage. This damage increases by 1d10 when you reach character levels 5 (2d10), 11 (3d10), and 17 (4d10).\n\nYou can use this Breath Weapon a number of times equal to your Proficiency Bonus, and you regain all expended uses when you finish a Long Rest.",
+      "use": "none"
+     },
+     {
+      "level": 1,
+      "name": "Damage Resistance",
+      "text": "You have Resistance to the damage type determined by your Draconic Ancestry trait.",
+      "use": "none"
+     },
+     {
+      "level": 1,
+      "name": "Darkvision",
+      "text": "You have Darkvision with a range of 60 feet.",
+      "use": "none"
+     },
+     {
+      "level": 5,
+      "name": "Draconic Flight",
+      "text": "When you reach character level 5, you can channel draconic magic to give yourself temporary flight. As a Bonus Action, you sprout spectral wings on your back that last for 10 minutes or until you retract the wings (no action required) or have the Incapacitated condition. During that time, you have a Fly Speed equal to your Speed. Your wings appear to be made of the same energy as your Breath Weapon. Once you use this trait, you can’t use it again until you finish a Long Rest.",
+      "use": "selfEffect",
+      "effect": "Draconic Flight"
+     }
+    ],
+    "optionsLabel": "Draconic Ancestry",
+    "options": [
+     {
+      "name": "Black Dragon (Acid)",
+      "text": "Acid damage for the Breath Weapon, and Resistance to Acid damage.",
+      "resistances": [
+       "acid"
+      ]
+     },
+     {
+      "name": "Blue Dragon (Lightning)",
+      "text": "Lightning damage for the Breath Weapon, and Resistance to Lightning damage.",
+      "resistances": [
+       "lightning"
+      ]
+     },
+     {
+      "name": "Brass Dragon (Fire)",
+      "text": "Fire damage for the Breath Weapon, and Resistance to Fire damage.",
+      "resistances": [
+       "fire"
+      ]
+     },
+     {
+      "name": "Bronze Dragon (Lightning)",
+      "text": "Lightning damage for the Breath Weapon, and Resistance to Lightning damage.",
+      "resistances": [
+       "lightning"
+      ]
+     },
+     {
+      "name": "Copper Dragon (Acid)",
+      "text": "Acid damage for the Breath Weapon, and Resistance to Acid damage.",
+      "resistances": [
+       "acid"
+      ]
+     },
+     {
+      "name": "Gold Dragon (Fire)",
+      "text": "Fire damage for the Breath Weapon, and Resistance to Fire damage.",
+      "resistances": [
+       "fire"
+      ]
+     },
+     {
+      "name": "Green Dragon (Poison)",
+      "text": "Poison damage for the Breath Weapon, and Resistance to Poison damage.",
+      "resistances": [
+       "poison"
+      ]
+     },
+     {
+      "name": "Red Dragon (Fire)",
+      "text": "Fire damage for the Breath Weapon, and Resistance to Fire damage.",
+      "resistances": [
+       "fire"
+      ]
+     },
+     {
+      "name": "Silver Dragon (Cold)",
+      "text": "Cold damage for the Breath Weapon, and Resistance to Cold damage.",
+      "resistances": [
+       "cold"
+      ]
+     },
+     {
+      "name": "White Dragon (Cold)",
+      "text": "Cold damage for the Breath Weapon, and Resistance to Cold damage.",
+      "resistances": [
+       "cold"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "species",
+   "data": {
+    "creatureType": "humanoid",
+    "name": "Dwarf",
+    "sizes": [
+     "medium"
+    ],
+    "speed": 30,
+    "darkvision": 120,
+    "hpPerLevel": 1,
+    "resistances": [
+     "poison"
+    ],
+    "description": "Size Medium (about 4–5 feet tall). Speed 30 feet.",
+    "traits": [
+     {
+      "level": 1,
+      "name": "Darkvision",
+      "text": "You have Darkvision with a range of 120 feet.",
+      "use": "none"
+     },
+     {
+      "level": 1,
+      "name": "Dwarven Resilience",
+      "text": "You have Resistance to Poison damage. You also have Advantage on saving throws you make to avoid or end the Poisoned condition.",
+      "use": "none"
+     },
+     {
+      "level": 1,
+      "name": "Dwarven Toughness",
+      "text": "Your Hit Point maximum increases by 1, and it increases by 1 again whenever you gain a level.",
+      "use": "none"
+     },
+     {
+      "level": 1,
+      "name": "Stonecunning",
+      "text": "As a Bonus Action, you gain Tremorsense with a range of 60 feet for 10 minutes. You must be on a stone surface or touching a stone surface to use this Tremorsense. The stone can be natural or worked.\n\nYou can use this Bonus Action a number of times equal to your Proficiency Bonus, and you regain all expended uses when you finish a Long Rest.",
+      "use": "selfEffect",
+      "effect": "Stonecunning"
+     }
+    ]
+   }
+  },
+  {
+   "kind": "species",
+   "data": {
+    "creatureType": "humanoid",
+    "name": "Elf",
+    "sizes": [
+     "medium"
+    ],
+    "speed": 30,
+    "darkvision": 60,
+    "description": "Size Medium (about 5–6 feet tall). Speed 30 feet.",
+    "traits": [
+     {
+      "level": 1,
+      "name": "Darkvision",
+      "text": "You have Darkvision with a range of 60 feet.",
+      "use": "none"
+     },
+     {
+      "level": 1,
+      "name": "Elven Lineage",
+      "text": "You are part of a lineage that grants you supernatural abilities. Choose a lineage from the Elven Lineages table. You gain the level 1 benefit of that lineage.\n\nWhen you reach character levels 3 and 5, you learn a higher-level spell, as shown on the table. You always have that spell prepared. You can cast it once without a spell slot, and you regain the ability to cast it in that way when you finish a Long Rest. You can also cast the spell using any spell slots you have of the appropriate level.\n\nIntelligence, Wisdom, or Charisma is your spellcasting ability for the spells you cast with this trait (choose the ability when you select the lineage).",
+      "use": "none"
+     },
+     {
+      "level": 1,
+      "name": "Fey Ancestry",
+      "text": "You have Advantage on saving throws you make to avoid or end the Charmed condition.",
+      "use": "none"
+     },
+     {
+      "level": 1,
+      "name": "Keen Senses",
+      "text": "You have proficiency in the Insight, Perception, or Survival skill.",
+      "use": "none"
+     },
+     {
+      "level": 1,
+      "name": "Trance",
+      "text": "You don’t need to sleep, and magic can’t put you to sleep. You can finish a Long Rest in 4 hours if you spend those hours in a trancelike meditation, during which you retain consciousness.",
+      "use": "none"
+     }
+    ],
+    "optionsLabel": "Elven Lineage",
+    "options": [
+     {
+      "name": "Drow",
+      "darkvision": 120,
+      "text": "The range of your Darkvision increases to 120 feet. You also know the Dancing Lights cantrip. Level 3: Faerie Fire. Level 5: Darkness."
+     },
+     {
+      "name": "High Elf",
+      "text": "You know the Prestidigitation cantrip. Whenever you finish a Long Rest, you can replace that cantrip with a different cantrip from the Wizard spell list. Level 3: Detect Magic. Level 5: Misty Step."
+     },
+     {
+      "name": "Wood Elf",
+      "speed": 35,
+      "text": "Your Speed increases to 35 feet. You also know the Druidcraft cantrip. Level 3: Longstrider. Level 5: Pass without Trace."
+     }
+    ]
+   }
+  },
+  {
+   "kind": "species",
+   "data": {
+    "creatureType": "humanoid",
+    "name": "Gnome",
+    "sizes": [
+     "small"
+    ],
+    "speed": 30,
+    "darkvision": 60,
+    "effects": [
+     "Gnomish Cunning"
+    ],
+    "description": "Size Small (about 3–4 feet tall). Speed 30 feet.",
+    "traits": [
+     {
+      "level": 1,
+      "name": "Darkvision",
+      "text": "You have Darkvision with a range of 60 feet.",
+      "use": "none"
+     },
+     {
+      "level": 1,
+      "name": "Gnomish Cunning",
+      "text": "You have Advantage on Intelligence, Wisdom, and Charisma saving throws.",
+      "use": "none"
+     },
+     {
+      "level": 1,
+      "name": "Gnomish Lineage",
+      "text": "You are part of a lineage that grants you supernatural abilities. Choose one of the following options; whichever one you choose, Intelligence, Wisdom, or Charisma is your spellcasting ability for the spells you cast with this trait (choose the ability when you select the lineage).",
+      "use": "none"
+     }
+    ],
+    "optionsLabel": "Gnomish Lineage",
+    "options": [
+     {
+      "name": "Forest Gnome",
+      "text": "You know the Minor Illusion cantrip. You also always have the Speak with Animals spell prepared. You can cast it without a spell slot a number of times equal to your Proficiency Bonus, and you regain all expended uses when you finish a Long Rest. You can also use any spell slots you have to cast the spell."
+     },
+     {
+      "name": "Rock Gnome",
+      "text": "You know the Mending and Prestidigitation cantrips. In addition, you can spend 10 minutes casting Prestidigitation to create a Tiny clockwork device (AC 5, 1 HP), such as a toy, fire starter, or music box. When you create the device, you determine its function by choosing one effect from Prestidigitation; the device produces that effect whenever you or another creature takes a Bonus Action to activate it with a touch. You can have three such devices in existence at a time, and each falls apart 8 hours after its creation or when you dismantle it with a touch as a Utilize action."
+     }
+    ]
+   }
+  },
+  {
+   "kind": "species",
+   "data": {
+    "creatureType": "humanoid",
+    "name": "Goliath",
+    "sizes": [
+     "medium"
+    ],
+    "speed": 35,
+    "description": "Size Medium (about 7–8 feet tall). Speed 35 feet.",
+    "traits": [
+     {
+      "level": 1,
+      "name": "Giant Ancestry",
+      "text": "You are descended from Giants. Choose one of the following benefits—a supernatural boon from your ancestry; you can use the chosen benefit a number of times equal to your Proficiency Bonus, and you regain all expended uses when you finish a Long Rest.",
+      "use": "none"
+     },
+     {
+      "level": 5,
+      "name": "Large Form",
+      "text": "Starting at character level 5, you can change your size to Large as a Bonus Action if you’re in a big enough space. This transformation lasts for 10 minutes or until you end it (no action required). For that duration, you have Advantage on Strength checks, and your Speed increases by 10 feet. Once you use this trait, you can’t use it again until you finish a Long Rest.",
+      "use": "selfEffect",
+      "effect": "Large Form"
+     },
+     {
+      "level": 1,
+      "name": "Powerful Build",
+      "text": "You have Advantage on any ability check you make to end the Grappled condition. You also count as one size larger when determining your carrying capacity.",
+      "use": "none"
+     }
+    ],
+    "optionsLabel": "Giant Ancestry",
+    "options": [
+     {
+      "name": "Cloud’s Jaunt (Cloud Giant)",
+      "text": "As a Bonus Action, you magically teleport up to 30 feet to an unoccupied space you can see."
+     },
+     {
+      "name": "Fire’s Burn (Fire Giant)",
+      "text": "When you hit a target with an attack roll and deal damage to it, you can also deal 1d10 Fire damage to that target."
+     },
+     {
+      "name": "Frost’s Chill (Frost Giant)",
+      "text": "When you hit a target with an attack roll and deal damage to it, you can also deal 1d6 Cold damage to that target and reduce its Speed by 10 feet until the start of your next turn."
+     },
+     {
+      "name": "Hill’s Tumble (Hill Giant)",
+      "text": "When you hit a Large or smaller creature with an attack roll and deal damage to it, you can give that target the Prone condition."
+     },
+     {
+      "name": "Stone’s Endurance (Stone Giant)",
+      "text": "When you take damage, you can take a Reaction to roll 1d12. Add your Constitution modifier to the number rolled and reduce the damage by that total."
+     },
+     {
+      "name": "Storm’s Thunder (Storm Giant)",
+      "text": "When you take damage from a creature within 60 feet of you, you can take a Reaction to deal 1d8 Thunder damage to that creature."
+     }
+    ]
+   }
+  },
+  {
+   "kind": "species",
+   "data": {
+    "creatureType": "humanoid",
+    "name": "Halfling",
+    "sizes": [
+     "small"
+    ],
+    "speed": 30,
+    "description": "Size Small (about 2–3 feet tall). Speed 30 feet.",
+    "traits": [
+     {
+      "level": 1,
+      "name": "Brave",
+      "text": "You have Advantage on saving throws you make to avoid or end the Frightened condition.",
+      "use": "none"
+     },
+     {
+      "level": 1,
+      "name": "Halfling Nimbleness",
+      "text": "You can move through the space of any creature that is a size larger than you, but you can’t stop in the same space.",
+      "use": "none"
+     },
+     {
+      "level": 1,
+      "name": "Luck",
+      "text": "When you roll a 1 on the d20 of a D20 Test, you can reroll the die, and you must use the new roll.",
+      "use": "none"
+     },
+     {
+      "level": 1,
+      "name": "Naturally Stealthy",
+      "text": "You can take the Hide action even when you are obscured only by a creature that is at least one size larger than you.",
+      "use": "none"
+     }
+    ]
+   }
+  },
+  {
+   "kind": "species",
+   "data": {
+    "creatureType": "humanoid",
+    "name": "Human",
+    "sizes": [
+     "medium",
+     "small"
+    ],
+    "speed": 30,
+    "description": "Size Medium (about 4–7 feet tall) or Small (about 2–4 feet tall), chosen when you select this species. Speed 30 feet.",
+    "traits": [
+     {
+      "level": 1,
+      "name": "Resourceful",
+      "text": "You gain Heroic Inspiration whenever you finish a Long Rest.",
+      "use": "none"
+     },
+     {
+      "level": 1,
+      "name": "Skillful",
+      "text": "You gain proficiency in one skill of your choice.",
+      "use": "none"
+     },
+     {
+      "level": 1,
+      "name": "Versatile",
+      "text": "You gain an Origin feat of your choice (see “Feats”). Skilled is recommended.",
+      "use": "none"
+     }
+    ]
+   }
+  },
+  {
+   "kind": "species",
+   "data": {
+    "creatureType": "humanoid",
+    "name": "Orc",
+    "sizes": [
+     "medium"
+    ],
+    "speed": 30,
+    "darkvision": 120,
+    "description": "Size Medium (about 6–7 feet tall). Speed 30 feet.",
+    "traits": [
+     {
+      "level": 1,
+      "name": "Adrenaline Rush",
+      "text": "You can take the Dash action as a Bonus Action. When you do so, you gain a number of Temporary Hit Points equal to your Proficiency Bonus.\n\nYou can use this trait a number of times equal to your Proficiency Bonus, and you regain all expended uses when you finish a Short or Long Rest.",
+      "use": "none"
+     },
+     {
+      "level": 1,
+      "name": "Darkvision",
+      "text": "You have Darkvision with a range of 120 feet.",
+      "use": "none"
+     },
+     {
+      "level": 1,
+      "name": "Relentless Endurance",
+      "text": "When you are reduced to 0 Hit Points but not killed outright, you can drop to 1 Hit Point instead. Once you use this trait, you can’t do so again until you finish a Long Rest.",
+      "use": "none"
+     }
+    ]
+   }
+  },
+  {
+   "kind": "species",
+   "data": {
+    "creatureType": "humanoid",
+    "name": "Tiefling",
+    "sizes": [
+     "medium",
+     "small"
+    ],
+    "speed": 30,
+    "darkvision": 60,
+    "description": "Size Medium (about 4–7 feet tall) or Small (about 3–4 feet tall), chosen when you select this species. Speed 30 feet.",
+    "traits": [
+     {
+      "level": 1,
+      "name": "Darkvision",
+      "text": "You have Darkvision with a range of 60 feet.",
+      "use": "none"
+     },
+     {
+      "level": 1,
+      "name": "Fiendish Legacy",
+      "text": "You are the recipient of a legacy that grants you supernatural abilities. Choose a legacy from the Fiendish Legacies table. You gain the level 1 benefit of the chosen legacy.\n\nWhen you reach character levels 3 and 5, you learn a higher-level spell, as shown on the table. You always have that spell prepared. You can cast it once without a spell slot, and you regain the ability to cast it in that way when you finish a Long Rest. You can also cast the spell using any spell slots you have of the appropriate level.\n\nIntelligence, Wisdom, or Charisma is your spellcasting ability for the spells you cast with this trait (choose the ability when you select the legacy).",
+      "use": "none"
+     },
+     {
+      "level": 1,
+      "name": "Otherworldly Presence",
+      "text": "You know the Thaumaturgy cantrip. When you cast it with this trait, the spell uses the same spellcasting ability you use for your Fiendish Legacy trait.",
+      "use": "none"
+     }
+    ],
+    "optionsLabel": "Fiendish Legacy",
+    "options": [
+     {
+      "name": "Abyssal",
+      "resistances": [
+       "poison"
+      ],
+      "text": "You have Resistance to Poison damage. You also know the Poison Spray cantrip. Level 3: Ray of Sickness. Level 5: Hold Person."
+     },
+     {
+      "name": "Chthonic",
+      "resistances": [
+       "necrotic"
+      ],
+      "text": "You have Resistance to Necrotic damage. You also know the Chill Touch cantrip. Level 3: False Life. Level 5: Ray of Enfeeblement."
+     },
+     {
+      "name": "Infernal",
+      "resistances": [
+       "fire"
+      ],
+      "text": "You have Resistance to Fire damage. You also know the Fire Bolt cantrip. Level 3: Hellish Rebuke. Level 5: Darkness."
+     }
+    ]
+   }
+  }
+ ]
+}

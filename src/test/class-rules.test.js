@@ -71,7 +71,7 @@ test('picking a class on a class row fills in the sheet: name, hit die, spellcas
     classes: [{ class: null, name: '', subclass: '', level: 3, hitDie: 'd8', progression: 'none' }] };
   const after = { ...before, classes: [{ ...before.classes[0], class: 'Wizard' }] };
   const picks = rs.picksBetween('character', before, after);
-  assert.deepEqual(picks, [{ rule: 0, at: ['classes', 0, 'class'], id: 'Wizard' }]);
+  assert.deepEqual(picks, [{ rule: 2, at: ['classes', 0, 'class'], id: 'Wizard' }]);
   const v = rs.applyPick('character', after, picks[0], { ...byTitle.Wizard.data, id: 'Wizard', title: 'Wizard' }, lookup);
   assert.deepEqual(v.classes[0], { class: 'Wizard', name: 'Wizard', subclass: '', level: 3, hitDie: 'd6', progression: 'full' });
   assert.equal(v.saveProficiencies.int, true);
@@ -89,6 +89,6 @@ test('picking a class on a class row fills in the sheet: name, hit die, spellcas
 
 test('a class row that names a class without linking it is found by name', () => {
   const v = rs.defaults('character');
-  assert.deepEqual(rs.unlinkedByName('character', v), [{ rule: 0, at: ['classes', 0, 'class'], kind: 'class', name: 'Fighter' }]);
+  assert.deepEqual(rs.unlinkedByName('character', v), [{ rule: 2, at: ['classes', 0, 'class'], kind: 'class', name: 'Fighter' }]);
   assert.deepEqual(rs.unlinkedByName('character', { ...v, classes: [{ ...v.classes[0], class: 'x' }] }), []);
 });

@@ -167,7 +167,7 @@ test('the table: maps, hidden tokens, moves, rolls', async () => {
   p.send({ t: 'roll', roll: 'abilityCheck', token: mine.id, params: { ability: 'str', mode: 'advantage' } });
   const r = (await g.next('roll')).roll;
   assert.equal(r.label, 'Haku: Ability check (Strength, Advantage)');
-  assert.equal(r.dice, '2d20kh1');
+  assert.equal(r.dice, '2d20kh1 - 1', 'a new character starts at 8 in every score, before point buy');
   await p.next('roll');
   g.send({ t: 'roll', formula: '2d6 + 3', secret: true });
   const sr = (await g.next('roll')).roll;

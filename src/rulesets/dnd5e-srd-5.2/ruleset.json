@@ -65,6 +65,15 @@
         { "id": "damage", "name": "Its damage rolls" }
       ]
     },
+    "featCategory": {
+      "label": "Feat category",
+      "values": [
+        { "id": "origin", "name": "Origin" },
+        { "id": "general", "name": "General" },
+        { "id": "fightingStyle", "name": "Fighting Style" },
+        { "id": "epicBoon", "name": "Epic Boon" }
+      ]
+    },
     "featureUse": {
       "label": "What using it does",
       "values": [
@@ -696,7 +705,7 @@
     "character": {
       "label": "Character",
       "combat": { "initiative": "initiative", "tiebreak": "initiative", "speed": "speedNow" },
-      "vision": { "darkvision": "darkvision" },
+      "vision": { "darkvision": "darkvisionFt" },
       "plural": "Characters",
       "token": true,
       "players": true,
@@ -704,9 +713,14 @@
       "fields": {
         "name": { "type": "text", "label": "Name", "max": 80, "required": true },
         "player": { "type": "text", "label": "Player", "max": 60 },
-        "species": { "type": "text", "label": "Species", "max": 60 },
-        "darkvision": { "type": "int", "label": "Darkvision (ft.)", "min": 0, "max": 300, "default": 0 },
-        "background": { "type": "text", "label": "Background", "max": 60 },
+        "speciesEntry": { "type": "ref", "kind": "species", "label": "Species (its rules apply)" },
+        "species": { "type": "text", "label": "Species (without an entry)", "max": 60 },
+        "speciesOption": { "type": "text", "label": "Lineage, ancestry or legacy", "max": 60,
+          "options": "if typeOf(speciesEntry) != 'record' then [] else map(speciesEntry.options ?? [], o => o.name)" },
+        "size": { "type": "enum", "enum": "size", "label": "Size", "default": "medium" },
+        "darkvision": { "type": "int", "label": "Darkvision (ft.) besides the species'", "min": 0, "max": 300, "default": 0 },
+        "backgroundEntry": { "type": "ref", "kind": "background", "label": "Background (its rules apply)" },
+        "background": { "type": "text", "label": "Background (without an entry)", "max": 60 },
         "alignment": { "type": "text", "label": "Alignment", "max": 40 },
         "xp": { "type": "int", "label": "Experience points", "min": 0, "max": 1000000 },
         "classes": {
@@ -724,9 +738,15 @@
             }
           }
         },
-        "abilities": { "type": "abilityScores" },
-        "saveProficiencies": { "type": "saveProficiencies" },
-        "skills": { "type": "skillProficiencies" },
+        "abilities": { "type": "abilityScores", "label": "Ability scores", "rows": true, "shows": ["scores", "mods"],
+          "default": { "str": 8, "dex": 8, "con": 8, "int": 8, "wis": 8, "cha": 8 },
+          "pointBuy": { "points": 27, "costs": { "8": 0, "9": 1, "10": 2, "11": 3, "12": 4, "13": 5, "14": 7, "15": 9 } } },
+        "abilityBoosts": {
+          "type": "record", "keys": "ability", "label": "Background increases (+2 and +1, or +1 three times)", "rows": true,
+          "of": { "type": "int", "min": 0, "max": 2 }
+        },
+        "saveProficiencies": { "type": "saveProficiencies", "rows": true, "shows": ["saves"] },
+        "skills": { "type": "skillProficiencies", "rows": true, "shows": ["skillBonus"] },
         "hp": {
           "type": "object", "label": "Hit points",
           "fields": {
@@ -768,12 +788,36 @@
         },
         "conditions": { "type": "list", "label": "Conditions", "max": 15, "of": { "type": "enum", "enum": "condition" } },
         "exhaustion": { "type": "int", "label": "Exhaustion level", "min": 0, "max": 6 },
-        "features": { "type": "list", "label": "Features and feats", "max": 100, "of": { "type": "feature" } },
+        "feats": { "type": "list", "label": "Feats (besides the background's)", "max": 20, "of": { "type": "ref", "kind": "feat", "label": "Feat" } },
+        "features": { "type": "list", "label": "Other features", "max": 100, "of": { "type": "feature" } },
         "portrait": { "type": "asset", "label": "Portrait", "accept": "image" },
         "token": { "type": "asset", "label": "Token", "accept": "image" },
         "notes": { "type": "text", "label": "Notes", "long": true, "max": 20000 }
       },
+      "follow": [
+        { "field": "hp.max", "formula": "maxHpByClass" },
+        { "field": "hp.current", "formula": "hp.max" }
+      ],
+      "layout": [
+        { "columns": [
+          ["name", "player", "speciesEntry", "species", "speciesOption", "size", "backgroundEntry", "background", "alignment", "xp", "darkvision"],
+          ["classes"]
+        ] },
+        { "columns": [
+          ["abilities", "abilityBoosts", "saveProficiencies", "skills"],
+          ["hp", "armor", "speed", "initiativeBonus", "weapons", "spellcastingAbility", "spells", "slotsUsed", "feats", "features", "conditions", "exhaustion", "portrait", "token", "notes"]
+        ] }
+      ],
       "onPick": [
+        {
+          "path": "speciesEntry", "byName": "species",
+          "formula": "{ species: picked.name, size: (if len(picked.sizes ?? []) > 0 and not has(picked.sizes, size) then picked.sizes[0] else size), speed: picked.speed ?? speed, speciesOption: (if has(map(picked.options ?? [], o => o.name), speciesOption) then speciesOption else '') }",
+          "then": "if maxHpByClass == null then {} else { hp: { max: maxHpByClass, current: (if hp.current >= hp.max then maxHpByClass else min(hp.current, maxHpByClass)), temp: hp.temp } }"
+        },
+        {
+          "path": "backgroundEntry", "byName": "background",
+          "formula": "{ background: picked.name, abilityBoosts: record(keys(enums.ability), a => if has(picked.abilities ?? [], a) then 1 else 0), skills: mapValues(skills, (p, k) => if p == 'none' and has(picked.skills ?? [], k) then 'proficient' else p) }"
+        },
         {
           "path": "classes.*.class", "byName": "name",
           "formula": "{ row: { name: picked.name, hitDie: picked.hitDie, progression: picked.progression }, saveProficiencies: (if index == 0 then mapValues(saveProficiencies, (p, a) => has(picked.saves ?? [], a)) else saveProficiencies) }",
@@ -784,13 +828,20 @@
         "classRows": { "label": "Classes", "hidden": true, "formula": "map(classes, c => classRow(c))" },
         "level": { "label": "Level", "formula": "sum(classes, c => c.level)" },
         "pb": { "label": "Proficiency Bonus", "format": "signed", "formula": "pbForLevel(level)" },
-        "mods": { "label": "Ability modifiers", "format": "signed", "formula": "mapValues(abilities, s => mod(s))" },
+        "speciesK": { "label": "Species", "hidden": true, "formula": "if typeOf(speciesEntry) == 'record' then speciesEntry else null" },
+        "speciesOpt": { "label": "Lineage, ancestry or legacy", "hidden": true, "formula": "if speciesK == null then null else find(speciesK.options ?? [], o => o.name == speciesOption)" },
+        "scores": { "label": "Ability scores", "formula": "mapValues(abilities, (s, a) => if s >= 20 then s else min(20, s + (abilityBoosts[a] ?? 0)))" },
+        "mods": { "label": "Ability modifiers", "format": "signed", "formula": "mapValues(scores, s => mod(s))" },
         "saves": { "label": "Saving throws", "format": "signed", "formula": "let first = if len(classRows) == 0 or classRows[0].k == null then [] else classRows[0].k.saves; mapValues(saveProficiencies, (p, a) => mods[a] + (if p or has(first, a) then pb else 0))" },
-        "skillBonus": { "label": "Skills", "format": "signed", "formula": "mapValues(skills, (p, s) => checkBonus(abilities[enums.skill[s].ability], p, pb))" },
-        "initiative": { "label": "Initiative", "format": "signed", "formula": "mods.dex + initiativeBonus" },
+        "skillBonus": { "label": "Skills", "format": "signed", "formula": "mapValues(skills, (p, s) => checkBonus(scores[enums.skill[s].ability], p, pb))" },
+        "allFeats": { "label": "Feats", "hidden": true, "formula": "filter((if typeOf(backgroundEntry) == 'record' then [backgroundEntry.feat] else []) + feats, f => typeOf(f) == 'record')" },
+        "initiative": { "label": "Initiative", "format": "signed", "formula": "mods.dex + initiativeBonus + (if len(filter(allFeats, f => f.initiativePb)) > 0 then pb else 0)" },
         "passivePerception": { "label": "Passive Perception", "formula": "10 + skillBonus.perception" },
         "ac": { "label": "Armor Class", "formula": "armorClass(armor, mods)" },
-        "speedNow": { "label": "Speed now (ft.)", "formula": "max(0, speed - 5 * exhaustion)" },
+        "speedBase": { "label": "Speed (ft.)", "hidden": true, "formula": "if speciesOpt != null and (speciesOpt.speed ?? 0) > 0 then speciesOpt.speed else speed" },
+        "speedNow": { "label": "Speed now (ft.)", "formula": "max(0, speedBase - 5 * exhaustion)" },
+        "darkvisionFt": { "label": "Darkvision (ft.)", "formula": "max([darkvision, (if speciesK == null then 0 else speciesK.darkvision ?? 0), (if speciesOpt == null then 0 else speciesOpt.darkvision ?? 0)])" },
+        "resistances": { "label": "Resistances", "formula": "unique((if speciesK == null then [] else speciesK.resistances ?? []) + (if speciesOpt == null then [] else speciesOpt.resistances ?? []))" },
         "d20Penalty": { "label": "Exhaustion penalty to D20 Tests", "formula": "-2 * exhaustion" },
         "hitDice": {
           "label": "Hit dice",
@@ -809,7 +860,7 @@
         "castingAbility": { "label": "Spellcasting ability", "formula": "spellcastingAbility ?? (find(classRows, r => r.spellAbility != null) ?? {}).spellAbility" },
         "maxHpByClass": {
           "label": "Max HP by its classes (average per level)",
-          "formula": "if len(classRows) == 0 then null else let s0 = enums.hitDie[classRows[0].hitDie].sides; s0 + mods.con + sum(classRows, r => (r.level - (if r == classRows[0] then 1 else 0)) * (enums.hitDie[r.hitDie].sides / 2 + 1 + mods.con))"
+          "formula": "if len(classRows) == 0 then null else let s0 = enums.hitDie[classRows[0].hitDie].sides; s0 + mods.con + sum(classRows, r => (r.level - (if r == classRows[0] then 1 else 0)) * (enums.hitDie[r.hitDie].sides / 2 + 1 + mods.con)) + (if speciesK == null then 0 else (speciesK.hpPerLevel ?? 0) * level)"
         },
         "proficiencies": {
           "label": "Weapon and armor proficiencies",
@@ -821,12 +872,15 @@
         },
         "classFeatures": { "label": "Class features", "hidden": true, "formula": "flat(map(classRows, r => featuresOf(r)))" },
         "featureNames": { "label": "Class features", "formula": "join(map(classFeatures, f => f.name), ', ')" },
-        "featureActions": { "label": "Features to use", "hidden": true, "formula": "filter(classFeatures, f => f.use == 'selfEffect' or f.use == 'heal')" },
+        "speciesFeatures": { "label": "Species traits", "hidden": true, "formula": "if speciesK == null then [] else map(filter(speciesK.traits ?? [], f => f.level <= level), f => {class: speciesK.name, level: f.level, name: f.name, use: f.use ?? 'none', effect: f.effect, amount: (if (f.dice ?? '') != '' then f.dice else ''), bonusAbilities: f.bonusAbilities ?? [], attacks: f.attacks})" },
+        "traitNames": { "label": "Species traits and feats", "formula": "join(map(speciesFeatures, f => f.name) + (if speciesOpt == null then [] else [speciesOpt.name]) + map(allFeats, f => f.name), ', ')" },
+        "traitEffects": { "label": "Effects from the species and feats", "hidden": true, "formula": "filter((if speciesK == null then [] else speciesK.effects ?? []) + (if speciesOpt == null then [] else [speciesOpt.effect]) + map(allFeats, f => f.effect), e => typeOf(e) == 'record')" },
+        "featureActions": { "label": "Features to use", "hidden": true, "formula": "filter(classFeatures + speciesFeatures, f => f.use == 'selfEffect' or f.use == 'heal')" },
         "attackRiders": { "label": "Extra attack damage", "hidden": true, "formula": "map(filter(classFeatures, f => f.use == 'attackDice' and f.amount != ''), f => {name: f.name + ' (' + f.amount + ')', dice: f.amount})" },
         "attacksPerAction": { "label": "Attacks per Attack action", "formula": "max([1] + map(filter(classFeatures, f => f.attacks != null), f => f.attacks))" },
         "spellSaveDc": { "label": "Spell save DC", "formula": "if castingAbility == null then null else 8 + pb + mods[castingAbility]" },
         "spellAttackBonus": { "label": "Spell attack bonus", "format": "signed", "formula": "if castingAbility == null then null else pb + mods[castingAbility]" },
-        "carryingCapacity": { "label": "Carrying capacity (lb.)", "formula": "abilities.str * 15" },
+        "carryingCapacity": { "label": "Carrying capacity (lb.)", "formula": "scores.str * 15" },
         "attacks": { "label": "Weapon attacks", "formula": "map(filter(weapons, w => typeOf(w.weapon) == 'record'), w => let wp = w.weapon; let ab = if wp.type == 'ranged' then 'dex' else if has(wp.properties, 'finesse') and mods.dex > mods.str then 'dex' else 'str'; {name: wp.name, toHit: mods[ab] + (if w.proficient then pb else 0) + wp.magicBonus, damage: text(asDice(wp.damage) + mods[ab] + wp.magicBonus), damageType: wp.damageType, ability: ab})" },
         "spellList": { "label": "Spells ready to cast", "formula": "map(filter(spells, s => typeOf(s.spell) == 'record' and (s.prepared or s.spell.level == 0)), s => s.spell)" }
       },
@@ -835,9 +889,10 @@
         "tempHp": { "type": "int", "label": "Temp HP", "min": 0, "max": 1000, "initial": "hp.temp" },
         "conditions": { "type": "list", "label": "Conditions", "max": 15, "of": { "type": "enum", "enum": "condition" }, "initial": "conditions" },
         "slotsUsed": { "type": "record", "keys": "spellLevel", "label": "Spell slots used", "of": { "type": "int", "min": 0, "max": 9 }, "initial": "slotsUsed", "cap": "record(keys(enums.spellLevel), k => spellSlots[number(k) - 1])" },
-        "effects": { "type": "list", "label": "Effects", "max": 20, "of": { "type": "activeEffect" }, "initial": "[]", "effects": "effect" }
+        "effects": { "type": "list", "label": "Effects", "max": 20, "of": { "type": "activeEffect" }, "initial": "map(traitEffects, e => effectFrom(e, {token: null, name: name}, false))", "effects": "effect" }
       },
       "checks": [
+        { "require": "sum(keys(abilityBoosts), a => abilityBoosts[a]) <= 3", "message": "Background increases add up to 3 at most (+2 and +1, or +1 three times).", "path": "abilityBoosts" },
         { "require": "level >= 1 and level <= 20", "message": "Total class level must be 1 to 20 (it is {level}).", "path": "classes" },
         { "require": "hp.current <= hp.max", "message": "Current HP ({hp.current}) can't be above max HP ({hp.max}).", "path": "hp.current" },
         { "require": "all(keys(slotsUsed), l => slotsUsed[l] <= spellSlots[number(l) - 1] + (if pactMagic != null and pactMagic.level == number(l) then pactMagic.slots else 0))", "message": "More spell slots are used than the character has.", "path": "slotsUsed" },
@@ -1075,6 +1130,73 @@
         { "when": "attunementNote != ''", "require": "attunement", "message": "An attunement note needs Requires Attunement.", "path": "attunement" },
         { "when": "attunement", "require": "rarity != 'none'", "message": "Only a magic item needs Attunement.", "path": "attunement" }
       ]
+    },
+
+    "species": {
+      "label": "Species",
+      "shared": true,
+      "plural": "Species",
+      "title": "name",
+      "fields": {
+        "name": { "type": "text", "label": "Name", "max": 40, "required": true },
+        "description": { "type": "text", "label": "Description", "long": true, "max": 2000 },
+        "creatureType": { "type": "enum", "enum": "creatureType", "label": "Creature type", "default": "humanoid" },
+        "sizes": { "type": "list", "label": "Sizes (pick one on the sheet)", "max": 3, "of": { "type": "enum", "enum": "size" } },
+        "speed": { "type": "int", "label": "Speed (ft.)", "min": 0, "max": 120, "default": 30 },
+        "darkvision": { "type": "int", "label": "Darkvision (ft.)", "min": 0, "max": 300 },
+        "hpPerLevel": { "type": "int", "label": "Extra Hit Points per character level", "min": 0, "max": 5 },
+        "resistances": { "type": "list", "label": "Resistances", "max": 13, "of": { "type": "enum", "enum": "damageType" } },
+        "effects": { "type": "list", "label": "Effects always on the character (Gnomish Cunning)", "max": 6, "of": { "type": "ref", "kind": "effect", "label": "Effect" } },
+        "traits": { "type": "list", "label": "Traits (level = character level)", "max": 20, "of": { "type": "classFeature" } },
+        "optionsLabel": { "type": "text", "label": "What its options are called (Draconic Ancestry)", "max": 40 },
+        "options": {
+          "type": "list", "label": "Options: lineages, ancestries or legacies", "max": 12,
+          "of": {
+            "type": "object", "label": "Option",
+            "fields": {
+              "name": { "type": "text", "label": "Name", "max": 60 },
+              "text": { "type": "text", "label": "Text", "long": true, "max": 2000 },
+              "resistances": { "type": "list", "label": "Resistances", "max": 13, "of": { "type": "enum", "enum": "damageType" } },
+              "darkvision": { "type": "int", "label": "Darkvision (ft.)", "min": 0, "max": 300 },
+              "speed": { "type": "int", "label": "Speed (ft.; 0 = the species')", "min": 0, "max": 120 },
+              "effect": { "type": "ref", "kind": "effect", "label": "Effect always on the character" }
+            }
+          }
+        }
+      }
+    },
+
+    "background": {
+      "label": "Background",
+      "shared": true,
+      "plural": "Backgrounds",
+      "title": "name",
+      "fields": {
+        "name": { "type": "text", "label": "Name", "max": 40, "required": true },
+        "description": { "type": "text", "label": "Description", "long": true, "max": 2000 },
+        "abilities": { "type": "list", "label": "Ability scores it can increase", "max": 3, "of": { "type": "enum", "enum": "ability" } },
+        "feat": { "type": "ref", "kind": "feat", "label": "Origin feat" },
+        "skills": { "type": "list", "label": "Skill proficiencies", "max": 4, "of": { "type": "enum", "enum": "skill" } },
+        "tool": { "type": "text", "label": "Tool proficiency", "max": 200 },
+        "equipment": { "type": "text", "label": "Equipment", "long": true, "max": 1000 }
+      }
+    },
+
+    "feat": {
+      "label": "Feat",
+      "shared": true,
+      "plural": "Feats",
+      "title": "name",
+      "list": { "filter": ["category"] },
+      "fields": {
+        "name": { "type": "text", "label": "Name", "max": 60, "required": true },
+        "category": { "type": "enum", "enum": "featCategory", "label": "Category", "default": "origin" },
+        "prerequisite": { "type": "text", "label": "Prerequisite", "max": 200 },
+        "repeatable": { "type": "bool", "label": "Repeatable" },
+        "description": { "type": "text", "label": "Text", "long": true, "max": 4000 },
+        "initiativePb": { "type": "bool", "label": "Adds the Proficiency Bonus to Initiative" },
+        "effect": { "type": "ref", "kind": "effect", "label": "Effect always on the character" }
+      }
     },
 
     "class": {

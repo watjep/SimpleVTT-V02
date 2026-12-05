@@ -113,7 +113,7 @@ test('a monster attack or effect with extra damage of another type deals both', 
     ] };
   const a = rs.actorRecord('monster', ghoul, { name: 'Wyrmling', state: { hp: 30, tempHp: 0, effects: [] }, max: { hp: 30 } });
   const hero = { ...rs.defaults('character'), name: 'Ada', classes: [{ name: 'Fighter', level: 1, hitDie: 'd10', progression: 'none' }] };
-  const t = rs.actorRecord('character', { ...hero, resistances: ['poison'] }, { name: 'Ada', state: { hp: 40, tempHp: 0, effects: [], conditions: [] }, max: { hp: 40 } });
+  const t = rs.actorRecord('character', { ...hero, speciesEntry: { name: 'Poison-proof', resistances: ['poison'] } }, { name: 'Ada', state: { hp: 40, tempHp: 0, effects: [], conditions: [] }, max: { hp: 40 } });
   // Every die rolls low (a natural 2 still hits at +20); Ada resists poison, so it is halved, rounded down.
   const rng = () => 0.05;
   let r = rs.runAction('attack', a, t, { attack: 'Bite', mode: 'normal' }, { rng });

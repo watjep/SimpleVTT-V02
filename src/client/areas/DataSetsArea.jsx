@@ -138,7 +138,9 @@ export default function DataSetsArea({ ruleSet: rs, session }) {
     const prev = editing.value;
     setEditing((x) => ({ ...x, value }));
     try {
-      const next = await fillPicks(prev, value);
+      // Fields that follow a worked-out value (Max HP) keep up with the edit, then picked entries fill in the sheet.
+      const followed = rs.followChanges(k, prev, value, (kind, id) => linked[id] ?? null);
+      const next = await fillPicks(prev, followed);
       if (next !== value) setEditing((x) => (x && x.value === value ? { ...x, value: next } : x));
     } catch (err) { setError(`Could not fill in the sheet from the picked entry: ${err.message}`); }
   };
@@ -183,6 +185,8 @@ export default function DataSetsArea({ ruleSet: rs, session }) {
   };
 
   const withLinks = (value) => { try { return rs.withRefs(k, value, (kind, id) => linked[id] ?? null); } catch { return value; } };
+  // The values the Rule Set works out, for fields that show them beside their parts (final ability scores).
+  const formDerived = (() => { if (!v) return null; try { return rs.derive(k, withLinks(v.value)).values; } catch { return null; } })();
   // The list's sort and filters, from the kind's `list` in the Rule Set (5e monsters: by CR, by creature type).
   const listSorts = rs.kinds[k]?.list?.sort ?? [];
   const listFilters = rs.kinds[k]?.list?.filter ?? [];
@@ -303,7 +307,8 @@ ${c.license}`}>
                 {editing.id && canWrite && <button className="btn" onClick={remove}>Delete</button>}
                 {canWrite && <button className="btn primary" disabled={!v.ok} onClick={save}>Save</button>}
               </div>
-              <EntryForm ruleSet={rs} kind={k} value={editing.value} onChange={edit} errors={v.errors} />
+              <EntryForm ruleSet={rs} kind={k} value={editing.value} onChange={edit} errors={v.errors}
+                derived={formDerived} optionsFor={(f) => rs.fieldOptions(k, f, withLinks(v.value))} />
             </div>
             <div className="side-panel">
               <ProblemsPanel errors={v.errors} />

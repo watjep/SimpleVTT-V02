@@ -234,6 +234,31 @@ and `row` to merge into the holder. `then` runs afterwards on the filled-in shee
 returns more fields to set. With `byName`, a ref left empty beside a field of that name that matches an entry's
 title (a class row that says "Fighter") is linked to that entry when the sheet is opened.
 
+### Sheet layout, choices, point buy and following fields
+
+- `layout` (on a kind): rows of columns of field names, `[{ "columns": [["name", "player"], ["classes"]] }]`, with
+  optional `widths` per row (`[1, 2]`). Fields the layout leaves out follow underneath. The 5e character puts its
+  identity on the left and Classes upper right, then ability scores, saves and skills in one column.
+- `options` (on a top-level text field): a formula giving the texts to choose from, worked out on the sheet with
+  its refs resolved (a species' lineages).
+- `rows: true` (on a record field) lists its parts one per line; `shows: ["scores", "mods"]` puts those derived
+  values beside each part (signed when the derived value has `"format": "signed"`).
+- `pointBuy` (on a record of numbers): `{ "points": 27, "costs": { "8": 0, ..., "15": 9 } }` gives the field a
+  point-buy editor (with a switch to type scores in instead).
+- `follow` (on a kind): `[{ "field": "hp.max", "formula": "maxHpByClass" }]`. While a field holds its formula's
+  value, edits keep it up to date; once someone types another value, it stays.
+
+## Species, backgrounds and feats (5e)
+
+A character links a Species entry (`speciesEntry`), a Background entry (`backgroundEntry`) and Feats (`feats`), each
+beside a plain name for sheets without an entry. A species gives darkvision, speed, size, resistances, extra Hit
+Points per level, traits by character level (a trait with `use: selfEffect` can be used at the table, like Large
+Form) and effects that are always on (Gnomish Cunning). Its `options` are the lineage, ancestry or legacy choices,
+each with its own resistances, darkvision, speed or effect. A background lists the three abilities it can increase
+(the sheet's `abilityBoosts`, +2/+1 or +1/+1/+1 on top of the point-buy `abilities`; derived `scores` are the
+result), two skills and its Origin feat. A feat with `initiativePb` adds the Proficiency Bonus to Initiative
+(Alert). Effects from the species, its option and the feats are on the token when it is placed.
+
 ## Imports
 
 A Rule Set says how content from other tools becomes its entries, so importers stay free of any game system.

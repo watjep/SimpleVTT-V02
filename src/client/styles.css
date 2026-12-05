@@ -104,6 +104,14 @@ table.grid code { white-space: pre-wrap; word-break: break-word; }
 .fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; display: grid; gap: 8px; }
 .record { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px 12px; }
 .record label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.record > .rec { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.record.rows { grid-template-columns: 1fr; gap: 4px; }
+.record .shows { min-width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
+.form-row { display: grid; gap: 18px; align-items: start; }
+.form-col { display: grid; gap: 10px; align-content: start; min-width: 0; }
+.form-col .field { grid-template-columns: 130px minmax(0, 1fr); }
+.form-col .field.long { grid-template-columns: 1fr; }
+.form-col .field[data-path="abilities"], .form-col .field[data-path="abilityBoosts"], .form-col .field[data-path="saveProficiencies"], .form-col .field[data-path="skills"] { grid-template-columns: 1fr; }
 .checks { display: flex; flex-wrap: wrap; gap: 4px 14px; padding-top: 4px; }
 .checks label { display: flex; gap: 5px; align-items: center; }
 .list-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: start; border-left: 2px solid var(--line); padding-left: 8px; }
@@ -238,3 +246,13 @@ table.results td.mono { white-space: nowrap; width: 1%; }
 .list-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 0 14px 8px; font-size: 13px; }
 .list-tools label { display: flex; gap: 4px; align-items: center; }
 .list-tools select { max-width: 130px; }
+
+/* Entry editor on narrower screens: the side panel goes under the form, then the form's columns stack. */
+.content { container-type: inline-size; }
+@container (max-width: 1180px) {
+  .editor { grid-template-columns: minmax(0, 1fr); }
+  .side-panel { position: static; }
+}
+@container (max-width: 720px) {
+  .form-row { grid-template-columns: minmax(0, 1fr) !important; }
+}

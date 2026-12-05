@@ -209,6 +209,35 @@ export function loadRuleSet(json) {
         then: r.then ? compile(r.then, `${w} (then)`, known) : null,
       });
     });
+    // Fields that follow a formula while they hold its value (Max HP follows the class average until it is typed in).
+    c.follow = [];
+    (k.follow ?? []).forEach((r, i) => {
+      const w = `${where} follow ${i + 1}`;
+      if (typeof r?.field !== 'string' || typeof r.formula !== 'string') { p(`${w}: needs field and formula`); return; }
+      const parts = r.field.split('.');
+      let spec = { type: 'object', fields: k.fields };
+      for (const part of parts) { const s = resolveType(spec); spec = s?.type === 'object' ? s.fields[part] : null; }
+      if (!spec) { p(`${w}: unknown field "${r.field}"`); return; }
+      const tree = compile(r.formula, w, known);
+      if (tree) c.follow.push({ path: parts, tree });
+    });
+    // The sheet's layout: rows of columns of field names; fields it leaves out follow underneath.
+    if (k.layout != null) {
+      if (!Array.isArray(k.layout)) p(`${where}: layout must be a list of rows`);
+      else {
+        for (const row of k.layout) {
+          if (!Array.isArray(row?.columns)) { p(`${where} layout: every row needs columns`); continue; }
+          for (const col of row.columns) for (const f of Array.isArray(col) ? col : []) if (!Object.hasOwn(k.fields, f)) p(`${where} layout: unknown field "${f}"`);
+        }
+      }
+    }
+    // A top-level field can offer its choices from a formula (`options`, a list of texts: a species' lineages) and
+    // show derived values beside its parts (`shows`: the final ability scores beside the point buy).
+    c.options = {};
+    for (const [f, spec] of Object.entries(k.fields)) {
+      if (spec?.options != null) { const t = compile(String(spec.options), `${where} field "${f}" (options)`, known); if (t) c.options[f] = t; }
+      for (const d of spec?.shows == null ? [] : [].concat(spec.shows)) if (!Object.hasOwn(derived, d)) p(`${where} field "${f}": shows unknown derived value "${d}"`);
+    }
     if (k.title && !Object.hasOwn(k.fields, k.title)) p(`${where}: title "${k.title}" is not one of its fields`);
     // Live state: fields a token keeps at the table (hit points, conditions), started from the entry by `initial`
     // and capped by `cap`, both formulas in the entry's scope.
@@ -479,6 +508,16 @@ export class RuleSet {
     return { values, errors };
   }
 
+  /** The choices a field with `options` offers for this value (refs resolved, as for derive): a list of texts. */
+  fieldOptions(kindId, field, value) {
+    const tree = this.compiled.kinds[kindId]?.options?.[field];
+    if (!tree) return null;
+    try {
+      const out = run(tree, this.entryScope(kindId, value));
+      return Array.isArray(out) ? out.filter((x) => typeof x === 'string' && x) : [];
+    } catch { return []; }
+  }
+
   /** The kind's checks on a cleaned value: [{path, message}]. */
   check(kindId, value) {
     const scope = this.entryScope(kindId, value);
@@ -548,11 +587,11 @@ export class RuleSet {
   }
 
   /**
-   * Replaces ref fields (ids of other entries) with those entries, two levels deep, for formulas that need them
+   * Replaces ref fields (ids of other entries) with those entries, three levels deep, for formulas that need them
    * (a character's spells, and the effect each spell puts on its target). `lookup(kind, id)` gives
    * {id, title, data} or null. Never store the result.
    */
-  withRefs(kindId, value, lookup, depth = 2) {
+  withRefs(kindId, value, lookup, depth = 3) {
     const walk = (spec, v) => {
       const s = this.resolve(spec);
       if (v == null) return v;
@@ -643,6 +682,27 @@ export class RuleSet {
     next = this.clean(kindId, next).value;
     if (r.then) next = this.clean(kindId, setFields(next, run(r.then, scopeOf(next)))).value;
     return next;
+  }
+
+  /**
+   * After an edit from `prev` to `next`: each field a `follow` rule names that held its formula's value before the
+   * edit takes the formula's new value (Max HP keeps up with the class levels and Constitution until it is typed in).
+   * `lookup` resolves refs, as for withRefs. Returns the cleaned new value (or `next` when nothing follows).
+   */
+  followChanges(kindId, prev, next, lookup) {
+    const rules = this.compiled.kinds[kindId]?.follow ?? [];
+    if (!rules.length || !prev) return next;
+    const at = (v, path) => path.reduce((x, p) => x?.[p], v);
+    const setIn = (v, path, x) => (path.length ? { ...v, [path[0]]: setIn(v?.[path[0]], path.slice(1), x) } : x);
+    const valueOf = (tree, v) => { try { return run(tree, this.entryScope(kindId, this.withRefs(kindId, v, lookup))); } catch { return undefined; } };
+    let out = next;
+    for (const r of rules) {
+      const was = valueOf(r.tree, prev);
+      if (was == null || at(prev, r.path) !== was || at(next, r.path) !== was) continue;
+      const now = valueOf(r.tree, out);
+      if (now != null && now !== was) out = setIn(out, r.path, now);
+    }
+    return out === next ? next : this.clean(kindId, out).value;
   }
 
   /**
